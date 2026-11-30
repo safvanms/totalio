@@ -24,6 +24,7 @@ import { Hint } from "@/components/ui/overlays";
 import { UserMenu } from "./user-menu";
 import { useUiStore } from "@/stores/ui-store";
 import { useDialogs } from "@/stores/dialog-store";
+import { useNavStore } from "@/stores/nav-store";
 import { GlobalDialogs } from "./global-dialogs";
 import { useUser } from "@/components/auth/user-context";
 import { errorMessage } from "@/lib/api-client";
@@ -44,9 +45,27 @@ const NAV: NavItem[] = [
 /** Phones/tablets: five tabs (Settings and Formula Builder live in the profile menu). */
 const TABS = ["/dashboard", "/cash", "/expenses", "/categories", "/reports"].map((h) => NAV.find((n) => n.href === h)!);
 
+const matches = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
+
+/** Active = the page just tapped (instantly), otherwise the current page. */
 function useActive() {
   const pathname = usePathname();
-  return (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const pending = useNavStore((s) => s.pending);
+  const current = pending ?? pathname;
+  return (href: string) => matches(current, href);
+}
+
+/** Marks a tapped link as active right away (plain clicks only, not "open in new tab"). */
+function useTap() {
+  const pathname = usePathname();
+  const setPending = useNavStore((s) => s.setPending);
+  return (href: string) => (e: React.MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (pathname === href) return;
+    setPending(href);
+    // Safety net if the navigation is cancelled: don't keep a stale tab highlighted.
+    window.setTimeout(() => useNavStore.getState().pending === href && setPending(null), 15000);
+  };
 }
 
 function Brand({ compact }: { compact?: boolean }) {
@@ -70,6 +89,7 @@ function Brand({ compact }: { compact?: boolean }) {
 
 function NavLinks({ compact }: { compact?: boolean }) {
   const isActive = useActive();
+  const tap = useTap();
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
       {NAV.map(({ href, label, icon: Icon }) => {
@@ -78,6 +98,7 @@ function NavLinks({ compact }: { compact?: boolean }) {
           <Link
             key={href}
             href={href}
+            onClick={tap(href)}
             aria-current={active ? "page" : undefined}
             className={cn(
               "group relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -119,10 +140,10 @@ function SidebarFooterCard() {
  * Phones/tablets: shrink the tab bar while scrolling down (like iOS), restore
  * it when scrolling up, near the top, or on a new page.
  */
-function useCompactBar() {
+function CompactBarWatcher() {
   const pathname = usePathname();
-  const [compact, setCompact] = useState(false);
-  useEffect(() => setCompact(false), [pathname]);
+  const setCompact = useNavStore((s) => s.setCompact);
+  useEffect(() => setCompact(false), [pathname, setCompact]);
   useEffect(() => {
     let last = window.scrollY;
     let ticking = false;
@@ -141,16 +162,18 @@ function useCompactBar() {
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-  return compact;
+  }, [setCompact]);
+  return null;
 }
 
 /**
  * Phones/tablets: floating "liquid glass" tab bar. A glass lens slides to the
  * active tab; labels tuck away while scrolling down.
  */
-function BottomBar({ compact }: { compact: boolean }) {
+function BottomBar() {
+  const compact = useNavStore((s) => s.compact);
   const isActive = useActive();
+  const tap = useTap();
   const index = TABS.findIndex((t) => isActive(t.href));
   return (
     <>
@@ -193,6 +216,7 @@ function BottomBar({ compact }: { compact: boolean }) {
                 <Link
                   key={href}
                   href={href}
+                  onClick={tap(href)}
                   aria-current={active ? "page" : undefined}
                   aria-label={label}
                   className={cn(
@@ -221,7 +245,8 @@ function BottomBar({ compact }: { compact: boolean }) {
 }
 
 /** Phones/tablets: floating "Add expenses" button (opens the multi-row quick add). */
-function AddFab({ compact }: { compact: boolean }) {
+function AddFab() {
+  const compact = useNavStore((s) => s.compact);
   const openQuickAdd = useDialogs((s) => s.openQuickAdd);
   return (
     <button
@@ -246,6 +271,10 @@ function AddFab({ compact }: { compact: boolean }) {
  */
 function ScrollToTop() {
   const pathname = usePathname();
+  const setPending = useNavStore((s) => s.setPending);
+  useEffect(() => {
+    setPending(null);
+  }, [pathname, setPending]);
   useEffect(() => {
     const id = decodeURIComponent(window.location.hash.slice(1));
     if (!id) {
@@ -272,7 +301,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const isCollapsed = mounted && collapsed;
-  const compactBar = useCompactBar();
   const current = NAV.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
 
   return (
@@ -344,8 +372,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{children}</main>
       </div>
-      <BottomBar compact={compactBar} />
-      <AddFab compact={compactBar} />
+      <CompactBarWatcher />
+      <BottomBar />
+      <AddFab />
       <GlobalDialogs />
     </div>
   );
