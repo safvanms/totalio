@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { AlertTriangle, DatabaseBackup, FlaskConical, Heart, Laptop, Moon, RotateCcw, Save, Sparkles, Sun, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Copy, DatabaseBackup, FlaskConical, Heart, Mail, Laptop, Moon, RotateCcw, Save, Sparkles, Sun, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Label, Separator, Skeleton, Switch } from "@/components/ui/primitives";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -307,18 +307,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <footer className="mt-10 flex flex-col items-center gap-1 border-t pt-6 text-center text-xs text-muted-foreground">
-        <p>
-          © Totalio {new Date().getFullYear()}. All rights reserved.
-        </p>
-        <p className="flex items-center gap-1">
-          Developed with full of love
-          <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" aria-label="love" />
-        </p>
-        <p className="flex items-center gap-1">
-          Any feedback or issues? Reach out to <a href="mailto:muhammedsafvan1ms@gmail.com" className="font-medium text-foreground">muhammedsafvan1ms@gmail.com</a>
-        </p>
-      </footer>
+      <SettingsFooter />
 
       <ConfirmDialog
         open={confirm === "sample"}
@@ -348,5 +337,48 @@ export default function SettingsPage() {
         }}
       />
     </>
+  );
+}
+
+const FEEDBACK_EMAIL = "muhammedsafvan1ms@gmail.com";
+
+function SettingsFooter() {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(FEEDBACK_EMAIL);
+      setCopied(true);
+      toast.success("Email address copied");
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Couldn't copy. Press and hold the address to copy it.");
+    }
+  };
+  return (
+    <footer className="mt-10 border-t pt-6">
+      <div className="mx-auto flex max-w-md flex-col items-center gap-4 text-center">
+        <div className="flex w-full items-center gap-3 rounded-xl border bg-card p-3.5 text-left shadow-sm">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Mail className="h-[18px] w-[18px]" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">Feedback or an issue?</p>
+            <a href={`mailto:${FEEDBACK_EMAIL}?subject=Totalio%20feedback`} className="block break-all text-xs font-medium text-primary hover:underline">
+              {FEEDBACK_EMAIL}
+            </a>
+          </div>
+          <Button variant="ghost" size="icon-sm" onClick={copy} aria-label="Copy email address" className="shrink-0 text-muted-foreground">
+            {copied ? <Check className="text-success" /> : <Copy />}
+          </Button>
+        </div>
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <p>© Totalio {new Date().getFullYear()}. All rights reserved.</p>
+          <p className="inline-flex items-center gap-1">
+            Developed with full of love
+            <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" aria-label="love" />
+          </p>
+        </div>
+      </div>
+    </footer>
   );
 }

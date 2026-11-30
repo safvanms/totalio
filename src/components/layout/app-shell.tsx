@@ -32,7 +32,7 @@ import { exitDemo } from "./demo";
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", short: "Home", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Dashboard", short: "Dashboard", icon: LayoutDashboard },
   { href: "/cash", label: "Cash in hand", short: "Cash", icon: Banknote },
   { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/categories", label: "Categories", icon: Shapes },
@@ -115,40 +115,113 @@ function SidebarFooterCard() {
   );
 }
 
-/** Phones/tablets: floating tab bar at the bottom of the screen. */
-function BottomBar() {
+/**
+ * Phones/tablets: shrink the tab bar while scrolling down (like iOS), restore
+ * it when scrolling up, near the top, or on a new page.
+ */
+function useCompactBar() {
+  const pathname = usePathname();
+  const [compact, setCompact] = useState(false);
+  useEffect(() => setCompact(false), [pathname]);
+  useEffect(() => {
+    let last = window.scrollY;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const y = window.scrollY;
+        const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 24;
+        if (y < 48 || nearBottom) setCompact(false);
+        else if (y - last > 6) setCompact(true);
+        else if (last - y > 6) setCompact(false);
+        last = y;
+        ticking = false;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  return compact;
+}
+
+/**
+ * Phones/tablets: floating "liquid glass" tab bar. A glass lens slides to the
+ * active tab; labels tuck away while scrolling down.
+ */
+function BottomBar({ compact }: { compact: boolean }) {
   const isActive = useActive();
+  const index = TABS.findIndex((t) => isActive(t.href));
   return (
-    <nav
-      aria-label="Main"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:hidden"
-    >
-      <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 gap-1 rounded-[1.75rem] border border-white/40 bg-background/75 p-1.5 shadow-[0_10px_40px_-10px_rgba(15,23,42,0.35)] backdrop-blur-xl backdrop-saturate-150 dark:border-white/10 dark:bg-card/75 dark:shadow-[0_10px_40px_-10px_rgba(0,0,0,0.8)]">
-        {TABS.map(({ href, label, short, icon: Icon }) => {
-          const active = isActive(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              aria-label={label}
-              className={cn(
-                "relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-[1.35rem] text-[10.5px] font-medium text-muted-foreground transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95",
-                active && "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.25)]",
-              )}
-            >
-              <Icon className={cn("h-[22px] w-[22px] transition-transform duration-200", active && "scale-110")} strokeWidth={active ? 2.3 : 2} />
-              <span className="max-w-full truncate px-0.5">{short ?? label}</span>
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+    <>
+      {/* Soft fade so content doesn't clash with the floating bar */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-28 bg-gradient-to-t from-background via-background/70 to-transparent md:hidden"
+      />
+      <nav
+        aria-label="Main"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:hidden"
+      >
+        <div
+          className={cn(
+            "pointer-events-auto relative mx-auto rounded-full border p-1 transition-[max-width,padding] duration-300 ease-out",
+            // glass
+            "border-white/70 bg-white/60 backdrop-blur-2xl backdrop-saturate-[1.8]",
+            "shadow-[0_16px_40px_-14px_rgba(15,23,42,0.35),0_2px_6px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(255,255,255,0.35)]",
+            "dark:border-white/[0.09] dark:bg-[hsl(228_20%_14%/0.62)]",
+            "dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(255,255,255,0.04)]",
+            compact ? "max-w-[19rem]" : "max-w-md",
+          )}
+        >
+          <div className="relative grid grid-cols-5">
+            {/* Sliding glass lens behind the active tab */}
+            {index >= 0 && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute inset-y-0 left-0 w-1/5 rounded-full transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]",
+                  "bg-white/90 ring-1 ring-black/[0.04] shadow-[0_4px_14px_-4px_rgba(79,70,229,0.35),inset_0_1px_0_rgba(255,255,255,1),inset_0_-1px_0_rgba(15,23,42,0.04)]",
+                  "dark:bg-white/[0.11] dark:ring-white/10 dark:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.16)]",
+                )}
+                style={{ transform: `translateX(${index * 100}%)` }}
+              />
+            )}
+            {TABS.map(({ href, label, short, icon: Icon }) => {
+              const active = isActive(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={label}
+                  className={cn(
+                    "relative z-10 flex flex-col items-center justify-center rounded-full transition-[height,color,transform] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-90",
+                    compact ? "h-11" : "h-[3.25rem]",
+                    active ? "text-primary" : "text-foreground/60 hover:text-foreground/80",
+                  )}
+                >
+                  <Icon className={cn("h-[22px] w-[22px] transition-transform duration-300", active && "scale-105")} strokeWidth={active ? 2.25 : 1.9} />
+                  <span
+                    className={cn(
+                      "max-w-full truncate px-0.5 text-[10px] font-semibold leading-none tracking-tight transition-all duration-300",
+                      compact ? "mt-0 h-0 opacity-0" : "mt-1 h-3 opacity-100",
+                    )}
+                  >
+                    {short ?? label}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </nav>
+    </>
   );
 }
 
 /** Phones/tablets: floating "Add expenses" button (opens the multi-row quick add). */
-function AddFab() {
+function AddFab({ compact }: { compact: boolean }) {
   const openQuickAdd = useDialogs((s) => s.openQuickAdd);
   return (
     <button
@@ -157,8 +230,9 @@ function AddFab() {
       aria-label="Add expenses"
       title="Add expenses"
       className={cn(
-        "group fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-[0_8px_24px_-6px_rgba(79,70,229,0.65)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-95 md:hidden",
-        "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+5.25rem)]",
+        "group fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white transition-[bottom,transform] duration-300 ease-out hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-90 md:hidden",
+        "shadow-[0_10px_24px_-6px_rgba(79,70,229,0.6),inset_0_1px_0_rgba(255,255,255,0.35)]",
+        compact ? "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+4.25rem)]" : "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+5rem)]",
       )}
     >
       <Plus className="h-[22px] w-[22px] transition-transform duration-200 group-hover:rotate-90" strokeWidth={2.5} />
@@ -198,6 +272,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const isCollapsed = mounted && collapsed;
+  const compactBar = useCompactBar();
   const current = NAV.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
 
   return (
@@ -269,8 +344,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{children}</main>
       </div>
-      <BottomBar />
-      <AddFab />
+      <BottomBar compact={compactBar} />
+      <AddFab compact={compactBar} />
       <GlobalDialogs />
     </div>
   );
