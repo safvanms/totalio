@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { BarChart3, Calculator, ShieldCheck, Wallet } from "lucide-react";
 import { getCurrentUser } from "@/lib/server/auth";
+import { LegalLinks } from "@/components/legal/legal";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,10 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
             ))}
           </ul>
         </div>
-        <p className="relative mt-12 text-xs text-white/60">© {new Date().getFullYear()} Totalio</p>
+        <div className="relative mt-12 space-y-2">
+          <LegalLinks className="justify-start" linkClassName="text-white/70 hover:text-white" />
+          <p className="text-xs text-white/60">© {new Date().getFullYear()} Totalio</p>
+        </div>
       </aside>
       <main className="flex min-w-0 items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-[400px]">
@@ -54,6 +58,8 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
             </span>
           </div>
           {children}
+          {/* Phones/tablets (the side panel is hidden there) */}
+          <LegalLinks className="mt-10 lg:hidden" />
         </div>
       </main>
     </div>

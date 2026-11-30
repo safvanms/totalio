@@ -177,7 +177,16 @@ export function Paywall({ plan }: { plan: BillingStatus }) {
           <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck className="h-3.5 w-3.5" /> Secure payment by Razorpay · UPI, cards, net banking and wallets
           </p>
-          <p className="mt-1 text-center text-xs text-muted-foreground">One-time payment, no auto-renewal. Access runs for 1 year from the day you pay.</p>
+          <p className="mt-1 text-center text-xs text-muted-foreground">
+            One-time payment, no auto-renewal. Access runs for 1 year from the day you pay. Full refund within 7 days ·{" "}
+            <Link href="/refunds" className="underline underline-offset-2 hover:text-foreground">
+              Refund policy
+            </Link>{" "}
+            ·{" "}
+            <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">
+              Terms
+            </Link>
+          </p>
         </CardContent>
       </Card>
 

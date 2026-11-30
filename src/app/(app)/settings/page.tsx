@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataExportMenu, ImportDataButton } from "@/components/data/data-transfer";
 import { AccountSection } from "@/components/settings/account-section";
 import { PlanSection } from "@/components/billing/billing";
+import { LegalLinks } from "@/components/legal/legal";
 import { useUser } from "@/components/auth/user-context";
 import { startDemo } from "@/components/layout/demo";
 import { errorMessage } from "@/lib/api-client";
@@ -374,6 +375,7 @@ function SettingsFooter() {
           </Button>
         </div>
         <div className="space-y-1 text-xs text-muted-foreground">
+          <LegalLinks className="pb-2" />
           <p>© Totalio {new Date().getFullYear()}. All rights reserved.</p>
           <p className="inline-flex items-center gap-1">
             Developed with full of love
