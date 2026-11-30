@@ -115,198 +115,212 @@ export default function SettingsPage() {
           <Skeleton className="h-72 rounded-xl" />
         </div>
       ) : (
-        <div className="grid min-w-0 gap-4 sm:gap-5 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4 sm:space-y-5">
           <AccountSection />
-          <PlanSection />
-          <SectionCard title="Regional" description="How amounts and dates are displayed throughout the app.">
-            <Field label="Currency" htmlFor="currency" hint={`Preview: ${formatMoney(123456.78, draft.currency)}`}>
-              <Select value={draft.currency} onValueChange={(currency) => setDraft((d) => ({ ...d, currency }))}>
-                <SelectTrigger id="currency">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CURRENCIES.map((c) => (
-                    <SelectItem key={c.code} value={c.code}>
-                      <span className="w-10 font-mono text-xs text-muted-foreground">{c.code}</span> {c.name} ({c.symbol})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Date format" htmlFor="datefmt" hint={`Today: ${formatDateKey(todayKey(), draft.dateFormat)}`}>
-              <Select value={draft.dateFormat} onValueChange={(dateFormat) => setDraft((d) => ({ ...d, dateFormat }))}>
-                <SelectTrigger id="datefmt">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DATE_FORMATS.map((f) => (
-                    <SelectItem key={f.value} value={f.value}>
-                      {f.example} <span className="text-xs text-muted-foreground">({f.value})</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </SectionCard>
-
-          <SectionCard title="Appearance" description="Theme applies instantly and is remembered on this device.">
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
-              {(
-                [
-                  { v: "light", label: "Light", icon: Sun },
-                  { v: "dark", label: "Dark", icon: Moon },
-                  { v: "system", label: "System", icon: Laptop },
-                ] as const
-              ).map((o) => {
-                const active = mounted && theme === o.v;
-                return (
-                  <button
-                    key={o.v}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setTheme(o.v)}
-                    className={cn(
-                      "flex flex-col items-center gap-2 rounded-xl border p-3 text-sm font-medium transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4",
-                      active && "border-primary bg-primary/5 text-primary ring-1 ring-primary",
-                    )}
-                  >
-                    <o.icon className="h-5 w-5" />
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            title="Dashboard"
-            description="Choose what the dashboard shows by default."
-            footer={
-              <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-5 py-4 md:hidden [&>*]:flex-1">{saveButtons}</div>
-            }
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Default date range" htmlFor="defrange">
-                <Select value={draft.dashboard.defaultRange} onValueChange={(v) => setDash({ defaultRange: v as RangePreset })}>
-                  <SelectTrigger id="defrange">
+          {/* Phones: one column in the order below. Large screens: two balanced columns (cards keep their own height). */}
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-start">
+            <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-5">
+            <div className="order-2 min-w-0 lg:order-none">
+            <SectionCard title="Regional" description="How amounts and dates are displayed throughout the app.">
+              <Field label="Currency" htmlFor="currency" hint={`Preview: ${formatMoney(123456.78, draft.currency)}`}>
+                <Select value={draft.currency} onValueChange={(currency) => setDraft((d) => ({ ...d, currency }))}>
+                  <SelectTrigger id="currency">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {(["prev_month", "today", "week", "month", "year", "all"] as RangePreset[]).map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {PRESET_LABELS[p]}
+                    {CURRENCIES.map((c) => (
+                      <SelectItem key={c.code} value={c.code}>
+                        <span className="w-10 font-mono text-xs text-muted-foreground">{c.code}</span> {c.name} ({c.symbol})
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Week starts on" htmlFor="weekstart">
-                <Select value={String(draft.dashboard.weekStartsOn)} onValueChange={(v) => setDash({ weekStartsOn: Number(v) as 0 | 1 })}>
-                  <SelectTrigger id="weekstart">
+              <Field label="Date format" htmlFor="datefmt" hint={`Today: ${formatDateKey(todayKey(), draft.dateFormat)}`}>
+                <Select value={draft.dateFormat} onValueChange={(dateFormat) => setDraft((d) => ({ ...d, dateFormat }))}>
+                  <SelectTrigger id="datefmt">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="1">Monday</SelectItem>
-                    <SelectItem value="0">Sunday</SelectItem>
+                    {DATE_FORMATS.map((f) => (
+                      <SelectItem key={f.value} value={f.value}>
+                        {f.example} <span className="text-xs text-muted-foreground">({f.value})</span>
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </Field>
+            </SectionCard>
             </div>
-            <Separator />
-            <ToggleRow
-              id="show-calc"
-              label="Show calculated categories"
-              description="List formula-based categories on the dashboard"
-              checked={draft.dashboard.showCalculatedOnDashboard}
-              onChange={(v) => setDash({ showCalculatedOnDashboard: v })}
-            />
-            <Separator />
-            <p className="text-sm font-medium">Visible charts</p>
-            <div className="space-y-3.5">
-              {CHARTS.map((c) => (
-                <ToggleRow
-                  key={c.key}
-                  id={`chart-${c.key}`}
-                  label={c.label}
-                  checked={draft.dashboard.visibleCharts[c.key]}
-                  onChange={(v) => setDash({ visibleCharts: { ...draft.dashboard.visibleCharts, [c.key]: v } })}
-                />
-              ))}
+            <div className="order-4 min-w-0 lg:order-none">
+            <SectionCard
+              title="Dashboard"
+              description="Choose what the dashboard shows by default."
+              footer={
+                <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-5 py-4 md:hidden [&>*]:flex-1">{saveButtons}</div>
+              }
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Default date range" htmlFor="defrange">
+                  <Select value={draft.dashboard.defaultRange} onValueChange={(v) => setDash({ defaultRange: v as RangePreset })}>
+                    <SelectTrigger id="defrange">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(["prev_month", "today", "week", "month", "year", "all"] as RangePreset[]).map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {PRESET_LABELS[p]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Week starts on" htmlFor="weekstart">
+                  <Select value={String(draft.dashboard.weekStartsOn)} onValueChange={(v) => setDash({ weekStartsOn: Number(v) as 0 | 1 })}>
+                    <SelectTrigger id="weekstart">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">Monday</SelectItem>
+                      <SelectItem value="0">Sunday</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+              <Separator />
+              <ToggleRow
+                id="show-calc"
+                label="Show calculated categories"
+                description="List formula-based categories on the dashboard"
+                checked={draft.dashboard.showCalculatedOnDashboard}
+                onChange={(v) => setDash({ showCalculatedOnDashboard: v })}
+              />
+              <Separator />
+              <p className="text-sm font-medium">Visible charts</p>
+              <div className="space-y-3.5">
+                {CHARTS.map((c) => (
+                  <ToggleRow
+                    key={c.key}
+                    id={`chart-${c.key}`}
+                    label={c.label}
+                    checked={draft.dashboard.visibleCharts[c.key]}
+                    onChange={(v) => setDash({ visibleCharts: { ...draft.dashboard.visibleCharts, [c.key]: v } })}
+                  />
+                ))}
+              </div>
+            </SectionCard>
             </div>
-          </SectionCard>
-
-          <SectionCard title="Data" description="Export, import, back up or reset your data.">
-            <div className="rounded-xl border p-4">
-              <div className="flex gap-3">
-                <DatabaseBackup className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Export & import</p>
-                  <p className="text-xs text-muted-foreground">
-                    Export everything (categories, formulas, expenses and settings) as CSV, Excel or JSON. Import the file at any time to restore it
-                    exactly, or to merge it with your current data.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <DataExportMenu />
-                    <ImportDataButton />
+            </div>
+            <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-5">
+            <div className="order-1 min-w-0 empty:hidden lg:order-none">
+            <PlanSection />
+            </div>
+            <div className="order-3 min-w-0 lg:order-none">
+            <SectionCard title="Appearance" description="Theme applies instantly and is remembered on this device.">
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
+                {(
+                  [
+                    { v: "light", label: "Light", icon: Sun },
+                    { v: "dark", label: "Dark", icon: Moon },
+                    { v: "system", label: "System", icon: Laptop },
+                  ] as const
+                ).map((o) => {
+                  const active = mounted && theme === o.v;
+                  return (
+                    <button
+                      key={o.v}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setTheme(o.v)}
+                      className={cn(
+                        "flex flex-col items-center gap-2 rounded-xl border p-3 text-sm font-medium transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4",
+                        active && "border-primary bg-primary/5 text-primary ring-1 ring-primary",
+                      )}
+                    >
+                      <o.icon className="h-5 w-5" />
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </SectionCard>
+            </div>
+            <div className="order-5 min-w-0 lg:order-none">
+            <SectionCard title="Data" description="Export, import, back up or reset your data.">
+              <div className="rounded-xl border p-4">
+                <div className="flex gap-3">
+                  <DatabaseBackup className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">Export & import</p>
+                    <p className="text-xs text-muted-foreground">
+                      Export everything (categories, formulas, expenses and settings) as CSV, Excel or JSON. Import the file at any time to restore it
+                      exactly, or to merge it with your current data.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <DataExportMenu />
+                      <ImportDataButton />
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-            <div className="rounded-xl border p-4">
-              <div className="flex gap-3">
-                <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-violet-600 dark:text-violet-400" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Try the demo</p>
-                  <p className="text-xs text-muted-foreground">
-                    {user.isDemo
-                      ? "You're in the demo right now. Use “Exit demo” in the banner to go back to your own data."
-                      : "Explore Totalio with realistic sample data in a separate, temporary demo account. Your own data is never touched, and the demo is deleted when you exit."}
-                  </p>
-                  {!user.isDemo && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        loading={demoBusy}
-                        onClick={async () => {
-                          setDemoBusy(true);
-                          try {
-                            await startDemo();
-                          } catch (e) {
-                            toast.error(errorMessage(e));
-                            setDemoBusy(false);
-                          }
-                        }}
-                      >
-                        {!demoBusy && <FlaskConical />} Try the demo
-                      </Button>
-                      {isEmpty && (
-                        <Button variant="ghost" size="sm" onClick={() => setConfirm("sample")}>
-                          <Sparkles /> Fill my empty account with samples
+              <div className="rounded-xl border p-4">
+                <div className="flex gap-3">
+                  <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-violet-600 dark:text-violet-400" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">Try the demo</p>
+                    <p className="text-xs text-muted-foreground">
+                      {user.isDemo
+                        ? "You're in the demo right now. Use “Exit demo” in the banner to go back to your own data."
+                        : "Explore Totalio with realistic sample data in a separate, temporary demo account. Your own data is never touched, and the demo is deleted when you exit."}
+                    </p>
+                    {!user.isDemo && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          loading={demoBusy}
+                          onClick={async () => {
+                            setDemoBusy(true);
+                            try {
+                              await startDemo();
+                            } catch (e) {
+                              toast.error(errorMessage(e));
+                              setDemoBusy(false);
+                            }
+                          }}
+                        >
+                          {!demoBusy && <FlaskConical />} Try the demo
                         </Button>
-                      )}
-                    </div>
-                  )}
+                        {isEmpty && (
+                          <Button variant="ghost" size="sm" onClick={() => setConfirm("sample")}>
+                            <Sparkles /> Fill my empty account with samples
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4">
-              <div className="flex gap-3">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-destructive">Delete all data</p>
-                  <p className="text-xs text-muted-foreground">
-                    Permanently deletes your {pluralize(categories.length, "category", "categories")}, every expense and all cash entries. Your
-                    account and settings are kept. Export a backup first if you might need them.
-                  </p>
-                  <Button variant="destructive" size="sm" className="mt-3" onClick={() => setConfirm("clear")}>
-                    <Trash2 /> Delete all data
-                  </Button>
+              <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+                <div className="flex gap-3">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-destructive">Delete all data</p>
+                    <p className="text-xs text-muted-foreground">
+                      Permanently deletes your {pluralize(categories.length, "category", "categories")}, every expense and all cash entries. Your
+                      account and settings are kept. Export a backup first if you might need them.
+                    </p>
+                    <Button variant="destructive" size="sm" className="mt-3" onClick={() => setConfirm("clear")}>
+                      <Trash2 /> Delete all data
+                    </Button>
+                  </div>
                 </div>
               </div>
+            </SectionCard>
             </div>
-          </SectionCard>
+            </div>
+          </div>
         </div>
       )}
 

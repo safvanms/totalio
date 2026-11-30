@@ -34,7 +34,7 @@ export default function PricingPage() {
       <div className={`mt-10 grid gap-5 ${hasFree ? "md:grid-cols-2" : "mx-auto max-w-md"}`}>
         {hasFree && (
           <Card>
-            <CardContent className="p-6 pt-6">
+            <CardContent className="p-6 sm:p-7">
               <p className="font-semibold">Free</p>
               <p className="mt-2">
                 <span className="text-4xl font-semibold tracking-tight">₹0</span>
@@ -49,9 +49,12 @@ export default function PricingPage() {
           </Card>
         )}
         <Card className="border-primary/40 shadow-glow">
-          <CardContent className="p-6 pt-6">
-            <p className="font-semibold">Yearly</p>
-            <p className="mt-2">
+          <CardContent className="p-6 sm:p-7">
+            <div className="flex items-center justify-between gap-3">
+              <p className="font-semibold">Yearly</p>
+              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">Everything included</span>
+            </div>
+            <p className="mt-3">
               <span className="text-4xl font-semibold tracking-tight">{p.label}</span>
               <span className="text-muted-foreground"> / year</span>
             </p>

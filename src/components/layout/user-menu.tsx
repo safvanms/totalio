@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, FlaskConical, LogOut, Settings, Sigma } from "lucide-react";
+import { ChevronRight, FileText, FlaskConical, LogOut, Settings, Sigma, Tag } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -79,6 +79,17 @@ export function UserMenu() {
         <DropdownMenuItem asChild className="md:hidden">
           <Link href="/formula-builder">
             <Sigma /> Formula Builder
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/pricing">
+            <Tag /> Pricing
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/terms">
+            <FileText /> Terms &amp; policies
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

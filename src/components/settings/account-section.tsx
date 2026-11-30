@@ -317,7 +317,7 @@ export function AccountSection() {
     router.replace("/settings#account", { scroll: false });
   }, [search, router]);
   return (
-    <Card id="account" className="scroll-mt-24 lg:col-span-2">
+    <Card id="account" className="scroll-mt-24">
       <CardHeader>
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-semibold text-white">
