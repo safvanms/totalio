@@ -1,20 +1,41 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { AlertTriangle, KeyRound, LogOut, MonitorSmartphone, Trash2, UserRound } from "lucide-react";
+import { AlertTriangle, Check, KeyRound, Link2, LogOut, MonitorSmartphone, Trash2, Unlink, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
-import { PasswordInput } from "@/components/auth/auth-forms";
+import { PasswordInput, SocialIcon, type SocialProvider } from "@/components/auth/auth-forms";
 import { initials, useUser } from "@/components/auth/user-context";
 import { signOut } from "@/components/layout/user-menu";
 import { api, errorMessage } from "@/lib/api-client";
-import { changePasswordSchema, nameSchema } from "@/lib/validation";
+import { nameSchema, newPasswordSchema } from "@/lib/validation";
+
+interface SignInMethods {
+  hasPassword: boolean;
+  linked: { provider: SocialProvider; email: string | null; createdAt: string }[];
+  available: SocialProvider[];
+}
+
+function useSignInMethods() {
+  return useQuery({ queryKey: ["signin-methods"], queryFn: () => api<SignInMethods>("/api/auth/methods") });
+}
+
+const PROVIDER_LABEL: Record<SocialProvider, string> = { google: "Google", apple: "Apple" };
+
+const LINK_ERRORS: Record<string, string> = {
+  oauth_linked_elsewhere: "That account is already connected to a different Totalio account.",
+  oauth_cancelled: "Connecting was cancelled.",
+  oauth_expired: "That link expired. Please try again.",
+  oauth_unavailable: "That sign-in option isn't set up on this site.",
+  oauth_not_here: "You can't connect sign-in methods here.",
+};
 
 function Row({ icon: Icon, title, description, children }: { icon: React.ComponentType<{ className?: string }>; title: string; description: string; children: React.ReactNode }) {
   return (
@@ -62,22 +83,28 @@ function ProfileForm() {
   );
 }
 
-const pwFormSchema = changePasswordSchema.extend({ confirm: z.string() }).refine((v) => v.newPassword === v.confirm, {
-  path: ["confirm"],
-  message: "Passwords don't match",
-});
-type PwForm = z.infer<typeof pwFormSchema>;
+const pwFormSchema = (needsCurrent: boolean) =>
+  z
+    .object({
+      currentPassword: needsCurrent ? z.string().min(1, "Enter your current password") : z.string(),
+      newPassword: newPasswordSchema,
+      confirm: z.string(),
+    })
+    .refine((v) => v.newPassword === v.confirm, { path: ["confirm"], message: "Passwords don't match" });
+type PwForm = { currentPassword: string; newPassword: string; confirm: string };
 
-function PasswordForm() {
+function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const form = useForm<PwForm>({ resolver: zodResolver(pwFormSchema), defaultValues: { currentPassword: "", newPassword: "", confirm: "" } });
+  const form = useForm<PwForm>({ resolver: zodResolver(pwFormSchema(hasPassword)), defaultValues: { currentPassword: "", newPassword: "", confirm: "" } });
   const err = form.formState.errors;
   const onSubmit = form.handleSubmit(async (v) => {
     try {
       await api("/api/auth/account", { method: "PATCH", json: { action: "password", currentPassword: v.currentPassword, newPassword: v.newPassword } });
-      toast.success("Password changed. Other devices have been signed out.");
+      toast.success(hasPassword ? "Password changed. Other devices have been signed out." : "Password set. You can now also sign in with your email.");
       form.reset();
       setOpen(false);
+      qc.invalidateQueries({ queryKey: ["signin-methods"] });
     } catch (e) {
       const msg = errorMessage(e);
       if (/current/i.test(msg)) form.setError("currentPassword", { message: msg });
@@ -87,15 +114,17 @@ function PasswordForm() {
   if (!open) {
     return (
       <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-expanded={false} aria-controls="password-form">
-        <KeyRound /> Reset password
+        <KeyRound /> {hasPassword ? "Reset password" : "Set a password"}
       </Button>
     );
   }
   return (
     <form id="password-form" onSubmit={onSubmit} noValidate className="grid gap-4 animate-fade-in sm:grid-cols-2">
-      <Field label="Current password" htmlFor="pw-current" error={err.currentPassword?.message} className="sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]">
-        <PasswordInput id="pw-current" autoComplete="current-password" autoFocus invalid={!!err.currentPassword} {...form.register("currentPassword")} />
-      </Field>
+      {hasPassword && (
+        <Field label="Current password" htmlFor="pw-current" error={err.currentPassword?.message} className="sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]">
+          <PasswordInput id="pw-current" autoComplete="current-password" autoFocus invalid={!!err.currentPassword} {...form.register("currentPassword")} />
+        </Field>
+      )}
       <Field label="New password" htmlFor="pw-new" error={err.newPassword?.message} hint={!err.newPassword ? "At least 8 characters, with a letter and a number." : undefined}>
         <PasswordInput id="pw-new" autoComplete="new-password" invalid={!!err.newPassword} {...form.register("newPassword")} />
       </Field>
@@ -117,14 +146,15 @@ function PasswordForm() {
           Cancel
         </Button>
         <Button type="submit" size="sm" loading={form.formState.isSubmitting}>
-          Change password
+          {hasPassword ? "Change password" : "Set password"}
         </Button>
       </div>
     </form>
   );
 }
 
-function DeleteAccount() {
+function DeleteAccount({ hasPassword }: { hasPassword: boolean }) {
+  const user = useUser();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +163,7 @@ function DeleteAccount() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/auth/account", { method: "DELETE", json: { password } });
+      await api("/api/auth/account", { method: "DELETE", json: hasPassword ? { password } : { confirmEmail: password } });
       window.location.assign("/login?reason=deleted");
     } catch (e) {
       setError(errorMessage(e));
@@ -170,15 +200,26 @@ function DeleteAccount() {
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="pb-5">
-              <Field label="Enter your password to confirm" htmlFor="del-pw" error={error ?? undefined}>
-                <PasswordInput id="del-pw" autoComplete="current-password" autoFocus value={password} invalid={!!error} onChange={(e) => setPassword(e.target.value)} />
-              </Field>
+              {hasPassword ? (
+                <Field label="Enter your password to confirm" htmlFor="del-pw" error={error ?? undefined}>
+                  <PasswordInput id="del-pw" autoComplete="current-password" autoFocus value={password} invalid={!!error} onChange={(e) => setPassword(e.target.value)} />
+                </Field>
+              ) : (
+                <Field label={<>Type <span className="font-mono">{user.email}</span> to confirm</>} htmlFor="del-pw" error={error ?? undefined}>
+                  <Input id="del-pw" autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus value={password} aria-invalid={!!error} onChange={(e) => setPassword(e.target.value)} />
+                </Field>
+              )}
             </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="destructive" disabled={!password} loading={busy}>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={hasPassword ? !password : password.trim().toLowerCase() !== user.email}
+                loading={busy}
+              >
                 Delete permanently
               </Button>
             </DialogFooter>
@@ -189,9 +230,92 @@ function DeleteAccount() {
   );
 }
 
+/** Google / Apple: connect, or disconnect (never the last way to sign in). */
+function SignInMethodsRow({ methods }: { methods: SignInMethods }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<SocialProvider | null>(null);
+  const providers = (["google", "apple"] as SocialProvider[]).filter(
+    (p) => methods.available.includes(p) || methods.linked.some((l) => l.provider === p),
+  );
+  if (!providers.length) return null;
+  const canDisconnect = methods.hasPassword || methods.linked.length > 1;
+  return (
+    <Row icon={Link2} title="Sign-in methods" description="Sign in with Google or Apple as well as your email.">
+      <ul className="divide-y rounded-xl border">
+        {providers.map((p) => {
+          const linked = methods.linked.find((l) => l.provider === p);
+          return (
+            <li key={p} className="flex items-center gap-3 p-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-card">
+                <SocialIcon provider={p} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  {PROVIDER_LABEL[p]}
+                  {linked && <Check className="h-3.5 w-3.5 text-success" aria-label="connected" />}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">{linked ? linked.email ?? "Connected" : "Not connected"}</p>
+              </div>
+              {linked ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={busy === p}
+                  disabled={!canDisconnect}
+                  title={canDisconnect ? undefined : "Set a password first, so you can still sign in"}
+                  onClick={async () => {
+                    setBusy(p);
+                    try {
+                      const next = await api<SignInMethods>(`/api/auth/oauth/${p}`, { method: "DELETE" });
+                      qc.setQueryData(["signin-methods"], next);
+                      toast.success(`${PROVIDER_LABEL[p]} disconnected`);
+                    } catch (e) {
+                      toast.error(errorMessage(e));
+                    } finally {
+                      setBusy(null);
+                    }
+                  }}
+                >
+                  {busy !== p && <Unlink />} Disconnect
+                </Button>
+              ) : methods.available.includes(p) ? (
+                <Button asChild variant="outline" size="sm">
+                  <a href={`/api/auth/oauth/${p}?mode=link`}>Connect</a>
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {!canDisconnect && (
+        <p className="mt-2 text-xs text-muted-foreground">Set a password to be able to disconnect your only sign-in method.</p>
+      )}
+    </Row>
+  );
+}
+
 export function AccountSection() {
   const user = useUser();
   const [busy, setBusy] = useState<null | "others" | "me">(null);
+  const { data: methods } = useSignInMethods();
+  const hasPassword = methods?.hasPassword ?? true;
+
+  // Results of connecting Google/Apple come back as ?linked=… or ?oauth_error=…
+  const search = useSearchParams();
+  const router = useRouter();
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    const linked = search.get("linked");
+    const failed = search.get("oauth_error");
+    if (!linked && !failed) return;
+    // Show each result once (effects can run twice in development).
+    const key = `${linked}|${failed}`;
+    if (shown.current === key) return;
+    shown.current = key;
+    if (linked === "google" || linked === "apple") toast.success(`${PROVIDER_LABEL[linked]} connected. You can now sign in with it.`);
+    if (failed) toast.error(LINK_ERRORS[failed] ?? "We couldn't connect that account. Please try again.");
+    router.replace("/settings#account", { scroll: false });
+  }, [search, router]);
   return (
     <Card id="account" className="scroll-mt-24 lg:col-span-2">
       <CardHeader>
@@ -209,9 +333,14 @@ export function AccountSection() {
         <Row icon={UserRound} title="Profile" description="How your name appears in Totalio.">
           <ProfileForm />
         </Row>
-        <Row icon={KeyRound} title="Password" description="Changing it signs out your other devices.">
-          <PasswordForm />
+        <Row
+          icon={KeyRound}
+          title="Password"
+          description={hasPassword ? "Changing it signs out your other devices." : "You sign in with Google or Apple. Add a password to also sign in with your email."}
+        >
+          <PasswordForm hasPassword={hasPassword} />
         </Row>
+        {methods && !user.isDemo && !user.viaAdmin && <SignInMethodsRow methods={methods} />}
         <Row icon={MonitorSmartphone} title="Sessions" description="Signed in on a shared or lost device?">
           <div className="flex flex-wrap gap-2">
             <Button
@@ -256,7 +385,7 @@ export function AccountSection() {
                 <p className="text-sm font-medium text-destructive">Delete account</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">Permanently removes your account and all of its data. This can&apos;t be undone.</p>
                 <div className="mt-3">
-                  <DeleteAccount />
+                  <DeleteAccount hasPassword={hasPassword} />
                 </div>
               </div>
             </div>

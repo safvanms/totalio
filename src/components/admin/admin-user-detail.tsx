@@ -548,7 +548,11 @@ function DetailsCard({ user }: { user: AdminUserDetail }) {
 
   const rows: [string, React.ReactNode][] = [
     ["Status", user.suspended ? "Suspended" : user.locked ? "Locked (temporary)" : "Active"],
-    ["Password", "Set (one-way encrypted)"],
+    ["Password", user.signIn.password ? "Set (one-way encrypted)" : "None (signs in with Google/Apple)"],
+    [
+      "Sign-in with",
+      [user.signIn.password && "Email", ...user.signIn.providers.map((p) => (p.provider === "google" ? "Google" : "Apple"))].filter(Boolean).join(", ") || "—",
+    ],
     ["Joined", fullDate(user.createdAt, true)],
     ["Last sign-in", user.lastLoginAt ? `${fullDate(user.lastLoginAt, true)} (${relativeTime(user.lastLoginAt).toLowerCase()})` : "Never"],
     ["Profile updated", fullDate(user.updatedAt, true)],

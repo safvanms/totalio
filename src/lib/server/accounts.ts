@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { conflict, HttpError } from "./http";
 import { dummyHash, hashPassword, verifyPassword } from "./password";
@@ -13,29 +14,35 @@ export function signupsAllowed() {
 }
 
 /**
- * Creates an account and signs it in. The very first account also takes
- * ownership of data that existed before accounts were introduced.
+ * Creates a user inside a transaction, honouring ALLOW_SIGNUPS. The very
+ * first account also takes ownership of data that existed before accounts
+ * were introduced. Used by email sign-up and by Google/Apple sign-up.
  */
+export async function createUserTx(
+  tx: Prisma.TransactionClient,
+  data: { email: string; name: string; passwordHash: string | null },
+) {
+  const userCount = await tx.user.count({ where: { isDemo: false } });
+  if (userCount > 0 && !signupsAllowed()) throw new HttpError(403, "New sign-ups are closed on this site.");
+  if (await tx.user.findUnique({ where: { email: data.email } })) {
+    throw conflict("An account with this email already exists. Try signing in instead.");
+  }
+  const user = await tx.user.create({ data });
+  let claimed = 0;
+  if (userCount === 0) {
+    const c = await tx.category.updateMany({ where: { userId: null }, data: { userId: user.id } });
+    const e = await tx.expense.updateMany({ where: { userId: null }, data: { userId: user.id } });
+    await tx.setting.updateMany({ where: { userId: null }, data: { userId: user.id } });
+    claimed = c.count + e.count;
+  }
+  return { user, claimed };
+}
+
+/** Email + password sign-up; signs the new account in. */
 export async function signup(input: unknown): Promise<SessionUser & { claimed: number }> {
   const data = signupSchema.parse(input);
   const passwordHash = await hashPassword(data.password);
-
-  const result = await prisma.$transaction(async (tx) => {
-    const userCount = await tx.user.count({ where: { isDemo: false } });
-    if (userCount > 0 && !signupsAllowed()) throw new HttpError(403, "New sign-ups are closed on this site.");
-    if (await tx.user.findUnique({ where: { email: data.email } })) {
-      throw conflict("An account with this email already exists. Try signing in instead.");
-    }
-    const user = await tx.user.create({ data: { email: data.email, name: data.name, passwordHash } });
-    let claimed = 0;
-    if (userCount === 0) {
-      const c = await tx.category.updateMany({ where: { userId: null }, data: { userId: user.id } });
-      const e = await tx.expense.updateMany({ where: { userId: null }, data: { userId: user.id } });
-      await tx.setting.updateMany({ where: { userId: null }, data: { userId: user.id } });
-      claimed = c.count + e.count;
-    }
-    return { user, claimed };
-  });
+  const result = await prisma.$transaction((tx) => createUserTx(tx, { email: data.email, name: data.name, passwordHash }));
 
   await startSession(result.user.id);
   const u = result.user;
@@ -43,6 +50,15 @@ export async function signup(input: unknown): Promise<SessionUser & { claimed: n
 }
 
 const INVALID = "Incorrect email or password.";
+
+/** Checks a password; accounts without one (Google/Apple only) never match, in the same time. */
+async function checkPassword(password: string, hash: string | null): Promise<boolean> {
+  if (!hash) {
+    await verifyPassword(password, await dummyHash());
+    return false;
+  }
+  return verifyPassword(password, hash);
+}
 
 export async function login(input: unknown): Promise<SessionUser> {
   const { email, password } = loginSchema.parse(input);
@@ -53,7 +69,7 @@ export async function login(input: unknown): Promise<SessionUser> {
   }
   if (user.suspended) {
     // Only revealed after the password is verified, so it can't be used to probe emails.
-    if (await verifyPassword(password, user.passwordHash)) {
+    if (await checkPassword(password, user.passwordHash)) {
       throw new HttpError(403, "This account has been suspended. Contact the site administrator.");
     }
     throw new HttpError(401, INVALID);
@@ -62,7 +78,7 @@ export async function login(input: unknown): Promise<SessionUser> {
     const mins = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000);
     throw new HttpError(429, `Too many failed attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
   }
-  if (!(await verifyPassword(password, user.passwordHash))) {
+  if (!(await checkPassword(password, user.passwordHash))) {
     const failed = user.failedLogins + 1;
     await prisma.user.update({
       where: { id: user.id },
@@ -89,12 +105,18 @@ export async function updateName(user: SessionUser, input: unknown): Promise<Ses
   return { id: u.id, email: u.email, name: u.name, viaAdmin: user.viaAdmin, isDemo: user.isDemo };
 }
 
-/** Changes the password and signs out every other device. */
+/**
+ * Changes the password and signs out every other device. Accounts that only
+ * use Google/Apple have no password yet, so they can set one without it.
+ */
 export async function changePassword(user: SessionUser, input: unknown) {
   const { currentPassword, newPassword } = changePasswordSchema.parse(input);
   const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-  if (!(await verifyPassword(currentPassword, row.passwordHash))) {
-    throw new HttpError(400, "Your current password is incorrect.");
+  if (row.passwordHash) {
+    if (!currentPassword) throw new HttpError(400, "Enter your current password.");
+    if (!(await verifyPassword(currentPassword, row.passwordHash))) {
+      throw new HttpError(400, "Your current password is incorrect.");
+    }
   }
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(newPassword) } });
   await endOtherSessions(user.id);
@@ -104,11 +126,18 @@ export async function signOutEverywhereElse(user: SessionUser) {
   await endOtherSessions(user.id);
 }
 
-/** Permanently deletes the account and all of its data. */
+/**
+ * Permanently deletes the account and all of its data. Confirmed with the
+ * password, or (for Google/Apple-only accounts) by typing the email.
+ */
 export async function deleteAccount(user: SessionUser, input: unknown) {
-  const { password } = deleteAccountSchema.parse(input);
+  const { password, confirmEmail } = deleteAccountSchema.parse(input);
   const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-  if (!(await verifyPassword(password, row.passwordHash))) throw new HttpError(400, "Your password is incorrect.");
+  if (row.passwordHash) {
+    if (!password || !(await verifyPassword(password, row.passwordHash))) throw new HttpError(400, "Your password is incorrect.");
+  } else if ((confirmEmail ?? "").trim().toLowerCase() !== row.email) {
+    throw new HttpError(400, "Type your email address to confirm.");
+  }
   await purgeUser(user.id);
   await endSession();
 }

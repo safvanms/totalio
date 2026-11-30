@@ -107,10 +107,15 @@ export const nameSchema = z.string().trim().min(1, "Name is required").max(60, "
 export const signupSchema = z.object({ name: nameSchema, email: emailSchema, password: newPasswordSchema });
 export const loginSchema = z.object({ email: emailSchema, password: z.string().min(1, "Password is required").max(128) });
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, "Enter your current password").max(128),
+  /** Empty when the account has no password yet (Google/Apple only). */
+  currentPassword: z.string().max(128).optional().default(""),
   newPassword: newPasswordSchema,
 });
-export const deleteAccountSchema = z.object({ password: z.string().min(1, "Enter your password").max(128) });
+export const deleteAccountSchema = z.object({
+  password: z.string().max(128).optional(),
+  /** Used instead of a password by accounts that only sign in with Google/Apple. */
+  confirmEmail: z.string().max(254).optional(),
+});
 
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

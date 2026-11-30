@@ -44,6 +44,7 @@
     "date-fns": "^4.1.0",
     "exceljs": "^4.4.0",
     "geist": "^1.9.2",
+    "jose": "5.9.6",
     "jspdf": "^3.0.1",
     "jspdf-autotable": "^5.0.2",
     "lucide-react": "^0.511.0",

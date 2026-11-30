@@ -141,7 +141,7 @@ export async function listUsers(query: unknown): Promise<AdminUserList> {
 export async function getUser(id: string): Promise<AdminUserDetail> {
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { ...USER_SELECT, updatedAt: true, failedLogins: true },
+    select: { ...USER_SELECT, updatedAt: true, failedLogins: true, passwordHash: true, oauthAccounts: { select: { provider: true, email: true } } },
   });
   if (!user) throw notFound("User");
   const now = new Date();
@@ -193,6 +193,7 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
       expenseCount: byCategory.get(c.id)?._count._all ?? 0,
       total: sumMoney([byCategory.get(c.id)?._sum.amount ?? 0]),
     })),
+    signIn: { password: !!user.passwordHash, providers: user.oauthAccounts },
     recentExpenses: recent.map((e) => ({
       id: e.id,
       particular: e.particular,

@@ -18,8 +18,8 @@ model User {
   /// Lower-cased, trimmed
   email        String    @unique
   name         String
-  /// scrypt$N$r$p$salt$hash
-  passwordHash String
+  /// scrypt$N$r$p$salt$hash. Null for accounts that only sign in with Google/Apple.
+  passwordHash String?
   /// Brute-force protection
   failedLogins Int       @default(0)
   lockedUntil  DateTime?
@@ -34,11 +34,12 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  sessions    Session[]
-  categories  Category[]
-  expenses    Expense[]
-  setting     Setting?
-  cashEntries CashEntry[]
+  sessions      Session[]
+  categories    Category[]
+  expenses      Expense[]
+  setting       Setting?
+  cashEntries   CashEntry[]
+  oauthAccounts OAuthAccount[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -170,4 +171,41 @@ model CashEntry {
 
   @@index([userId, startDate])
   @@index([userId, endDate])
+}
+
+/// A Google / Apple identity linked to a user (one per provider identity).
+model OAuthAccount {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "google" | "apple"
+  provider          String
+  /// The provider's stable user id ("sub" claim)
+  providerAccountId String
+  /// Email the provider reported (Apple may give a private relay address)
+  email             String?
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// A Google/Apple sign-in in progress (10 minutes). Kept server-side so the
+/// browser only holds a random reference that can't be edited or forged.
+model OAuthState {
+  /// The random "state" value sent to the provider
+  id        String   @id
+  provider  String
+  nonce     String
+  /// PKCE verifier (Google)
+  verifier  String?
+  /// Where to go afterwards (an in-app path)
+  next      String   @default("/dashboard")
+  /// "login" or "link" (connect to the signed-in user)
+  mode      String   @default("login")
+  /// Set for "link": the user who started it
+  userId    String?
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }

@@ -27,6 +27,25 @@ Other scripts: `npm run build`, `npm start`, `npm test` (unit tests), `npm run t
 
 "Try the demo" (Settings → Data) signs you into a separate temporary account filled with sample data. Your own session is kept aside and restored by **Exit demo**, and the demo account is deleted on exit (or after 24 hours). Sample data can otherwise be loaded only into an empty account, so real data is never replaced.
 
+## Sign in with Google / Apple
+
+The buttons appear on the sign-in and sign-up pages once a provider's variables are set (see the Deployment table). The logic is in `src/lib/server/oauth.ts`: the OpenID Connect authorization-code flow with state, nonce and PKCE, and ID tokens checked against the provider's published keys.
+
+- **Google:**
+  1. In Google Cloud Console, go to APIs & Services → *OAuth consent screen*: choose External and fill in the app name and support email.
+  2. Go to *Credentials → Create credentials → OAuth client ID → Web application*.
+  3. Add the authorised redirect URI `https://your-domain/api/auth/oauth/google/callback`. For local testing, also add `http://localhost:3000/api/auth/oauth/google/callback`.
+  4. Copy the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+- **Apple** (needs a paid Apple Developer account):
+  1. Under Certificates, IDs & Profiles → *Identifiers*, create an App ID with Sign in with Apple enabled.
+  2. Create a *Services ID*; this is `APPLE_CLIENT_ID`. Configure Sign in with Apple on it for your domain, with the return URL `https://your-domain/api/auth/oauth/apple/callback`.
+  3. Under *Keys*, create a key with Sign in with Apple and download the `.p8` file; its contents go in `APPLE_PRIVATE_KEY`. Note the Key ID (`APPLE_KEY_ID`) and your Team ID (`APPLE_TEAM_ID`).
+  4. Apple doesn't accept `localhost`, so test on the deployed site.
+- **Account rules:**
+  - A known Google/Apple identity signs into its account.
+  - A new identity creates an account, unless its email already belongs to an account with a password. In that case the person signs in with the password and connects Google/Apple under Settings → Account. This stops someone pre-registering another person's email.
+  - People can connect and disconnect providers (never their last sign-in method) and set a password from Settings.
+
 ## Accounts & data isolation
 
 - Email + password accounts. Passwords are hashed with scrypt; sessions are HttpOnly cookies backed by a `Session` table, storing only a SHA-256 hash of each token. Five failed logins lock the account for 15 minutes.
@@ -88,5 +107,7 @@ Local development uses SQLite (`prisma/schema.prisma`). Production uses PostgreS
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | for `/admin` | admin sign-in (no quotes; use a long password) |
 | `NEXT_PUBLIC_SITE_URL` | recommended | `https://your-domain`, for link previews |
 | `ALLOW_SIGNUPS` | optional | `false` closes registration |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional | enables “Continue with Google” |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | optional | enables “Continue with Apple” |
 
 New or changed environment variables only take effect after a redeploy.

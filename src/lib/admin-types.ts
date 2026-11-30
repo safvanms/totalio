@@ -56,6 +56,8 @@ export interface AdminUserDetail extends AdminUserRow {
   sessions: AdminSession[];
   categories: AdminCategory[];
   recentExpenses: AdminExpense[];
+  /** How this person can sign in */
+  signIn: { password: boolean; providers: { provider: string; email: string | null }[] };
 }
 
 export interface AdminTotals {
