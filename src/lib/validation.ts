@@ -198,3 +198,9 @@ export const adminLoginSchema = z.object({
   password: z.string().min(1, "Enter the password").max(200),
 });
 export type AdminLoginInput = z.infer<typeof adminLoginSchema>;
+
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+export const resetPasswordSchema = z.object({
+  token: z.string().min(20, "This reset link is incomplete.").max(200),
+  newPassword: newPasswordSchema,
+});

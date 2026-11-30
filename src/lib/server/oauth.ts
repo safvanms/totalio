@@ -124,7 +124,7 @@ const jwks = (url: string) => {
 };
 
 /** Public base URL (the redirect URI registered with the provider must match it exactly). */
-async function baseUrl(req: Request): Promise<string> {
+export async function baseUrl(req: Request): Promise<string> {
   const explicit = env("NEXT_PUBLIC_SITE_URL").replace(/\/+$/, "");
   if (explicit) return explicit;
   const h = await headers();

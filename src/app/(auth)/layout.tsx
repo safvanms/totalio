@@ -43,12 +43,14 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
       </aside>
       <main className="flex min-w-0 items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-[400px]">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow">
-              <Wallet className="h-[18px] w-[18px]" />
-            </span>
-            <span className="text-[17px] font-semibold tracking-tight">
-              Total<span className="text-primary">io</span>
+          {/* App logo above the form, on every screen size */}
+          <div className="mb-3 flex justify-center">
+            <span
+              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow"
+              role="img"
+              aria-label="Totalio"
+            >
+              <Wallet className="h-7 w-7" />
             </span>
           </div>
           {children}

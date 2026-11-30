@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LoginForm } from "@/components/auth/auth-forms";
 import { enabledProviders } from "@/lib/server/oauth";
+import { emailAvailable } from "@/lib/server/email";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -32,6 +33,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       notice={reason ? NOTICES[reason] ?? null : null}
       error={error ? OAUTH_ERRORS[error] ?? OAUTH_ERRORS.oauth_failed : null}
       providers={enabledProviders()}
+      canReset={emailAvailable()}
     />
   );
 }

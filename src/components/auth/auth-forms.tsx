@@ -8,7 +8,8 @@ import { Eye, EyeOff, Info, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
 import { api, errorMessage } from "@/lib/api-client";
-import { loginSchema, signupSchema, type LoginInput, type SignupInput } from "@/lib/validation";
+import { forgotPasswordSchema, loginSchema, newPasswordSchema, signupSchema, type LoginInput, type SignupInput } from "@/lib/validation";
+import { z } from "zod";
 import { cn } from "@/lib/utils";
 
 export function PasswordInput({
@@ -67,7 +68,12 @@ export function SocialButtons({ providers, next }: { providers: SocialProvider[]
   if (!providers.length) return null;
   const href = (p: SocialProvider) => `/api/auth/oauth/${p}${next ? `?next=${encodeURIComponent(next)}` : ""}`;
   return (
-    <div className="mt-6 space-y-2.5">
+    <div className="mt-5 space-y-2.5">
+      <div className="flex items-center gap-3 pb-1 text-xs text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
       {providers.includes("google") && (
         <Button asChild variant="outline" size="lg" className="w-full bg-card font-medium" aria-disabled={!!going}>
           <a href={href("google")} onClick={() => setGoing("google")}>
@@ -87,11 +93,6 @@ export function SocialButtons({ providers, next }: { providers: SocialProvider[]
           </a>
         </Button>
       )}
-      <div className="flex items-center gap-3 pt-2 text-xs text-muted-foreground">
-        <span className="h-px flex-1 bg-border" />
-        or with email
-        <span className="h-px flex-1 bg-border" />
-      </div>
     </div>
   );
 }
@@ -124,7 +125,18 @@ function useAuthSubmit() {
   };
 }
 
-export function LoginForm({ notice, error, providers = [] }: { notice?: string | null; error?: string | null; providers?: SocialProvider[] }) {
+export function LoginForm({
+  notice,
+  error,
+  providers = [],
+  canReset = false,
+}: {
+  notice?: string | null;
+  error?: string | null;
+  providers?: SocialProvider[];
+  /** Show "Forgot password?" (email sending is available) */
+  canReset?: boolean;
+}) {
   const form = useForm<LoginInput>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "" } });
   const err = form.formState.errors;
   const { redirecting, succeed } = useAuthSubmit();
@@ -139,8 +151,8 @@ export function LoginForm({ notice, error, providers = [] }: { notice?: string |
   });
   return (
     <div className="animate-fade-in">
-      <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
-      <p className="mt-1.5 text-sm text-muted-foreground">Sign in to see your expenses.</p>
+      <h1 className="text-center text-xl font-semibold tracking-tight">Welcome back</h1>
+      {/* <p className="mt-1.5 text-center text-sm text-muted-foreground">Sign in to see your expenses.</p> */}
       {notice && (
         <p className="mt-5 flex gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
           <Info className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
@@ -151,8 +163,7 @@ export function LoginForm({ notice, error, providers = [] }: { notice?: string |
           {error}
         </p>
       )}
-      <SocialButtons providers={providers} />
-      <form onSubmit={onSubmit} noValidate className={providers.length ? "mt-4" : "mt-6"} aria-busy={busy}>
+      <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
         <fieldset disabled={busy} className="space-y-4">
           <Field label="Email" htmlFor="email" error={err.email?.message}>
             <Input id="email" type="email" autoComplete="email" autoFocus inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
@@ -160,12 +171,23 @@ export function LoginForm({ notice, error, providers = [] }: { notice?: string |
           <Field label="Password" htmlFor="password" error={err.password?.message}>
             <PasswordInput id="password" autoComplete="current-password" invalid={!!err.password} {...form.register("password")} />
           </Field>
+          {canReset && (
+            <div className="-mt-2 flex justify-end">
+              <Link
+                href={`/forgot-password${form.watch("email") ? `?email=${encodeURIComponent(form.watch("email"))}` : ""}`}
+                className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+          )}
           <FormError message={err.root?.message} />
           <Button type="submit" size="lg" className="w-full" loading={busy}>
             {redirecting ? "Opening your dashboard…" : busy ? "Signing in…" : "Sign in"}
           </Button>
         </fieldset>
       </form>
+      <SocialButtons providers={providers} />
       <p className="mt-6 text-center text-sm text-muted-foreground">
         New to Totalio?{" "}
         <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
@@ -207,8 +229,8 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
   if (!allowed) {
     return (
       <div className="animate-fade-in">
-        <h1 className="text-2xl font-semibold tracking-tight">Sign-ups are closed</h1>
-        <p className="mt-2 text-sm text-muted-foreground">This Totalio site isn&apos;t accepting new accounts right now.</p>
+        <h1 className="text-center text-2xl font-semibold tracking-tight">Sign-ups are closed</h1>
+        <p className="mt-2 text-center text-sm text-muted-foreground">This Totalio site isn&apos;t accepting new accounts right now.</p>
         <Button asChild variant="outline" className="mt-6 w-full">
           <Link href="/login">Back to sign in</Link>
         </Button>
@@ -218,10 +240,9 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
-      <p className="mt-1.5 text-sm text-muted-foreground">Your expenses stay private to your account.</p>
-      <SocialButtons providers={providers} />
-      <form onSubmit={onSubmit} noValidate className={providers.length ? "mt-4" : "mt-6"} aria-busy={busy}>
+      <h1 className="text-center text-xl font-semibold tracking-tight">Create your account</h1>
+      {/* <p className="mt-1.5 text-center text-sm text-muted-foreground">Your expenses stay private to your account.</p> */}
+      <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
         <fieldset disabled={busy} className="space-y-4">
         <Field label="Name" htmlFor="name" error={err.name?.message}>
           <Input id="name" autoComplete="name" autoFocus maxLength={60} aria-invalid={!!err.name} {...form.register("name")} />
@@ -254,17 +275,144 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
           )}
         </Field>
         <FormError message={err.root?.message} />
-        <Button type="submit" size="lg" className="w-full" loading={busy}>
+        <Button type="submit" size="lg" className="w-full !mt-5" loading={busy}>
           {redirecting ? "Opening your dashboard…" : busy ? "Creating account…" : "Create account"}
         </Button>
         </fieldset>
       </form>
+      <SocialButtons providers={providers} />
       <p className="mt-6 text-center text-sm text-muted-foreground">
         Already have an account?{" "}
         <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">
           Sign in
         </Link>
       </p>
+    </div>
+  );
+}
+
+/* Forgot / reset password ------------------------------------------- */
+
+export function ForgotPasswordForm({ initialEmail = "" }: { initialEmail?: string }) {
+  const form = useForm<{ email: string }>({ resolver: zodResolver(forgotPasswordSchema), defaultValues: { email: initialEmail } });
+  const err = form.formState.errors;
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const onSubmit = form.handleSubmit(async (v) => {
+    try {
+      await api("/api/auth/forgot", { method: "POST", json: v });
+      setSentTo(v.email);
+    } catch (e) {
+      form.setError("root", { message: errorMessage(e) });
+    }
+  });
+
+  if (sentTo) {
+    return (
+      <div className="animate-fade-in text-center">
+        <h1 className="text-xl font-semibold tracking-tight">Check your email</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          If an account exists for <span className="font-medium text-foreground">{sentTo}</span>, we&apos;ve sent a link to reset its password. It
+          expires in 1 hour.
+        </p>
+        <p className="mt-4 text-xs text-muted-foreground">Can&apos;t find it? Check your spam folder, or try again in a few minutes.</p>
+        <div className="mt-6 flex justify-center gap-2">
+          <Button variant="outline" onClick={() => setSentTo(null)}>
+            Use another email
+          </Button>
+          <Button asChild>
+            <Link href="/login">Back to sign in</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-fade-in">
+      <h1 className="text-center text-xl font-semibold tracking-tight">Forgot your password?</h1>
+      <p className="mt-1.5 text-center text-sm text-muted-foreground">Enter your account&apos;s email and we&apos;ll send you a reset link.</p>
+      <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={form.formState.isSubmitting}>
+        <fieldset disabled={form.formState.isSubmitting} className="space-y-4">
+          <Field label="Email" htmlFor="email" error={err.email?.message}>
+            <Input id="email" type="email" autoComplete="email" autoFocus inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
+          </Field>
+          <FormError message={err.root?.message} />
+          <Button type="submit" size="lg" className="w-full" loading={form.formState.isSubmitting}>
+            {form.formState.isSubmitting ? "Sending…" : "Send reset link"}
+          </Button>
+        </fieldset>
+      </form>
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        Remembered it?{" "}
+        <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+const resetFormSchema = z
+  .object({ newPassword: newPasswordSchema, confirm: z.string() })
+  .refine((v) => v.newPassword === v.confirm, { path: ["confirm"], message: "Passwords don't match" });
+
+export function ResetPasswordForm({ token, valid, email }: { token: string; valid: boolean; email?: string }) {
+  const form = useForm<{ newPassword: string; confirm: string }>({ resolver: zodResolver(resetFormSchema), defaultValues: { newPassword: "", confirm: "" } });
+  const err = form.formState.errors;
+  const { redirecting, succeed } = useAuthSubmit();
+  const busy = form.formState.isSubmitting || redirecting;
+  const onSubmit = form.handleSubmit(async (v) => {
+    try {
+      await api("/api/auth/reset", { method: "POST", json: { token, newPassword: v.newPassword } });
+      succeed();
+    } catch (e) {
+      form.setError("root", { message: errorMessage(e) });
+    }
+  });
+
+  if (!valid) {
+    return (
+      <div className="animate-fade-in text-center">
+        <h1 className="text-xl font-semibold tracking-tight">This link has expired</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Reset links work once and last 1 hour. Request a new one to continue.</p>
+        <div className="mt-6 flex justify-center gap-2">
+          <Button asChild variant="outline">
+            <Link href="/login">Sign in</Link>
+          </Button>
+          <Button asChild>
+            <Link href="/forgot-password">Send a new link</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-fade-in">
+      <h1 className="text-center text-xl font-semibold tracking-tight">Choose a new password</h1>
+      {email && <p className="mt-1.5 text-center text-sm text-muted-foreground">for {email}</p>}
+      <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
+        <fieldset disabled={busy} className="space-y-4">
+          {/* Lets password managers save the new password against the right account. */}
+          <input type="email" name="email" autoComplete="username" value={email ?? ""} readOnly hidden />
+          <Field
+            label="New password"
+            htmlFor="new-password"
+            error={err.newPassword?.message}
+            hint={!err.newPassword ? "At least 8 characters, with a letter and a number." : undefined}
+          >
+            <PasswordInput id="new-password" autoComplete="new-password" autoFocus invalid={!!err.newPassword} {...form.register("newPassword")} />
+          </Field>
+          <Field label="Confirm new password" htmlFor="confirm-password" error={err.confirm?.message}>
+            <PasswordInput id="confirm-password" autoComplete="new-password" invalid={!!err.confirm} {...form.register("confirm")} />
+          </Field>
+          <FormError message={err.root?.message} />
+          <Button type="submit" size="lg" className="w-full" loading={busy}>
+            {redirecting ? "Opening your dashboard…" : busy ? "Saving…" : "Save new password"}
+          </Button>
+        </fieldset>
+      </form>
+      <p className="mt-4 text-center text-xs text-muted-foreground">You&apos;ll be signed out on every other device.</p>
     </div>
   );
 }

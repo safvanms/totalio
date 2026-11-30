@@ -109,5 +109,6 @@ Local development uses SQLite (`prisma/schema.prisma`). Production uses PostgreS
 | `ALLOW_SIGNUPS` | optional | `false` closes registration |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional | enables “Continue with Google” |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | optional | enables “Continue with Apple” |
+| `RESEND_API_KEY`, `EMAIL_FROM` | optional | enables “Forgot password?” emails ([Resend](https://resend.com); sender domain must be verified there) |
 
 New or changed environment variables only take effect after a redeploy.

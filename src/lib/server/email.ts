@@ -1,0 +1,98 @@
+import "server-only";
+
+/*
+ * Transactional email through Resend (https://resend.com), via its HTTP API.
+ *   RESEND_API_KEY  – API key
+ *   EMAIL_FROM      – sender, e.g. "Totalio <no-reply@your-domain.com>" (domain verified in Resend)
+ * In development without a key, emails are printed to the server console instead.
+ */
+
+function env(name: string): string {
+  const raw = (process.env[name] ?? "").trim();
+  const m = /^(["'])([\s\S]*)\1$/.exec(raw);
+  return m ? m[2] : raw;
+}
+
+export function emailConfigured(): boolean {
+  return !!env("RESEND_API_KEY");
+}
+
+/** Email features can be offered: a real provider, or the console in development. */
+export function emailAvailable(): boolean {
+  return emailConfigured() || process.env.NODE_ENV !== "production";
+}
+
+export interface Email {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+export async function sendEmail(message: Email): Promise<void> {
+  if (!emailConfigured()) {
+    if (process.env.NODE_ENV === "production") throw new Error("Email isn't configured (RESEND_API_KEY).");
+    console.log(`\n✉️  [dev email] to ${message.to}: ${message.subject}\n${message.text}\n`);
+    return;
+  }
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: env("EMAIL_FROM") || "Totalio <onboarding@resend.dev>",
+      to: [message.to],
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`Resend rejected the email (${res.status}): ${detail.slice(0, 300)}`);
+  }
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** The "reset your password" email (simple, works in every mail client, light and dark). */
+export function resetPasswordEmail(opts: { name: string; link: string; minutes: number }): Pick<Email, "subject" | "html" | "text"> {
+  const name = escapeHtml(opts.name || "there");
+  const link = escapeHtml(opts.link);
+  return {
+    subject: "Reset your Totalio password",
+    text: `Hi ${opts.name || "there"},
+
+Someone (hopefully you) asked to reset the password for your Totalio account.
+Open this link to choose a new password. It works once and expires in ${opts.minutes} minutes:
+
+${opts.link}
+
+If you didn't ask for this, you can ignore this email; your password won't change.
+
+— Totalio`,
+    html: `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f4f5fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1f2433">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e6e8f0">
+<tr><td style="padding:32px 32px 8px" align="center">
+<div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#6366f1,#7c3aed);color:#fff;font-size:22px;line-height:48px;text-align:center;font-weight:700">T</div>
+<h1 style="margin:20px 0 4px;font-size:20px;font-weight:700">Reset your password</h1>
+</td></tr>
+<tr><td style="padding:8px 32px 0;font-size:15px;line-height:1.6">
+<p style="margin:0 0 12px">Hi ${name},</p>
+<p style="margin:0 0 20px">Someone (hopefully you) asked to reset the password for your Totalio account. Tap the button to choose a new one.</p>
+</td></tr>
+<tr><td align="center" style="padding:4px 32px 24px">
+<a href="${link}" style="display:inline-block;background:#5b4bf0;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 28px;border-radius:10px">Choose a new password</a>
+</td></tr>
+<tr><td style="padding:0 32px 28px;font-size:13px;line-height:1.6;color:#5d6478">
+<p style="margin:0 0 10px">The link works once and expires in ${opts.minutes} minutes. If you didn't ask for this, ignore this email; your password won't change.</p>
+<p style="margin:0;word-break:break-all">Button not working? Copy this link: <a href="${link}" style="color:#5b4bf0">${link}</a></p>
+</td></tr>
+</table>
+<p style="margin:16px 0 0;font-size:12px;color:#8a90a2">Totalio</p>
+</td></tr></table>
+</body></html>`,
+  };
+}

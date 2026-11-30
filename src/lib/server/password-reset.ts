@@ -1,0 +1,87 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { headers } from "next/headers";
+import { prisma } from "./db";
+import { HttpError } from "./http";
+import { hashPassword } from "./password";
+import { sha256, startSession } from "./auth";
+import { baseUrl } from "./oauth";
+import { resetPasswordEmail, sendEmail } from "./email";
+import { forgotPasswordSchema, resetPasswordSchema } from "@/lib/validation";
+
+/*
+ * "Forgot password"
+ *  - The emailed token is random (256 bits); only its SHA-256 is stored.
+ *  - Links expire after an hour and work once; using one cancels the others.
+ *  - The request always gets the same answer, so it can't reveal whether an
+ *    email is registered. Limits per hour: 3 reset emails per account, and
+ *    10 reset emails requested from one IP address.
+ *  - Resetting clears any sign-in lockout, signs out every device and signs
+ *    this browser in.
+ */
+const LINK_MINUTES = 60;
+const PER_ACCOUNT_PER_HOUR = 3;
+const PER_IP_PER_HOUR = 10;
+
+async function clientIp(): Promise<string> {
+  const h = await headers();
+  return (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "local").trim().slice(0, 64) || "local";
+}
+
+export async function requestPasswordReset(req: Request, input: unknown): Promise<void> {
+  const { email } = forgotPasswordSchema.parse(input);
+  const ip = await clientIp();
+  const hourAgo = new Date(Date.now() - 3_600_000);
+
+  if ((await prisma.passwordReset.count({ where: { requestedIp: ip, createdAt: { gte: hourAgo } } })) >= PER_IP_PER_HOUR) {
+    throw new HttpError(429, "Too many requests. Please try again in an hour.");
+  }
+
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true, suspended: true, isDemo: true } });
+  if (!user || user.suspended || user.isDemo) return; // same answer either way
+  if ((await prisma.passwordReset.count({ where: { userId: user.id, createdAt: { gte: hourAgo } } })) >= PER_ACCOUNT_PER_HOUR) return;
+
+  const token = randomBytes(32).toString("base64url");
+  await prisma.passwordReset.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  await prisma.passwordReset.create({
+    data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + LINK_MINUTES * 60_000), requestedIp: ip },
+  });
+
+  const link = `${await baseUrl(req)}/reset-password?token=${encodeURIComponent(token)}`;
+  try {
+    await sendEmail({ to: user.email, ...resetPasswordEmail({ name: user.name, link, minutes: LINK_MINUTES }) });
+  } catch (e) {
+    // Don't reveal delivery problems to the requester; the server log has the details.
+    console.error("Password reset email failed:", (e as Error).message);
+  }
+}
+
+async function findValid(token: string) {
+  const row = await prisma.passwordReset.findUnique({
+    where: { tokenHash: sha256(token) },
+    include: { user: { select: { id: true, email: true, suspended: true } } },
+  });
+  if (!row || row.usedAt || row.expiresAt.getTime() < Date.now() || row.user.suspended) return null;
+  return row;
+}
+
+/** For the reset page: is this link still usable? (and for whom) */
+export async function checkResetToken(token: string | undefined): Promise<{ valid: boolean; email?: string }> {
+  if (!token || token.length < 20 || token.length > 200) return { valid: false };
+  const row = await findValid(token);
+  return row ? { valid: true, email: row.user.email } : { valid: false };
+}
+
+export async function resetPassword(input: unknown): Promise<void> {
+  const { token, newPassword } = resetPasswordSchema.parse(input);
+  const row = await findValid(token);
+  if (!row) throw new HttpError(400, "This reset link is invalid or has expired. Please request a new one.");
+  const passwordHash = await hashPassword(newPassword);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: row.userId }, data: { passwordHash, failedLogins: 0, lockedUntil: null } }),
+    prisma.passwordReset.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
+    prisma.passwordReset.deleteMany({ where: { userId: row.userId, usedAt: null } }),
+    prisma.session.deleteMany({ where: { userId: row.userId } }),
+  ]);
+  await startSession(row.userId);
+}
