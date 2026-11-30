@@ -21,13 +21,16 @@ export default async function LegalLayout({ children }: { children: React.ReactN
             <span className="text-lg font-semibold tracking-tight">{SITE.name}</span>
           </Link>
           <nav className="ml-auto flex items-center gap-1 sm:gap-2">
+            {/* No "Pricing" button in the header (it's in the footer links).
             <Button asChild variant="ghost" size="sm" className="hidden xs:inline-flex">
               <Link href="/pricing">Pricing</Link>
-            </Button>
+            </Button> */}
             {user ? (
-              <Button asChild size="sm">
-                <Link href="/dashboard">Open app</Link>
-              </Button>
+              // Signed in: no "Open app" button for now.
+              // <Button asChild size="sm">
+              //   <Link href="/dashboard">Open app</Link>
+              // </Button>
+              null
             ) : (
               <>
                 <Button asChild variant="ghost" size="sm">
@@ -46,7 +49,7 @@ export default async function LegalLayout({ children }: { children: React.ReactN
         <div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-4 py-8 text-center sm:px-6">
           <LegalLinks />
           <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} {SITE.name} · Operated by {SITE.owner}, {SITE.country} ·{" "}
+            © {new Date().getFullYear()} {SITE.name} ·{" "}
             <a href={`mailto:${SITE.email}`} className="hover:text-foreground hover:underline">
               {SITE.email}
             </a>

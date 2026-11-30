@@ -9,14 +9,14 @@
  *
  * In the last 3 days before either plan ends, the app shows a reminder.
  */
-// TESTING: the free plan ends immediately (payment needed right after sign-up).
-// To restore the real free plan, set both back to 20 and TRIAL_TEST_MODE to false.
-// export const FREE_DAYS = 20;
-// export const FREE_ENTRIES = 20;
-export const FREE_DAYS = 0;
-export const FREE_ENTRIES = 0;
-/** While true, the free plan ending isn't saved on accounts, so switching back to 20/20 gives everyone their normal free plan again. */
-export const TRIAL_TEST_MODE = true;
+export const FREE_DAYS = 20;
+export const FREE_ENTRIES = 20;
+/**
+ * Testing switch: set FREE_DAYS and FREE_ENTRIES to 0 and this to true to make
+ * the free plan end immediately. While true, the end of the free plan isn't
+ * saved on accounts, so switching back gives everyone their normal free plan.
+ */
+export const TRIAL_TEST_MODE = false;
 export const WARN_DAYS = 3;
 const DAY = 86_400_000;
 

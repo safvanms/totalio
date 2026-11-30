@@ -31,7 +31,7 @@ Other scripts: `npm run build`, `npm start`, `npm test` (unit tests), `npm run t
 
 ## Plans & payments (Razorpay)
 
-- **Free plan** (currently switched to *ends immediately* for testing, see `TRIAL_TEST_MODE` in `src/lib/billing.ts`): ends once the account is at least **20 days old and has 20 expense entries** (both). Deleting entries doesn't restart it.
+- **Free plan:** ends once the account is at least **20 days old and has 20 expense entries** (both). Deleting entries doesn't restart it.
 - After that every page shows a payment screen; only paying, account settings, signing out and downloading your own data still work (the API answers 402).
 - **Paid plan:** one Razorpay payment unlocks **1 year from the payment date** (renewing in the last 3 days adds the year after the current one). No auto-renewal.
 - A reminder appears each time the app is opened during the **last 3 days** of either plan.

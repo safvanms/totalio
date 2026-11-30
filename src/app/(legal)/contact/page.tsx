@@ -47,13 +47,6 @@ export default function ContactPage() {
           </Link>
           .
         </p>
-        <p>
-          <strong className="text-foreground">Forgot your password?</strong> Use{" "}
-          <Link href="/forgot-password" className="font-medium text-primary hover:underline">
-            Forgot password
-          </Link>{" "}
-          on the sign-in page.
-        </p>
       </div>
     </div>
   );

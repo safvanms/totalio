@@ -33,16 +33,17 @@ export default function PricingPage() {
 
       <div className={`mt-10 grid gap-5 ${hasFree ? "md:grid-cols-2" : "mx-auto max-w-md"}`}>
         {hasFree && (
-          <Card>
-            <CardContent className="p-6 sm:p-7">
+          <Card className="flex flex-col">
+            {/* Column layout so "Start free" sits at the bottom, level with "Get started" */}
+            <CardContent className="flex flex-1 flex-col p-6 sm:p-7">
               <p className="font-semibold">Free</p>
               <p className="mt-2">
                 <span className="text-4xl font-semibold tracking-tight">₹0</span>
               </p>
-              <p className="mt-3 text-sm text-muted-foreground">
+              <p className="mb-6 mt-3 text-sm text-muted-foreground">
                 Try everything free for your first {FREE_DAYS} days and {FREE_ENTRIES} expense entries. When both are reached, choose the yearly plan to keep using {SITE.name}.
               </p>
-              <Button asChild variant="outline" className="mt-6 w-full">
+              <Button asChild variant="outline" className="mt-auto w-full border-primary">
                 <Link href="/signup">Start free</Link>
               </Button>
             </CardContent>
@@ -79,20 +80,20 @@ export default function PricingPage() {
           <strong className="text-foreground">How it works.</strong> Payments are processed securely by Razorpay (UPI, cards, net banking and wallets). Your plan starts
           immediately after payment and lasts 1 year from the payment date. It does not renew automatically; you can renew in the last 3 days of your plan.
         </p>
-        <p>
+        {/* <p>
           <strong className="text-foreground">Refunds.</strong> Not happy? Ask for a full refund within {SITE.refundDays} days of payment. See the{" "}
           <Link href="/refunds" className="font-medium text-primary hover:underline">
             refund &amp; cancellation policy
           </Link>
           .
-        </p>
-        <p>
+        </p> */}
+        {/* <p>
           <strong className="text-foreground">Questions?</strong>{" "}
           <Link href="/contact" className="font-medium text-primary hover:underline">
             Contact us
           </Link>
           .
-        </p>
+        </p> */}
       </div>
     </div>
   );
