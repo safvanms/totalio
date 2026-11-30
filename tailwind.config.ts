@@ -45,8 +45,9 @@ const config: Config = {
         xl: "calc(var(--radius) + 4px)",
       },
       boxShadow: {
-        card: "0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)",
-        "card-hover": "0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.06)",
+        // Card shadows. (Not named "card": that clashes with the "card" colour and turns the shadow white.)
+        elevated: "0 1px 3px 0 rgb(15 23 42 / 0.08), 0 6px 18px -6px rgb(15 23 42 / 0.16)",
+        "elevated-hover": "0 2px 6px -1px rgb(15 23 42 / 0.10), 0 12px 28px -8px rgb(15 23 42 / 0.22)",
         glow: "0 8px 24px -8px hsl(var(--primary) / 0.45)",
       },
       keyframes: {

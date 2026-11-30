@@ -43,7 +43,7 @@ export const TokenChip = forwardRef<HTMLDivElement, ChipProps>(function TokenChi
       <div
         ref={ref}
         className={cn(
-          "group relative flex h-12 min-w-0 max-w-full select-none items-center gap-2.5 rounded-xl border bg-card py-1.5 pl-1.5 pr-3 shadow-sm transition-shadow animate-pop-in hover:shadow-card-hover",
+          "group relative flex h-12 min-w-0 max-w-full select-none items-center gap-2.5 rounded-xl border bg-card py-1.5 pl-1.5 pr-3 shadow-sm transition-shadow animate-pop-in hover:shadow-elevated-hover",
           ring,
           className,
         )}

@@ -131,7 +131,7 @@ export function EmptyState({
     <div className={cn("flex flex-col items-center justify-center px-6 text-center animate-fade-in", compact ? "py-8" : "py-14", className)}>
       <div className="relative mb-4">
         <div className="absolute inset-0 rounded-2xl bg-primary/20 blur-xl" aria-hidden />
-        <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl border bg-card text-primary shadow-card">
+        <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl border bg-card text-primary shadow-elevated">
           <Icon className="h-5 w-5" />
         </div>
       </div>
@@ -203,7 +203,8 @@ export function StatCard({
   };
   return (
     // Compact below `sm` so two cards fit side by side even on 320px phones.
-    <Card className={cn("group relative min-w-0 overflow-hidden p-3 transition-shadow hover:shadow-card-hover xs:p-4 sm:p-5", className)}>
+    // Column layout: when a row is taller (e.g. next to Cash in hand), the label stays on top and the figure sits at the bottom, instead of leaving a gap.
+    <Card className={cn("group relative flex min-w-0 flex-col overflow-hidden p-3 transition-shadow hover:shadow-elevated-hover xs:p-4 sm:p-5", className)}>
       <div className="flex items-start justify-between gap-2 sm:gap-3">
         <p className="min-w-0 text-xs font-medium leading-snug text-muted-foreground sm:text-[13px]">{label}</p>
         <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg xs:h-8 xs:w-8 sm:h-9 sm:w-9 sm:rounded-xl", tones[tone])}>
@@ -211,12 +212,12 @@ export function StatCard({
         </span>
       </div>
       {loading ? (
-        <>
+        <div className="mt-auto">
           <Skeleton className="mt-2 h-6 w-2/3 sm:h-7" />
           <Skeleton className="mt-2.5 h-3 w-1/2" />
-        </>
+        </div>
       ) : (
-        <>
+        <div className="mt-auto min-w-0">
           <div
             className="mt-1 truncate text-lg font-semibold tracking-tight xs:text-xl sm:-mt-1 sm:text-2xl"
             title={typeof value === "string" ? value : undefined}
@@ -228,7 +229,7 @@ export function StatCard({
               {sub}
             </div>
           )}
-        </>
+        </div>
       )}
     </Card>
   );

@@ -28,7 +28,7 @@ function PaletteButton({ id, token, label, children, onAdd }: { id: string; toke
         onClick={onAdd}
         aria-label={label}
         className={cn(
-          "flex h-11 min-w-11 touch-none items-center justify-center rounded-xl border bg-card px-3 text-lg font-semibold text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:text-primary hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-0 sm:h-10 sm:min-w-10",
+          "flex h-11 min-w-11 touch-none items-center justify-center rounded-xl border bg-card px-3 text-lg font-semibold text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:text-primary hover:shadow-elevated-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-0 sm:h-10 sm:min-w-10",
           isDragging && "opacity-40",
         )}
       >

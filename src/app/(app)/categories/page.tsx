@@ -151,7 +151,7 @@ export default function CategoriesPage() {
           <ul className={cn("grid gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4", isFetching && "opacity-70")}>
             {rows.map(({ category: c, total, count, share, error: calcError }) => (
               <li key={c.id} className="min-w-0">
-                <Card className="group relative flex h-full flex-col p-4 transition-all hover:-translate-y-0.5 hover:shadow-card-hover sm:p-5">
+                <Card className="group relative flex h-full flex-col p-4 transition-all hover:-translate-y-0.5 hover:shadow-elevated-hover sm:p-5">
                   <div className="flex items-start gap-3">
                     <CategoryIcon icon={c.icon} color={c.color} size="md" />
                     <div className="min-w-0 flex-1">

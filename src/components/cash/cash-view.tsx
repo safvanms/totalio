@@ -8,7 +8,7 @@ import { Badge, Card, CardDescription, CardHeader, CardTitle, Skeleton } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/overlays";
 import { EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { CashInHandCard, OverspentCard, useCashPosition } from "./cash-summary";
+import { CashAmountCard, CashPeriodCard, OverspentCard, useCashPosition } from "./cash-summary";
 import { useDeleteCash } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { daysInRange, todayKey } from "@/lib/dates";
@@ -63,7 +63,9 @@ export function CashView() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-            <CashInHandCard position={position} loading={loading} className="col-span-2" showDetails={false} />
+            {/* The amount on one card, the period details on the other */}
+            <CashAmountCard position={position} loading={loading} className="col-span-2" />
+            <CashPeriodCard position={position} loading={loading} className="col-span-2" />
             <OverspentCard position={position} className="col-span-2" />
           </div>
 

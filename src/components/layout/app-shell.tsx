@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Banknote,
@@ -45,6 +45,26 @@ const NAV: NavItem[] = [
 
 /** Phones/tablets: five tabs (Settings and Formula Builder live in the profile menu). */
 const TABS = ["/dashboard", "/cash", "/expenses", "/categories", "/reports"].map((h) => NAV.find((n) => n.href === h)!);
+
+/**
+ * Loads every page of the app in the background once the current page is idle,
+ * so tapping a tab switches immediately (its skeleton shows while its data loads)
+ * instead of first waiting for the server. Repeats every few minutes to stay fresh.
+ */
+function PrefetchRoutes() {
+  const router = useRouter();
+  useEffect(() => {
+    const run = () => NAV.forEach((n) => router.prefetch(n.href));
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    const first = w.requestIdleCallback ? w.requestIdleCallback(run) : window.setTimeout(run, 1200);
+    const again = window.setInterval(run, 150_000);
+    return () => {
+      window.clearInterval(again);
+      if (!w.requestIdleCallback) window.clearTimeout(first);
+    };
+  }, [router]);
+  return null;
+}
 
 const matches = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
@@ -309,6 +329,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh">
       <ScrollToTop />
+      <PrefetchRoutes />
       {/* Tablet landscape (md): compact icon rail. Desktop (lg+): full sidebar, collapsible. */}
       <aside
         className={cn(

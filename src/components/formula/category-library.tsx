@@ -33,7 +33,7 @@ function LibraryItem({
       ref={setNodeRef}
       className={cn(
         "group flex min-w-0 items-center gap-2 rounded-xl border bg-card p-1.5 pr-1 transition-all",
-        blocked ? "cursor-not-allowed opacity-50" : "hover:border-primary/40 hover:shadow-card-hover",
+        blocked ? "cursor-not-allowed opacity-50" : "hover:border-primary/40 hover:shadow-elevated-hover",
         isDragging && "opacity-40",
       )}
     >
@@ -108,7 +108,7 @@ export function CategoryLibrary({
   const calc = filtered.filter((c) => c.type === "CALCULATED");
 
   return (
-    <section aria-label="Category library" className="flex min-h-0 flex-col rounded-2xl border bg-card shadow-card">
+    <section aria-label="Category library" className="flex min-h-0 flex-col rounded-2xl border bg-card shadow-elevated">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

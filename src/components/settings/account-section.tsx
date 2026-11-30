@@ -67,15 +67,16 @@ function ProfileForm() {
     }
   });
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
+    // Large screens: Name | Email | Save on one line.
+    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
       <Field label="Name" htmlFor="acc-name" error={form.formState.errors.name?.message}>
         <Input id="acc-name" maxLength={60} autoComplete="name" aria-invalid={!!form.formState.errors.name} {...form.register("name")} />
       </Field>
       <Field label="Email" htmlFor="acc-email" hint="Used to sign in. It can't be changed.">
         <Input id="acc-email" value={user.email} readOnly disabled />
       </Field>
-      <div className="sm:col-span-2">
-        <Button type="submit" size="sm" disabled={!form.formState.isDirty} loading={form.formState.isSubmitting}>
+      <div className="sm:col-span-2 lg:col-span-1 lg:pt-[19px]">
+        <Button type="submit" size="sm" className="lg:h-10" disabled={!form.formState.isDirty} loading={form.formState.isSubmitting}>
           Save name
         </Button>
       </div>
