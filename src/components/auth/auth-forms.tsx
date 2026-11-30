@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,8 +11,16 @@ import { api, errorMessage } from "@/lib/api-client";
 import { loginSchema, signupSchema, type LoginInput, type SignupInput } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
-export function PasswordInput({ id, invalid, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
+export function PasswordInput({
+  id,
+  invalid,
+  revealed,
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean; /** show or hide the text from outside (e.g. after generating one) */ revealed?: boolean }) {
   const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (revealed !== undefined) setShow(revealed);
+  }, [revealed]);
   return (
     <div className="relative">
       <Input id={id} type={show ? "text" : "password"} className="pr-11" aria-invalid={invalid} {...props} />

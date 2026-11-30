@@ -244,30 +244,64 @@ function ProfileCard({ user }: { user: AdminUserDetail }) {
 
 /* Password + lock ------------------------------------------------------------ */
 
+/** A random password that meets the rules (letters + digits, no look-alike characters). */
+function generatePassword(length = 12): string {
+  const letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ";
+  const digits = "23456789";
+  const all = letters + digits;
+  const rand = (n: number) => {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0] % n;
+  };
+  const chars = [letters[rand(letters.length)], digits[rand(digits.length)]];
+  while (chars.length < length) chars.push(all[rand(all.length)]);
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
+
 function PasswordCard({ user }: { user: AdminUserDetail }) {
   const act = useAdminAction();
   const form = useForm<{ newPassword: string }>({ resolver: zodResolver(z.object({ newPassword: newPasswordSchema })), defaultValues: { newPassword: "" } });
   const err = form.formState.errors;
+  const value = form.watch("newPassword");
   const [unlocking, setUnlocking] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [issued, setIssued] = useState<string | null>(null);
+  const [generated, setGenerated] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Forget the shown password when switching users.
-  useEffect(() => setIssued(null), [user.id]);
-
-  const apply = async (body: { newPassword: string } | { generate: true }) => {
-    const r = await act.mutateAsync({ id: user.id, action: "password", ...body } as Parameters<typeof act.mutateAsync>[0]);
-    const password = "password" in r ? r.password : null;
-    setIssued(password);
+  const clear = () => {
+    form.reset({ newPassword: "" });
+    setGenerated(false);
     setCopied(false);
-    toast.success(`New password set. ${user.name} was signed out everywhere.`);
+  };
+  // Start clean when switching users.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(clear, [user.id]);
+
+  const generate = () => {
+    form.setValue("newPassword", generatePassword(), { shouldValidate: true, shouldDirty: true });
+    setGenerated(true);
+    setCopied(false);
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      toast.success("Password copied");
+    } catch {
+      toast.error("Couldn't copy. Select the text instead.");
+    }
   };
 
   const submit = form.handleSubmit(async (v) => {
     try {
-      await apply({ newPassword: v.newPassword });
-      form.reset();
+      await act.mutateAsync({ id: user.id, action: "password", newPassword: v.newPassword });
+      clear();
+      toast.success(`New password set. ${user.name} was signed out everywhere.`);
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -309,67 +343,50 @@ function PasswordCard({ user }: { user: AdminUserDetail }) {
           </div>
         )}
 
-        {issued && (
-          <div className="rounded-xl border border-success/40 bg-success/10 p-3" role="status">
-            <p className="text-sm font-medium">New password for {user.name}</p>
-            <div className="mt-2 flex items-center gap-2">
-              <code className="min-w-0 flex-1 select-all break-all rounded-lg border bg-card px-3 py-2 font-mono text-[15px] tracking-wide">{issued}</code>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label="Copy password"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(issued);
-                    setCopied(true);
-                  } catch {
-                    toast.error("Couldn't copy. Select the text instead.");
-                  }
-                }}
-              >
-                {copied ? <Check className="text-success" /> : <Copy />}
-              </Button>
-              <Button type="button" variant="ghost" size="icon" aria-label="Hide password" onClick={() => setIssued(null)}>
-                <X />
-              </Button>
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">Shown only now. It isn&apos;t stored anywhere readable, so copy it before leaving this page.</p>
-          </div>
-        )}
-
         <form onSubmit={submit} noValidate className="space-y-2">
           <Field
             label="New password"
             htmlFor="adm-pw"
             error={err.newPassword?.message}
-            hint={!err.newPassword ? "At least 8 characters, with a letter and a number." : undefined}
+            hint={
+              !err.newPassword
+                ? generated
+                  ? "Generated. Copy it for the user, then press Set password."
+                  : "At least 8 characters, with a letter and a number."
+                : undefined
+            }
             className="min-w-0 flex-1"
           >
-            <PasswordInput id="adm-pw" autoComplete="new-password" invalid={!!err.newPassword} {...form.register("newPassword")} />
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <PasswordInput
+                  id="adm-pw"
+                  autoComplete="new-password"
+                  revealed={generated}
+                  invalid={!!err.newPassword}
+                  className={cn("pr-11", generated && "font-mono tracking-wide")}
+                  {...form.register("newPassword")}
+                />
+              </div>
+              {value && (
+                <Button type="button" variant="outline" size="icon" onClick={copy} aria-label="Copy password" className="shrink-0">
+                  {copied ? <Check className="text-success" /> : <Copy />}
+                </Button>
+              )}
+            </div>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={form.formState.isSubmitting}>
+            <Button type="submit" loading={form.formState.isSubmitting} disabled={!value}>
               Set password
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              loading={generating}
-              onClick={async () => {
-                setGenerating(true);
-                try {
-                  await apply({ generate: true });
-                  form.reset();
-                } catch (e) {
-                  toast.error(errorMessage(e));
-                } finally {
-                  setGenerating(false);
-                }
-              }}
-            >
-              {!generating && <Sparkles />} Generate
+            <Button type="button" variant="outline" onClick={generate} disabled={form.formState.isSubmitting}>
+              <Sparkles /> {generated ? "Generate another" : "Generate"}
             </Button>
+            {value && (
+              <Button type="button" variant="ghost" onClick={clear} disabled={form.formState.isSubmitting}>
+                Clear
+              </Button>
+            )}
           </div>
         </form>
         {user.failedLogins > 0 && !user.locked && (
