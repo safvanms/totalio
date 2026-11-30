@@ -142,7 +142,8 @@ export function DateRangeFilter({
             numberOfMonths={typeof window !== "undefined" && window.innerWidth >= 768 ? 2 : 1}
             defaultMonth={draft?.from && draft.from >= oldest ? draft.from : undefined}
             startMonth={oldest}
-            disabled={{ before: oldest }}
+            endMonth={new Date()}
+            disabled={[{ before: oldest }, { after: new Date() }]}
             weekStartsOn={weekStartsOn}
           />
           <p className="mt-1 px-1 text-[11px] text-muted-foreground">Totalio keeps the last {RETENTION_MONTHS} months of history.</p>

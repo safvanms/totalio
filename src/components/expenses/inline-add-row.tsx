@@ -68,7 +68,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
             aria-label="Amount"
           />
         </div>
-        <Input type="date" min={retentionCutoffKey()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+        <Input type="date" min={retentionCutoffKey()} max={todayKey()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
         <Button type="submit" loading={create.isPending} className="col-span-2 md:col-span-1">
           {!create.isPending && <Plus />} Add
         </Button>

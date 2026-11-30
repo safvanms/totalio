@@ -138,7 +138,7 @@ export function ExpenseFormDialog() {
                 <MoneyInput id="exp-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
               </Field>
               <Field label="Date" htmlFor="exp-date" error={err.expenseDate?.message} required>
-                <Input id="exp-date" type="date" min={retentionCutoffKey()} aria-invalid={!!err.expenseDate} {...form.register("expenseDate")} />
+                <Input id="exp-date" type="date" min={retentionCutoffKey()} max={todayKey()} aria-invalid={!!err.expenseDate} {...form.register("expenseDate")} />
               </Field>
               <Field label="Description" htmlFor="exp-desc" error={err.description?.message} className="sm:col-span-2">
                 <Input id="exp-desc" placeholder="Optional" maxLength={500} {...form.register("description")} />

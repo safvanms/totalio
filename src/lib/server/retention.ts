@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "./db";
 import { HttpError } from "./http";
 import { audit, fmtDay, type AuditEntry } from "./audit";
-import { dateKeyToUTC, formatDateKey, RETENTION_MONTHS, retentionCutoffKey } from "@/lib/dates";
+import { dateKeyToUTC, formatDateKey, latestTodayKey, RETENTION_MONTHS, retentionCutoffKey } from "@/lib/dates";
 
 /*
  * Data retention: Totalio keeps this month and the 12 before it (13 months).
@@ -82,4 +82,9 @@ export function assertWithinRetention(dateKey: string, what: string) {
       `${what} can't be before ${formatDateKey(cutoff, "d MMM yyyy")}. Totalio keeps the last ${RETENTION_MONTHS} months of history.`,
     );
   }
+}
+
+/** Expenses (and the start of money periods) can't be in the future. */
+export function assertNotFuture(dateKey: string, what: string) {
+  if (dateKey > latestTodayKey()) throw new HttpError(400, `${what} can't be in the future.`);
 }

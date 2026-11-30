@@ -13,7 +13,7 @@
  * back with the safe tokenizer, so a file can even be edited by hand.
  */
 import { isValid, parse as parseDate } from "date-fns";
-import { DATE_FORMATS, formatDateKey, isValidDateKey, RETENTION_MONTHS, retentionCutoffKey, toDateKey } from "@/lib/dates";
+import { DATE_FORMATS, formatDateKey, isValidDateKey, RETENTION_MONTHS, retentionCutoffKey, toDateKey, todayKey } from "@/lib/dates";
 import { formulaToString, parseFormula, tokenizeText } from "@/lib/formula";
 import type { FormulaToken } from "@/lib/formula/tokens";
 import { CATEGORY_COLORS, ICON_NAMES } from "@/lib/constants";
@@ -425,17 +425,24 @@ export function recordsToBackup(
   return { kind, backup, errors, warnings: withAgeWarning(backup, warnings), stats: statsOf(backup) };
 }
 
-/** Rows dated before the kept 13 months are left out when importing. */
+/** Rows dated before the kept 13 months, or in the future, are left out when importing. */
 function withAgeWarning(b: Backup, warnings: string[]): string[] {
   const cutoff = retentionCutoffKey();
-  const exp = b.expenses.filter((e) => e.expenseDate < cutoff).length;
-  const cash = (b.cash ?? []).filter((c) => c.endDate < cutoff).length;
-  if (!exp && !cash) return warnings;
-  const parts = [exp && `${exp} expense${exp === 1 ? "" : "s"}`, cash && `${cash} money addition${cash === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
-  return [
-    ...warnings,
-    `${parts} dated before ${formatDateKey(cutoff, "d MMM yyyy")} won't be imported. Totalio keeps the last ${RETENTION_MONTHS} months (from ${formatDateKey(cutoff, "MMM yyyy")} to this month).`,
-  ];
+  const today = todayKey();
+  const count = (exp: number, cash: number) =>
+    [exp && `${exp} expense${exp === 1 ? "" : "s"}`, cash && `${cash} money addition${cash === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+  const oldExp = b.expenses.filter((e) => e.expenseDate < cutoff).length;
+  const oldCash = (b.cash ?? []).filter((c) => c.endDate < cutoff).length;
+  const futExp = b.expenses.filter((e) => e.expenseDate > today).length;
+  const futCash = (b.cash ?? []).filter((c) => c.startDate > today).length;
+  const out = [...warnings];
+  if (oldExp || oldCash) {
+    out.push(
+      `${count(oldExp, oldCash)} dated before ${formatDateKey(cutoff, "d MMM yyyy")} won't be imported. Totalio keeps the last ${RETENTION_MONTHS} months (from ${formatDateKey(cutoff, "MMM yyyy")} to today).`,
+    );
+  }
+  if (futExp || futCash) out.push(`${count(futExp, futCash)} dated in the future won't be imported.`);
+  return out;
 }
 
 /** Records from a single CSV/sheet: either a tagged Totalio table or a plain expense list. */

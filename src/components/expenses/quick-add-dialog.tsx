@@ -167,7 +167,7 @@ export function QuickAddDialog() {
                     <div>
                       <Input
                         aria-label="Date"
-                        type="date" min={retentionCutoffKey()}
+                        type="date" min={retentionCutoffKey()} max={todayKey()}
                         value={r.expenseDate}
                         aria-invalid={!!e.expenseDate}
                         onChange={(ev) => update(r.key, { expenseDate: ev.target.value })}

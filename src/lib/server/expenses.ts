@@ -7,7 +7,7 @@ import { fromMinor, roundMoney, toMinor } from "@/lib/money";
 import { expenseBatchSchema, expenseInputSchema } from "@/lib/validation";
 import type { Expense, ExpensePoint, Paginated } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote, type AuditEntry } from "./audit";
-import { assertWithinRetention } from "./retention";
+import { assertNotFuture, assertWithinRetention } from "./retention";
 
 /** What the audit log records about an expense (names, not ids). */
 type ExpenseSnap = { category: string; particular: string; amount: number; date: string; description: string | null; notes: string | null };
@@ -152,7 +152,10 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
       ? expenseBatchSchema.parse(body).expenses
       : [expenseInputSchema.parse(body)];
   await assertNormalCategories(userId, list.map((e) => e.categoryId));
-  for (const e of list) assertWithinRetention(e.expenseDate, "The expense date");
+  for (const e of list) {
+    assertWithinRetention(e.expenseDate, "The expense date");
+    assertNotFuture(e.expenseDate, "The expense date");
+  }
   const created = await prisma.$transaction(
     list.map((e) =>
       prisma.expense.create({
@@ -182,7 +185,10 @@ export async function updateExpense(userId: string, id: string, body: unknown): 
   const data = expenseInputSchema.partial().parse(body);
   await getExpense(userId, id); // ownership check (404 otherwise)
   if (data.categoryId) await assertNormalCategories(userId, [data.categoryId]);
-  if (data.expenseDate) assertWithinRetention(data.expenseDate, "The expense date");
+  if (data.expenseDate) {
+    assertWithinRetention(data.expenseDate, "The expense date");
+    assertNotFuture(data.expenseDate, "The expense date");
+  }
   const before = (await snapshots(userId, [id])).get(id)!;
   const updated = await prisma.expense.update({
     where: { id },

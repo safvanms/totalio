@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { buildGraph, findCycleFrom, parseFormula, parseStoredFormula, referencedCategoryIds } from "@/lib/formula";
 import type { FormulaToken } from "@/lib/formula/tokens";
-import { dateKeyToUTC, isValidDateKey, utcToDateKey, retentionCutoffKey } from "@/lib/dates";
+import { dateKeyToUTC, isValidDateKey, utcToDateKey, retentionCutoffKey, latestTodayKey } from "@/lib/dates";
 import { MAX_AMOUNT, roundMoney } from "@/lib/money";
 import { ICON_NAMES } from "@/lib/constants";
 import { backupSchema, dashboardPrefsSchema, type Backup } from "@/lib/validation";
@@ -197,13 +197,15 @@ async function deleteUserData(tx: Prisma.TransactionClient, userId: string) {
 }
 
 /**
- * Only the last 13 months are kept: expenses dated before the cutoff and
- * money additions that ended before it are left out of any import.
+ * Only the last 13 months up to today are kept: expenses dated before the
+ * cutoff or in the future, and money additions that ended before the cutoff
+ * or start in the future, are left out of any import.
  */
 function keepRecent(b: Backup): { b: Backup; olderLeftOut: number } {
   const cutoff = retentionCutoffKey();
-  const expenses = b.expenses.filter((e) => e.expenseDate >= cutoff);
-  const cash = b.cash?.filter((c) => c.endDate >= cutoff);
+  const latest = latestTodayKey();
+  const expenses = b.expenses.filter((e) => e.expenseDate >= cutoff && e.expenseDate <= latest);
+  const cash = b.cash?.filter((c) => c.endDate >= cutoff && c.startDate <= latest);
   const olderLeftOut = b.expenses.length - expenses.length + ((b.cash?.length ?? 0) - (cash?.length ?? 0));
   return { b: { ...b, expenses, ...(b.cash ? { cash } : {}) }, olderLeftOut };
 }

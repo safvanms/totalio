@@ -95,6 +95,11 @@ export function retentionCutoffKey(now = new Date()): string {
   return toDateKey(startOfMonth(subMonths(now, RETENTION_MONTHS - 1)));
 }
 
+/** Latest calendar day that is "today" somewhere on Earth (UTC+14), for server-side checks. */
+export function latestTodayKey(now = new Date()): string {
+  return new Date(now.getTime() + 14 * 3_600_000).toISOString().slice(0, 10);
+}
+
 export function inRange(dateKey: string, range: DateRange): boolean {
   if (range.from && dateKey < range.from) return false;
   if (range.to && dateKey > range.to) return false;

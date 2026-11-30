@@ -7,7 +7,7 @@ import { dateKeyToUTC, utcToDateKey } from "@/lib/dates";
 import { roundMoney } from "@/lib/money";
 import type { CashEntry } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote } from "./audit";
-import { assertWithinRetention } from "./retention";
+import { assertNotFuture, assertWithinRetention } from "./retention";
 
 const snap = (c: CashEntry) => ({ title: c.title, amount: c.amount, startDate: c.startDate, endDate: c.endDate, note: c.note });
 const line = (c: CashEntry, cur: string) => `${quote(c.title)} · ${fmtMoney(c.amount, cur)} · ${fmtDay(c.startDate)} – ${fmtDay(c.endDate)}`;
@@ -32,6 +32,7 @@ export async function listCash(userId: string): Promise<CashEntry[]> {
 function data(input: unknown) {
   const v = cashInputSchema.parse(input);
   assertWithinRetention(v.endDate, "The end date");
+  assertNotFuture(v.startDate, "The start date");
   return {
     title: v.title,
     amount: roundMoney(v.amount),

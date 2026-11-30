@@ -134,7 +134,7 @@ export function CashDialog() {
             </div>
             <div className="grid grid-cols-2 gap-3 sm:col-span-2 [&>*]:min-w-0">
               <Field label="From" htmlFor="cash-start" error={err.startDate?.message} required>
-                <Input id="cash-start" type="date" min={retentionCutoffKey()} aria-invalid={!!err.startDate} {...form.register("startDate")} />
+                <Input id="cash-start" type="date" min={retentionCutoffKey()} max={todayKey()} aria-invalid={!!err.startDate} {...form.register("startDate")} />
               </Field>
               <Field label="Until" htmlFor="cash-end" error={err.endDate?.message} required>
                 <Input id="cash-end" type="date" min={startDate || retentionCutoffKey()} aria-invalid={!!err.endDate} {...form.register("endDate")} />

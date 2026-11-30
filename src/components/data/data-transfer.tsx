@@ -207,7 +207,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if (!result) return;
     try {
       const r = await action.mutateAsync({ action: mode === "replace" ? "restore" : "merge", backup: result.backup });
-      const older = r.olderLeftOut ? `. ${r.olderLeftOut} older than 13 months left out` : "";
+      const older = r.olderLeftOut ? `. ${r.olderLeftOut} older than 13 months or in the future left out` : "";
       if (r.mode === "merge") {
         toast.success(
           `Imported ${pluralize(r.expenses ?? 0, "new expense")}` +
