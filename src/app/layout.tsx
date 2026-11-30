@@ -41,6 +41,8 @@ export const metadata: Metadata = {
     description,
   },
   appleWebApp: { title: "Totalio", capable: true, statusBarStyle: "default" },
+  // Next.js 15 emits only the standard "mobile-web-app-capable"; older iOS still looks for the Apple one.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {
