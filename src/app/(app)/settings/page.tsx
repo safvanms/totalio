@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { Database, DatabaseBackup, Laptop, Moon, RotateCcw, Save, Sparkles, Sun, Trash2 } from "lucide-react";
+import { AlertTriangle, DatabaseBackup, FlaskConical, Heart, Laptop, Moon, RotateCcw, Save, Sparkles, Sun, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Label, Separator, Skeleton, Switch } from "@/components/ui/primitives";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,11 +11,14 @@ import { PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataExportMenu, ImportDataButton } from "@/components/data/data-transfer";
 import { AccountSection } from "@/components/settings/account-section";
+import { useUser } from "@/components/auth/user-context";
+import { startDemo } from "@/components/layout/demo";
+import { errorMessage } from "@/lib/api-client";
 import { useCategories, useDataAction, useSaveSettings, useSettingsQuery } from "@/hooks/use-data";
 import { FALLBACK_SETTINGS } from "@/hooks/use-settings";
 import { DATE_FORMATS, formatDateKey, PRESET_LABELS, todayKey } from "@/lib/dates";
 import { CURRENCIES, formatMoney } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import { cn, pluralize } from "@/lib/utils";
 import type { RangePreset, Settings } from "@/lib/types";
 
 const CHARTS: { key: keyof Settings["dashboard"]["visibleCharts"]; label: string }[] = [
@@ -26,14 +29,25 @@ const CHARTS: { key: keyof Settings["dashboard"]["visibleCharts"]; label: string
   { key: "cumulative", label: "Cumulative expenses (area)" },
 ];
 
-function SectionCard({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+function SectionCard({
+  title,
+  description,
+  children,
+  footer,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
   return (
-    <Card>
+    <Card className="overflow-hidden">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">{children}</CardContent>
+      {footer}
     </Card>
   );
 }
@@ -59,6 +73,9 @@ export default function SettingsPage() {
   const [mounted, setMounted] = useState(false);
   const [draft, setDraft] = useState<Settings>(FALLBACK_SETTINGS);
   const [confirm, setConfirm] = useState<null | "sample" | "clear">(null);
+  const user = useUser();
+  const [demoBusy, setDemoBusy] = useState(false);
+  const isEmpty = categories.length === 0;
 
   useEffect(() => setMounted(true), []);
   useEffect(() => {
@@ -68,23 +85,26 @@ export default function SettingsPage() {
   const dirty = !!data && JSON.stringify(draft) !== JSON.stringify(data);
   const setDash = (patch: Partial<Settings["dashboard"]>) => setDraft((d) => ({ ...d, dashboard: { ...d.dashboard, ...patch } }));
 
+  const saveButtons = (
+    <>
+      {dirty && (
+        <Button variant="ghost" onClick={() => data && setDraft(data)}>
+          <RotateCcw /> Reset
+        </Button>
+      )}
+      <Button onClick={() => save.mutate(draft)} disabled={!dirty} loading={save.isPending}>
+        <Save /> Save changes
+      </Button>
+    </>
+  );
+
   return (
     <>
       <PageHeader
         title="Settings"
-        description="Manage your account, personalise Totalio and manage your data."
-        actions={
-          <>
-            {dirty && (
-              <Button variant="ghost" onClick={() => data && setDraft(data)}>
-                <RotateCcw /> Reset
-              </Button>
-            )}
-            <Button onClick={() => save.mutate(draft)} disabled={!dirty} loading={save.isPending}>
-              <Save /> Save changes
-            </Button>
-          </>
-        }
+        // Phones/tablets: these buttons sit at the bottom of the Dashboard card instead.
+        actionsClassName="hidden md:flex"
+        actions={saveButtons}
       />
 
       {isLoading ? (
@@ -156,7 +176,13 @@ export default function SettingsPage() {
             </div>
           </SectionCard>
 
-          <SectionCard title="Dashboard" description="Choose what the dashboard shows by default.">
+          <SectionCard
+            title="Dashboard"
+            description="Choose what the dashboard shows by default."
+            footer={
+              <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-5 py-4 md:hidden [&>*]:flex-1">{saveButtons}</div>
+            }
+          >
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Default date range" htmlFor="defrange">
                 <Select value={draft.dashboard.defaultRange} onValueChange={(v) => setDash({ defaultRange: v as RangePreset })}>
@@ -226,20 +252,54 @@ export default function SettingsPage() {
             </div>
             <div className="rounded-xl border p-4">
               <div className="flex gap-3">
-                <Database className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+                <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-violet-600 dark:text-violet-400" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Sample data & reset</p>
+                  <p className="text-sm font-medium">Try the demo</p>
                   <p className="text-xs text-muted-foreground">
-                    You currently have {categories.length} categories. Load a realistic demo dataset, or start fresh.
+                    {user.isDemo
+                      ? "You're in the demo right now. Use “Exit demo” in the banner to go back to your own data."
+                      : "Explore Totalio with realistic sample data in a separate, temporary demo account. Your own data is never touched, and the demo is deleted when you exit."}
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setConfirm("sample")}>
-                      <Sparkles /> Load sample data
-                    </Button>
-                    <Button variant="outline" size="sm" className="hover:border-destructive/40 hover:text-destructive" onClick={() => setConfirm("clear")}>
-                      <Trash2 /> Delete all data
-                    </Button>
-                  </div>
+                  {!user.isDemo && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        loading={demoBusy}
+                        onClick={async () => {
+                          setDemoBusy(true);
+                          try {
+                            await startDemo();
+                          } catch (e) {
+                            toast.error(errorMessage(e));
+                            setDemoBusy(false);
+                          }
+                        }}
+                      >
+                        {!demoBusy && <FlaskConical />} Try the demo
+                      </Button>
+                      {isEmpty && (
+                        <Button variant="ghost" size="sm" onClick={() => setConfirm("sample")}>
+                          <Sparkles /> Fill my empty account with samples
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+              <div className="flex gap-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-destructive">Delete all data</p>
+                  <p className="text-xs text-muted-foreground">
+                    Permanently deletes your {pluralize(categories.length, "category", "categories")}, every expense and all cash entries. Your
+                    account and settings are kept. Export a backup first if you might need them.
+                  </p>
+                  <Button variant="destructive" size="sm" className="mt-3" onClick={() => setConfirm("clear")}>
+                    <Trash2 /> Delete all data
+                  </Button>
                 </div>
               </div>
             </div>
@@ -247,12 +307,26 @@ export default function SettingsPage() {
         </div>
       )}
 
+      <footer className="mt-10 flex flex-col items-center gap-1 border-t pt-6 text-center text-xs text-muted-foreground">
+        <p>
+          © Totalio {new Date().getFullYear()}. All rights reserved.
+        </p>
+        <p className="flex items-center gap-1">
+          Developed with full of love
+          <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" aria-label="love" />
+        </p>
+        <p className="flex items-center gap-1">
+          Any feedback or issues? Reach out to <a href="mailto:muhammedsafvan1ms@gmail.com" className="font-medium text-foreground">muhammedsafvan1ms@gmail.com</a>
+        </p>
+      </footer>
+
       <ConfirmDialog
         open={confirm === "sample"}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title="Replace your data with sample data?"
-        description="All current categories and expenses will be deleted and replaced with a demo dataset. Download a backup first if you want to keep them."
-        confirmLabel="Load sample data"
+        title="Fill your account with sample data?"
+        description="Your account is empty, so nothing is replaced. Sample categories, expenses and cash entries are added, and you can delete them later from this page."
+        destructive={false}
+        confirmLabel="Add sample data"
         loading={action.isPending}
         onConfirm={async () => {
           const r = await action.mutateAsync({ action: "sample" });
@@ -264,7 +338,7 @@ export default function SettingsPage() {
         open={confirm === "clear"}
         onOpenChange={(o) => !o && setConfirm(null)}
         title="Delete all data?"
-        description="Every category, formula and expense will be permanently deleted. Settings are kept. This can't be undone."
+        description="Every category, formula, expense and cash entry will be permanently deleted. Settings are kept. This can't be undone."
         confirmLabel="Delete everything"
         loading={action.isPending}
         onConfirm={async () => {

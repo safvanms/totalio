@@ -74,7 +74,7 @@ export function AdminUsersView() {
 
   return (
     <>
-      <PageHeader title="Users" description="Every account on this site. Open a user to see and change everything about it." />
+      <PageHeader title="Users" />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
         <StatCard label="Total users" value={t?.users.toLocaleString() ?? "—"} sub={t ? `+${t.newLast30} in the last 30 days` : undefined} icon={Users} loading={isLoading} />

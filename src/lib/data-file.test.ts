@@ -75,7 +75,7 @@ describe("Excel round trip", () => {
     const r = await importFromXlsx(buf);
     expect(r.errors).toEqual([]);
     expect(shape(r.backup)).toEqual(shape(backup));
-  }, 20_000); // loads exceljs; can be slow on a busy machine
+  }, 60_000); // loads exceljs; can be slow on a busy machine
 });
 
 describe("JSON", () => {
@@ -158,5 +158,33 @@ describe("cell parsing", () => {
     expect(parseAmount("₹1,23,456.70")).toBe(123456.7);
     expect(parseAmount("1.234,56")).toBe(1234.56);
     expect(parseAmount("abc")).toBeNull();
+  });
+});
+
+describe("cash in hand round trip", () => {
+  const withCash: Backup = {
+    ...backup,
+    cash: [
+      { title: "Salary", amount: 25000, startDate: "2027-01-01", endDate: "2027-01-31", note: "January, \"net\"", createdAt: "2027-01-01T08:00:00.000Z" },
+      { title: "Bonus", amount: 5000.5, startDate: "2027-01-10", endDate: "2027-01-10", note: null, createdAt: "2027-01-10T08:00:00.000Z" },
+    ],
+  };
+
+  it("CSV keeps every cash entry exactly", () => {
+    const r = importFromCsvText(backupToCsv(withCash));
+    expect(r.errors).toEqual([]);
+    expect(r.backup.cash).toEqual(withCash.cash);
+    expect(r.stats.cash).toBe(2);
+  });
+
+  it("Excel keeps every cash entry exactly", async () => {
+    const r = await importFromXlsx(await backupToXlsx(withCash));
+    expect(r.errors).toEqual([]);
+    expect(r.backup.cash).toEqual(withCash.cash);
+  }, 60000);
+
+  it("JSON files from before the feature (no cash) still import", () => {
+    const r = importFromJson({ ...backup });
+    expect(r.backup.cash).toBeUndefined();
   });
 });

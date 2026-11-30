@@ -97,7 +97,31 @@ export function CategoryFormDialog() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Name" htmlFor="cat-name" error={form.formState.errors.name?.message} required className="sm:col-span-2">
-                <Input id="cat-name" autoFocus placeholder="e.g. Train Tickets" maxLength={60} aria-invalid={!!form.formState.errors.name} {...form.register("name")} />
+                {/* Not registered as "name": browsers would treat it as a person's name and offer autofill. */}
+                <Controller
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <Input
+                      id="cat-name"
+                      name="category-title"
+                      ref={field.ref}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      autoFocus
+                      autoComplete="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      data-1p-ignore
+                      data-lpignore="true"
+                      data-form-type="other"
+                      placeholder="e.g. Train Tickets"
+                      maxLength={60}
+                      aria-invalid={!!form.formState.errors.name}
+                    />
+                  )}
+                />
               </Field>
               <Field label="Description" htmlFor="cat-desc" error={form.formState.errors.description?.message} className="sm:col-span-2">
                 <Textarea id="cat-desc" rows={2} placeholder="Optional" maxLength={240} {...form.register("description")} />

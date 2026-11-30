@@ -35,9 +35,10 @@ export type RecordRow = Record<string, Cell>;
 export const CATEGORY_COLUMNS = ["code", "name", "type", "formula", "color", "icon", "description", "created_at", "id"] as const;
 export const EXPENSE_COLUMNS = ["date", "category_code", "category_name", "particular", "amount", "description", "notes", "created_at", "id"] as const;
 export const SETTING_COLUMNS = ["key", "value"] as const;
+export const CASH_COLUMNS = ["title", "amount", "start_date", "end_date", "note", "created_at"] as const;
 export const CSV_COLUMNS = [
   "record_type",
-  ...new Set<string>([...CATEGORY_COLUMNS, ...EXPENSE_COLUMNS, ...SETTING_COLUMNS]),
+  ...new Set<string>([...CATEGORY_COLUMNS, ...EXPENSE_COLUMNS, ...SETTING_COLUMNS, ...CASH_COLUMNS]),
 ] as string[];
 
 /* ------------------------------------------------------------------ */
@@ -78,7 +79,15 @@ export function backupToRecords(b: Backup) {
     if (b.settings.dateFormat) settings.push({ key: "date_format", value: b.settings.dateFormat });
     if (b.settings.dashboard) settings.push({ key: "dashboard", value: JSON.stringify(b.settings.dashboard) });
   }
-  return { categories, expenses, settings };
+  const cash: RecordRow[] = (b.cash ?? []).map((c) => ({
+    title: c.title,
+    amount: c.amount,
+    start_date: c.startDate,
+    end_date: c.endDate,
+    note: c.note ?? "",
+    created_at: c.createdAt ?? "",
+  }));
+  return { categories, expenses, settings, cash };
 }
 
 /* ------------------------------------------------------------------ */
@@ -94,12 +103,13 @@ function csvCell(v: Cell): string {
 }
 
 export function backupToCsv(b: Backup): string {
-  const { categories, expenses, settings } = backupToRecords(b);
+  const { categories, expenses, settings, cash } = backupToRecords(b);
   const lines = [CSV_COLUMNS.join(",")];
   const push = (type: string, r: RecordRow) => lines.push(CSV_COLUMNS.map((c) => (c === "record_type" ? type : csvCell(r[c]))).join(","));
   settings.forEach((r) => push(r.key === "app" || r.key === "version" || r.key === "exported_at" ? "META" : "SETTING", r));
   categories.forEach((r) => push("CATEGORY", r));
   expenses.forEach((r) => push("EXPENSE", r));
+  cash.forEach((r) => push("CASH", r));
   return "﻿" + lines.join("\r\n");
 }
 
@@ -217,6 +227,8 @@ export interface ImportResult {
     from: string | null;
     to: string | null;
     hasSettings: boolean;
+    /** "Cash in hand" additions in the file */
+    cash: number;
   };
 }
 
@@ -239,6 +251,7 @@ function statsOf(b: Backup): ImportResult["stats"] {
     from,
     to,
     hasSettings: !!b.settings?.currency,
+    cash: b.cash?.length ?? 0,
   };
 }
 
@@ -247,7 +260,7 @@ function statsOf(b: Backup): ImportResult["stats"] {
  * (CSV) or are passed per sheet (XLSX).
  */
 export function recordsToBackup(
-  input: { categories: RecordRow[]; expenses: RecordRow[]; settings: RecordRow[] },
+  input: { categories: RecordRow[]; expenses: RecordRow[]; settings: RecordRow[]; cash?: RecordRow[] },
   opts: { dateFormat?: string } = {},
 ): ImportResult {
   const errors: string[] = [];
@@ -371,6 +384,29 @@ export function recordsToBackup(
       createdAt: created && !isNaN(Date.parse(created)) ? new Date(created).toISOString() : undefined,
     });
   });
+  // Cash in hand
+  const cash: NonNullable<Backup["cash"]> = [];
+  (input.cash ?? []).forEach((r, i) => {
+    const row = i + 1;
+    const title = cleanText(r.title);
+    if (!title && (r.amount === "" || r.amount === null || r.amount === undefined)) return;
+    if (!title) return err(`Cash row ${row}: name is missing.`);
+    const amount = parseAmount(r.amount);
+    if (amount === null || amount <= 0 || amount > MAX_AMOUNT) return err(`Cash row ${row} ("${title}"): amount "${cleanText(r.amount)}" is not valid.`);
+    const startDate = parseDateCell(r.start_date, opts.dateFormat);
+    const endDate = parseDateCell(r.end_date, opts.dateFormat);
+    if (!startDate || !endDate || endDate < startDate) return err(`Cash row ${row} ("${title}"): the dates are not valid.`);
+    const created = cleanText(r.created_at);
+    cash.push({
+      title: title.slice(0, 60),
+      amount: Math.round(amount * 100) / 100,
+      startDate,
+      endDate,
+      note: cleanText(r.note) || null,
+      createdAt: created && !isNaN(Date.parse(created)) ? new Date(created).toISOString() : undefined,
+    });
+  });
+
   if (errors.length === MAX_ERRORS) errors.push("…more problems not shown.");
 
   const backup: Backup = {
@@ -380,8 +416,9 @@ export function recordsToBackup(
     settings: settings as Backup["settings"],
     categories,
     expenses,
+    ...(cash.length ? { cash } : {}),
   };
-  const kind = input.categories.length || isAppMarker(kv.get("app")) ? "full" : "expenses";
+  const kind = input.categories.length || cash.length || isAppMarker(kv.get("app")) ? "full" : "expenses";
   if (kind === "expenses") {
     warnings.unshift("This file only lists expenses. They can be merged into your data; categories are matched by name and created if missing.");
   }
@@ -393,7 +430,7 @@ export function splitTaggedRecords(records: RecordRow[]) {
   const tagged = records.length > 0 && "record_type" in records[0];
   if (!tagged) return { categories: [], expenses: records, settings: [] };
   const by = (t: string) => records.filter((r) => cleanText(r.record_type).toUpperCase() === t);
-  return { categories: by("CATEGORY"), expenses: by("EXPENSE"), settings: [...by("META"), ...by("SETTING")] };
+  return { categories: by("CATEGORY"), expenses: by("EXPENSE"), settings: [...by("META"), ...by("SETTING")], cash: by("CASH") };
 }
 
 export function importFromCsvText(text: string, opts: { dateFormat?: string } = {}): ImportResult {

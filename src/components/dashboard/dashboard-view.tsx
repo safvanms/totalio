@@ -37,6 +37,8 @@ import { daysInRange, describeRange } from "@/lib/dates";
 import { formulaToString } from "@/lib/formula";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
+import { CountUp } from "@/components/shared/count-up";
+import { CashInHandCard, OverspentCard, useCashPosition } from "@/components/cash/cash-summary";
 
 function ChartCard({
   title,
@@ -72,6 +74,8 @@ export function DashboardView() {
   const cats = useCategories();
   const pts = useExpensePoints(range);
   const { openExpense, openQuickAdd, openCategory, showExpense } = useDialogs();
+  const cash = useCashPosition();
+  const cashPos = cash.position;
 
   const [barInterval, setBarInterval] = useState<"month" | "year">("month");
   const [trendInterval, setTrendInterval] = useState<"day" | "week" | "month" | null>(null);
@@ -108,8 +112,8 @@ export function DashboardView() {
     <PageHeader
       title="Dashboard"
       description={`Your spending at a glance · ${rangeLabel}`}
-      // Phones: "Add expense" is already in the top bar, and Quick add sits next to the date filter.
-      actionsClassName="hidden sm:flex"
+      // Phones and tablets use the floating Add button instead.
+      actionsClassName="hidden md:flex"
       actions={
         <>
           <Button variant="outline" onClick={() => openQuickAdd()}>
@@ -121,16 +125,7 @@ export function DashboardView() {
         </>
       }
     >
-      <DateRangeFilter
-        state={state}
-        range={range}
-        onChange={setState}
-        phoneLeading={
-          <Button variant="outline" onClick={() => openQuickAdd()}>
-            <Zap /> Quick add
-          </Button>
-        }
-      />
+      <DateRangeFilter state={state} range={range} onChange={setState} />
     </PageHeader>
   );
 
@@ -166,7 +161,7 @@ export function DashboardView() {
                   <Plus /> Create category
                 </Button>
                 <Button variant="outline" asChild>
-                  <Link href="/settings">Load sample data</Link>
+                  <Link href="/settings">Try the demo</Link>
                 </Button>
               </>
             }
@@ -180,13 +175,15 @@ export function DashboardView() {
     <>
       {header}
 
-      <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 2xl:grid-cols-6">
+      <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+        <CashInHandCard position={cashPos} loading={cash.loading} className="col-span-2" />
+        <OverspentCard position={cashPos} className="col-span-2" />
         <StatCard
           label="Total Expenses"
           icon={Wallet}
           tone="primary"
           loading={loading}
-          value={money(summary.totalExpenses)}
+          value={<CountUp value={summary.totalExpenses} format={(n) => money(n)} />}
           sub={rangeLabel}
         />
         <StatCard
@@ -194,7 +191,7 @@ export function DashboardView() {
           icon={Layers}
           tone="violet"
           loading={loading}
-          value={summary.totalCategories.toLocaleString()}
+          value={<CountUp value={summary.totalCategories} />}
           sub={`${summary.normalCategories} normal · ${summary.calculatedCategories} calculated`}
         />
         <StatCard
@@ -202,7 +199,7 @@ export function DashboardView() {
           icon={Hash}
           tone="sky"
           loading={loading}
-          value={summary.entryCount.toLocaleString()}
+          value={<CountUp value={summary.entryCount} />}
           sub={summary.days ? `over ${pluralize(summary.days, "day")}` : "No entries in range"}
         />
         <StatCard
@@ -211,14 +208,14 @@ export function DashboardView() {
           tone="amber"
           loading={loading}
           value={summary.highest ? summary.highest.category.name : "—"}
-          sub={summary.highest ? money(summary.highest.total) : "No spending yet"}
+          sub={summary.highest ? <CountUp value={summary.highest.total} format={(n) => money(n)} /> : "No spending yet"}
         />
         <StatCard
           label="Average Expense"
           icon={TrendingUp}
           tone="success"
           loading={loading}
-          value={money(summary.averageExpense)}
+          value={<CountUp value={summary.averageExpense} format={(n) => money(n)} />}
           sub="per entry"
         />
         <StatCard
@@ -226,7 +223,7 @@ export function DashboardView() {
           icon={CalendarClock}
           tone="rose"
           loading={loading}
-          value={money(summary.currentMonthTotal)}
+          value={<CountUp value={summary.currentMonthTotal} format={(n) => money(n)} />}
           sub="this month, within the selected range"
         />
       </section>
@@ -261,6 +258,15 @@ export function DashboardView() {
           </>
         ) : (
           <>
+            {cashPos.state === "active" && cash.series.length > 1 && (
+              <ChartCard
+                title="Cash Balance"
+                description={`Money left each day · ${describeRange({ from: cashPos.from, to: cashPos.to }, dateFormat)}`}
+                className="lg:col-span-2 xl:col-span-3"
+              >
+                <CumulativeAreaChart data={cash.series} dataKey="total" name="Cash left" />
+              </ChartCard>
+            )}
             {vis.donut && (
               <ChartCard title="Expenses by Category" description="Share of spending per category">
                 <CategoryDonut slices={slices} total={summary.totalExpenses} />

@@ -139,12 +139,11 @@ export default function ExpenseHistoryPage() {
     <>
       <PageHeader
         title="Expense history"
-        description="Every expense record. Search, filter, sort, select and export."
         actions={
           <>
             <ImportDataButton label="Import" />
             <ExportMenu getTables={exportTables} filename="totalio-expenses" heading="Expense history" disabled={!data?.total} />
-            <Button onClick={() => openExpense()}>
+            <Button onClick={() => openExpense()} className="hidden md:inline-flex">
               <Plus /> Add expense
             </Button>
           </>

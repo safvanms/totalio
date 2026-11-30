@@ -158,7 +158,8 @@ export function ExpenseFormDialog() {
               </Button>
               {!editing && (
                 <Button type="button" variant="secondary" onClick={submit(true)} disabled={form.formState.isSubmitting}>
-                  Save & add another
+                  <span className="sm:hidden">Save &amp; new</span>
+                  <span className="hidden sm:inline">Save &amp; add another</span>
                 </Button>
               )}
               <Button type="submit" loading={form.formState.isSubmitting}>

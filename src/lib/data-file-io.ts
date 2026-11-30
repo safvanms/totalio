@@ -3,6 +3,7 @@ import {
   CATEGORY_COLUMNS,
   EXPENSE_COLUMNS,
   SETTING_COLUMNS,
+  CASH_COLUMNS,
   backupToCsv,
   backupToRecords,
   importFromCsvText,
@@ -16,6 +17,10 @@ import {
 import type { Backup } from "./validation";
 
 const HEADERS: Record<string, string> = {
+  title: "Title",
+  start_date: "Start Date",
+  end_date: "End Date",
+  note: "Note",
   code: "Code",
   name: "Name",
   type: "Type",
@@ -39,7 +44,7 @@ export async function backupToXlsx(b: Backup): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = "Totalio";
-  const { categories, expenses, settings } = backupToRecords(b);
+  const { categories, expenses, settings, cash } = backupToRecords(b);
   const sheet = (name: string, cols: readonly string[], rows: Record<string, Cell>[], widths: Record<string, number> = {}) => {
     const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
     ws.columns = cols.map((c) => ({ header: HEADERS[c] ?? c, key: c, width: widths[c] ?? Math.max(12, (HEADERS[c] ?? c).length + 4) }));
@@ -48,7 +53,7 @@ export async function backupToXlsx(b: Backup): Promise<ArrayBuffer> {
     head.font = { bold: true, color: { argb: "FFFFFFFF" } };
     head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F46E5" } };
     // Keep dates as text so Excel never reinterprets them.
-    ["date", "created_at", "code", "category_code"].forEach((k) => {
+    ["date", "created_at", "code", "category_code", "start_date", "end_date"].forEach((k) => {
       if (cols.includes(k)) ws.getColumn(k).numFmt = "@";
     });
     if (cols.includes("amount")) ws.getColumn("amount").numFmt = "0.00";
@@ -57,6 +62,7 @@ export async function backupToXlsx(b: Backup): Promise<ArrayBuffer> {
   sheet("Expenses", EXPENSE_COLUMNS, expenses, { particular: 32, category_name: 22, description: 28, notes: 28, created_at: 26, id: 28 });
   sheet("Categories", CATEGORY_COLUMNS, categories, { name: 26, formula: 26, description: 32, created_at: 26, id: 28 });
   sheet("Settings", SETTING_COLUMNS, settings, { key: 16, value: 60 });
+  if (cash.length) sheet("Cash", CASH_COLUMNS, cash, { title: 24, start_date: 14, end_date: 14, note: 32, created_at: 26 });
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
@@ -92,6 +98,7 @@ export async function importFromXlsx(data: ArrayBuffer, opts: { dateFormat?: str
         expenses: exp ? tableToRecords(exp) : [],
         categories: cat ? tableToRecords(cat, ["name", "type"]) : [],
         settings: table("Settings") ? tableToRecords(table("Settings")!, ["key", "value"]) : [],
+        cash: table("Cash") ? tableToRecords(table("Cash")!, ["title", "amount"]) : [],
       },
       opts,
     );

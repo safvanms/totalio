@@ -3,8 +3,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, errorMessage, qs } from "@/lib/api-client";
-import type { CategoryInput, ExpenseInput } from "@/lib/validation";
-import type { Category, DateRange, Expense, ExpensePoint, Paginated, Settings } from "@/lib/types";
+import type { CashInput, CategoryInput, ExpenseInput } from "@/lib/validation";
+import type { CashEntry, Category, DateRange, Expense, ExpensePoint, Paginated, Settings } from "@/lib/types";
+import { useUiStore } from "@/stores/ui-store";
 
 export const keys = {
   categories: ["categories"] as const,
@@ -13,6 +14,7 @@ export const keys = {
   expenses: (params: object) => ["expenses", params] as const,
   expense: (id: string) => ["expense", id] as const,
   settings: ["settings"] as const,
+  cash: ["cash"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -21,11 +23,12 @@ export function useCategories() {
   return useQuery({ queryKey: keys.categories, queryFn: () => api<Category[]>("/api/categories") });
 }
 
-export function useExpensePoints(range: DateRange) {
+export function useExpensePoints(range: DateRange, opts: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: keys.points(range),
     queryFn: () => api<ExpensePoint[]>(`/api/data${qs({ from: range.from, to: range.to })}`),
     placeholderData: keepPreviousData,
+    enabled: opts.enabled ?? true,
   });
 }
 
@@ -168,6 +171,8 @@ export function useSaveSettings() {
     mutationFn: (s: Settings) => api<Settings>("/api/settings", { method: "PUT", json: s }),
     onSuccess: (s) => {
       qc.setQueryData(keys.settings, s);
+      // A new default date range applies straight away on every page.
+      useUiStore.getState().resetRanges();
       toast.success("Settings saved");
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -188,6 +193,30 @@ export function useDataAction() {
         expensesSkipped?: number;
       }>("/api/backup", { method: "POST", json: body }),
     onSuccess: () => qc.invalidateQueries(),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Cash in hand ------------------------------------------------------- */
+
+export function useCash() {
+  return useQuery({ queryKey: keys.cash, queryFn: () => api<CashEntry[]>("/api/cash") });
+}
+
+export function useSaveCash() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: CashInput & { id?: string }) =>
+      id ? api<CashEntry>(`/api/cash/${id}`, { method: "PATCH", json: input }) : api<CashEntry>("/api/cash", { method: "POST", json: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.cash }),
+  });
+}
+
+export function useDeleteCash() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/cash/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.cash }),
     onError: (e) => toast.error(errorMessage(e)),
   });
 }

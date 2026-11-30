@@ -21,7 +21,7 @@ export async function signup(input: unknown): Promise<SessionUser & { claimed: n
   const passwordHash = await hashPassword(data.password);
 
   const result = await prisma.$transaction(async (tx) => {
-    const userCount = await tx.user.count();
+    const userCount = await tx.user.count({ where: { isDemo: false } });
     if (userCount > 0 && !signupsAllowed()) throw new HttpError(403, "New sign-ups are closed on this site.");
     if (await tx.user.findUnique({ where: { email: data.email } })) {
       throw conflict("An account with this email already exists. Try signing in instead.");
@@ -39,7 +39,7 @@ export async function signup(input: unknown): Promise<SessionUser & { claimed: n
 
   await startSession(result.user.id);
   const u = result.user;
-  return { id: u.id, email: u.email, name: u.name, viaAdmin: false, claimed: result.claimed };
+  return { id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed };
 }
 
 const INVALID = "Incorrect email or password.";
@@ -80,13 +80,13 @@ export async function login(input: unknown): Promise<SessionUser> {
     await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
   }
   await startSession(user.id);
-  return { id: user.id, email: user.email, name: user.name, viaAdmin: false };
+  return { id: user.id, email: user.email, name: user.name, viaAdmin: false, isDemo: user.isDemo };
 }
 
 export async function updateName(user: SessionUser, input: unknown): Promise<SessionUser> {
   const name = nameSchema.parse((input as { name?: unknown })?.name);
   const u = await prisma.user.update({ where: { id: user.id }, data: { name } });
-  return { id: u.id, email: u.email, name: u.name, viaAdmin: user.viaAdmin };
+  return { id: u.id, email: u.email, name: u.name, viaAdmin: user.viaAdmin, isDemo: user.isDemo };
 }
 
 /** Changes the password and signs out every other device. */
@@ -120,6 +120,7 @@ export async function purgeUser(userId: string) {
     prisma.expense.deleteMany({ where: { userId } }),
     prisma.category.deleteMany({ where: { userId } }),
     prisma.setting.deleteMany({ where: { userId } }),
+    prisma.cashEntry.deleteMany({ where: { userId } }),
     prisma.user.delete({ where: { id: userId } }),
   ]);
 }

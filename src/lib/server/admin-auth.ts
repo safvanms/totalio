@@ -17,8 +17,23 @@ const ADMIN_SESSION_HOURS = 12;
 const MAX_FAILURES = 5;
 const LOCK_MINUTES = 15;
 
+/**
+ * Reads an admin variable, tolerating the usual copy/paste slips: spaces
+ * around it, and quotes copied from a .env file ("value" or 'value').
+ */
+function adminEnv(name: "ADMIN_USERNAME" | "ADMIN_PASSWORD"): string {
+  const raw = (process.env[name] ?? "").trim();
+  const unquoted = /^(["'])([\s\S]*)\1$/.exec(raw);
+  return unquoted ? unquoted[2] : raw;
+}
+
+/** Which admin variables are missing on this server (empty when ready). */
+export function missingAdminEnv(): string[] {
+  return (["ADMIN_USERNAME", "ADMIN_PASSWORD"] as const).filter((n) => !adminEnv(n));
+}
+
 export function adminConfigured(): boolean {
-  return !!process.env.ADMIN_USERNAME?.trim() && !!process.env.ADMIN_PASSWORD;
+  return missingAdminEnv().length === 0;
 }
 
 /** Constant-time string comparison (hashing first makes the lengths equal). */
@@ -43,8 +58,8 @@ export async function adminLogin(input: unknown) {
   }
 
   // Evaluate both comparisons so timing doesn't reveal which one failed.
-  const userOk = same(username.trim(), process.env.ADMIN_USERNAME!.trim());
-  const passOk = same(password, process.env.ADMIN_PASSWORD!);
+  const userOk = same(username.trim(), adminEnv("ADMIN_USERNAME"));
+  const passOk = same(password, adminEnv("ADMIN_PASSWORD"));
   if (!userOk || !passOk) {
     await prisma.adminLoginFailure.create({ data: { ip } });
     const left = MAX_FAILURES - failures - 1;

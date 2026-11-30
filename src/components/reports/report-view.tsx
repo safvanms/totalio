@@ -329,7 +329,6 @@ export function ReportView() {
   const header = (
     <PageHeader
       title="Reports & Analytics"
-      description={`Detailed breakdowns and comparisons · ${labelA}`}
       actions={
         <>
           <ExportMenu getTables={() => tablesFor(tab)} filename={`totalio-${tab}-report`} heading={`Totalio – ${TABS.find((t) => t.value === tab)?.label} report`} label="Export tab" disabled={!points.length && tab !== "compare"} />

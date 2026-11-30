@@ -17,7 +17,7 @@ export const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-left text-base shadow-sm transition-colors focus:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive data-[placeholder]:text-muted-foreground sm:h-10 sm:text-sm [&>span]:min-w-0 [&>span]:truncate",
+      "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-left text-sm shadow-sm transition-colors focus:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive data-[placeholder]:text-muted-foreground sm:h-10 [&>span]:min-w-0 [&>span]:flex-1 [&>span]:truncate [&>span]:text-left",
       className,
     )}
     {...props}
@@ -166,7 +166,7 @@ export function Segmented<T extends string>({
           className={cn(
             "whitespace-nowrap rounded-md font-medium text-muted-foreground transition-all hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             size === "sm" ? "h-9 px-3 text-[13px] sm:h-8" : "h-8 px-2.5 text-xs sm:h-7",
-            value === o.value && "bg-card text-foreground shadow-sm",
+            value === o.value && "bg-card text-foreground shadow-sm dark:bg-white/[0.12]",
           )}
         >
           {o.label}

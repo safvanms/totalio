@@ -107,15 +107,31 @@ export function AdminLogin() {
   );
 }
 
-export function AdminNotConfigured() {
+export function AdminNotConfigured({ missing = ["ADMIN_USERNAME", "ADMIN_PASSWORD"] }: { missing?: string[] }) {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
-      <Card className="w-full max-w-md p-6 text-center">
+      <Card className="w-full max-w-md p-6">
         <ShieldCheck className="mx-auto h-8 w-8 text-muted-foreground" />
-        <h1 className="mt-3 text-lg font-semibold">Admin isn&apos;t set up</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          Set the <code className="font-mono text-foreground">ADMIN_USERNAME</code> and <code className="font-mono text-foreground">ADMIN_PASSWORD</code> environment variables on the server, then redeploy.
+        <h1 className="mt-3 text-center text-lg font-semibold">Admin isn&apos;t set up on this server</h1>
+        <p className="mt-1.5 text-center text-sm text-muted-foreground">
+          Missing: {missing.map((m, i) => (
+            <span key={m}>
+              {i > 0 && " and "}
+              <code className="font-mono text-foreground">{m}</code>
+            </span>
+          ))}
         </p>
+        <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>
+            In Vercel, open <span className="text-foreground">Project → Settings → Environment Variables</span>.
+          </li>
+          <li>
+            Add <code className="font-mono text-foreground">ADMIN_USERNAME</code> and <code className="font-mono text-foreground">ADMIN_PASSWORD</code> (values without quotes), ticking <span className="text-foreground">Production</span>.
+          </li>
+          <li>
+            Go to <span className="text-foreground">Deployments</span>, open the latest one&apos;s ⋯ menu and choose <span className="text-foreground">Redeploy</span>. New variables only apply after a redeploy.
+          </li>
+        </ol>
       </Card>
     </div>
   );

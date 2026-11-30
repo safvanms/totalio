@@ -45,7 +45,7 @@ export function ConfirmDialog({
             </AlertDialogDescription>
           </div>
         </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="flex flex-row flex-wrap justify-end gap-2 [&>*]:min-w-fit [&>*]:flex-1 sm:[&>*]:flex-none">
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={loading}>
               Cancel

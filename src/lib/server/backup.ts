@@ -17,10 +17,11 @@ import { getSettings, saveSettings } from "./settings";
 export const BACKUP_VERSION = 1;
 
 export async function createBackup(db: PrismaClient, userId: string): Promise<Backup> {
-  const [categories, expenses, settings] = await Promise.all([
+  const [categories, expenses, settings, cash] = await Promise.all([
     db.category.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
     db.expense.findMany({ where: { userId }, orderBy: [{ expenseDate: "asc" }, { createdAt: "asc" }] }),
     getSettings(userId),
+    db.cashEntry.findMany({ where: { userId }, orderBy: [{ startDate: "asc" }, { createdAt: "asc" }] }),
   ]);
   return {
     app: "totalio",
@@ -47,6 +48,14 @@ export async function createBackup(db: PrismaClient, userId: string): Promise<Ba
       description: e.description,
       notes: e.notes,
       createdAt: e.createdAt.toISOString(),
+    })),
+    cash: cash.map((c) => ({
+      title: c.title,
+      amount: c.amount,
+      startDate: utcToDateKey(c.startDate),
+      endDate: utcToDateKey(c.endDate),
+      note: c.note,
+      createdAt: c.createdAt.toISOString(),
     })),
   };
 }
@@ -108,6 +117,32 @@ function validateSelfContained(b: Backup) {
   }
 }
 
+function checkCash(b: Backup) {
+  for (const c of b.cash ?? []) {
+    const name = c.title.slice(0, 30);
+    if (!c.title.trim() || c.title.length > 60) throw badRequest(`Cash entry "${name}" has an invalid name.`);
+    if (!(c.amount > 0) || c.amount > MAX_AMOUNT) throw badRequest(`Cash entry "${name}" has an invalid amount.`);
+    if (!isValidDateKey(c.startDate) || !isValidDateKey(c.endDate) || c.endDate < c.startDate) {
+      throw badRequest(`Cash entry "${name}" has invalid dates.`);
+    }
+  }
+}
+
+async function insertCash(tx: Prisma.TransactionClient, userId: string, rows: NonNullable<Backup["cash"]>) {
+  if (!rows.length) return;
+  await tx.cashEntry.createMany({
+    data: rows.map((c) => ({
+      userId,
+      title: c.title.trim(),
+      amount: roundMoney(c.amount),
+      startDate: dateKeyToUTC(c.startDate),
+      endDate: dateKeyToUTC(c.endDate),
+      note: c.note ?? null,
+      createdAt: c.createdAt ? new Date(c.createdAt) : undefined,
+    })),
+  });
+}
+
 /** IDs (from a file) that already exist in the database, e.g. belonging to another account. */
 async function takenIds(tx: Prisma.TransactionClient, kind: "category" | "expense", ids: string[]): Promise<Set<string>> {
   const out = new Set<string>();
@@ -158,12 +193,14 @@ async function deleteUserData(tx: Prisma.TransactionClient, userId: string) {
   await tx.categoryDependency.deleteMany({ where: { category: { userId } } });
   await tx.expense.deleteMany({ where: { userId } });
   await tx.category.deleteMany({ where: { userId } });
+  await tx.cashEntry.deleteMany({ where: { userId } });
 }
 
 /** Replace mode: validates thoroughly, then replaces this user's data atomically (exact restore). */
 export async function restoreBackup(db: PrismaClient, userId: string, input: unknown) {
   const b = parseBackup(input);
   validateSelfContained(b);
+  checkCash(b);
 
   await db.$transaction(
     async (tx) => {
@@ -201,11 +238,12 @@ export async function restoreBackup(db: PrismaClient, userId: string, input: unk
         userId,
         b.expenses.map((e) => ({ ...e, id: e.id && !takenExp.has(e.id) ? e.id : undefined, categoryId: idMap.get(e.categoryId)! })),
       );
+      await insertCash(tx, userId, b.cash ?? []);
     },
     { timeout: 120_000 },
   );
   const settings = await applySettings(userId, b.settings);
-  return { mode: "replace" as const, categories: b.categories.length, expenses: b.expenses.length, settings };
+  return { mode: "replace" as const, categories: b.categories.length, expenses: b.expenses.length, cash: b.cash?.length ?? 0, settings };
 }
 
 /**
@@ -219,6 +257,7 @@ export async function restoreBackup(db: PrismaClient, userId: string, input: unk
 export async function mergeBackup(db: PrismaClient, userId: string, input: unknown) {
   const b = parseBackup(input);
   validateSelfContained(b);
+  checkCash(b);
 
   return db.$transaction(
     async (tx) => {
@@ -310,7 +349,27 @@ export async function mergeBackup(db: PrismaClient, userId: string, input: unkno
       }
       const takenExp = await takenIds(tx, "expense", toInsert.flatMap((e) => (e.id ? [e.id] : [])));
       await insertExpenses(tx, userId, toInsert.map((e) => ({ ...e, id: e.id && !takenExp.has(e.id) ? e.id : undefined })));
+
+      // Cash: skip entries this user already has (same name, amount and period).
+      const cashSig = (t: string, a: number, s: string, e: string) => `${t.trim().toLowerCase()}|${Math.round(a * 100)}|${s}|${e}`;
+      const haveCash = await tx.cashEntry.findMany({ where: { userId }, select: { title: true, amount: true, startDate: true, endDate: true } });
+      const cashCounts = new Map<string, number>();
+      for (const c of haveCash) {
+        const k = cashSig(c.title, c.amount, utcToDateKey(c.startDate), utcToDateKey(c.endDate));
+        cashCounts.set(k, (cashCounts.get(k) ?? 0) + 1);
+      }
+      const newCash = (b.cash ?? []).filter((c) => {
+        const k = cashSig(c.title, c.amount, c.startDate, c.endDate);
+        const n = cashCounts.get(k) ?? 0;
+        if (n > 0) {
+          cashCounts.set(k, n - 1);
+          return false;
+        }
+        return true;
+      });
+      await insertCash(tx, userId, newCash);
       return {
+        cash: newCash.length,
         mode: "merge" as const,
         categoriesCreated: toCreate.length,
         categoriesMatched: matched,
@@ -322,7 +381,7 @@ export async function mergeBackup(db: PrismaClient, userId: string, input: unkno
   );
 }
 
-/** Deletes this user's categories and expenses (settings and account are kept). */
+/** Deletes this user's categories, expenses and cash entries (settings and account are kept). */
 export async function clearAll(db: PrismaClient, userId: string) {
   await db.$transaction((tx) => deleteUserData(tx, userId));
 }

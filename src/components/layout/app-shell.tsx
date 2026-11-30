@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Banknote,
   BarChart3,
   ChevronsLeft,
+  FlaskConical,
   LayoutDashboard,
-  Menu,
   Plus,
   Receipt,
   Settings,
@@ -16,24 +17,32 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Hint, Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/overlays";
-import { ThemeToggle } from "./theme-toggle";
+import { Hint } from "@/components/ui/overlays";
 import { UserMenu } from "./user-menu";
 import { useUiStore } from "@/stores/ui-store";
 import { useDialogs } from "@/stores/dialog-store";
 import { GlobalDialogs } from "./global-dialogs";
 import { useUser } from "@/components/auth/user-context";
+import { errorMessage } from "@/lib/api-client";
+import { exitDemo } from "./demo";
 
-const NAV: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
+
+const NAV: NavItem[] = [
+  { href: "/dashboard", label: "Dashboard", short: "Home", icon: LayoutDashboard },
+  { href: "/cash", label: "Cash in hand", short: "Cash", icon: Banknote },
   { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/categories", label: "Categories", icon: Shapes },
   { href: "/formula-builder", label: "Formula Builder", icon: Sigma },
-  { href: "/reports", label: "Reports & Analytics", icon: BarChart3 },
+  { href: "/reports", label: "Reports & Analytics", short: "Reports", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
+
+/** Phones/tablets: five tabs (Settings and Formula Builder live in the profile menu). */
+const TABS = ["/dashboard", "/cash", "/expenses", "/categories", "/reports"].map((h) => NAV.find((n) => n.href === h)!);
 
 function useActive() {
   const pathname = usePathname();
@@ -41,14 +50,11 @@ function useActive() {
 }
 
 function Brand({ compact }: { compact?: boolean }) {
-
   return (
-    <div className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    onClick={() => {
-      // Navigate to the dashboard when the brand is clicked
-      window.location.href = "/dashboard";
-      window.history.replaceState(null, "", "/dashboard");
-    }}
+    <Link
+      href="/dashboard"
+      className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label="Totalio home"
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow">
         <Wallet className="h-[18px] w-[18px]" />
@@ -58,25 +64,23 @@ function Brand({ compact }: { compact?: boolean }) {
           Total<span className="text-primary">io</span>
         </span>
       )}
-    </div>
+    </Link>
   );
 }
 
-function NavLinks({ compact, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
+function NavLinks({ compact }: { compact?: boolean }) {
   const isActive = useActive();
-  const nav = NAV;
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {nav.map(({ href, label, icon: Icon }) => {
+      {NAV.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         const link = (
           <Link
             key={href}
             href={href}
-            onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group relative flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10",
+              "group relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               compact && "justify-center px-0",
               active && "bg-sidebar-accent text-primary hover:text-primary",
             )}
@@ -99,34 +103,107 @@ function NavLinks({ compact, onNavigate }: { compact?: boolean; onNavigate?: () 
 }
 
 function SidebarFooterCard() {
-  const openExpense = useDialogs((s) => s.openExpense);
+  const openCash = useDialogs((s) => s.openCash);
   return (
     <div className="rounded-xl border bg-gradient-to-br from-primary/10 via-violet-500/5 to-success/10 p-3.5">
       <p className="text-[13px] font-semibold">Track as you go</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">Log expenses right away to keep your totals accurate.</p>
-      <Button size="sm" className="mt-3 w-full" onClick={() => openExpense()}>
-        <Plus /> Add expense
+      <p className="mt-0.5 text-xs text-muted-foreground">Add your income to see how much cash you have left to spend.</p>
+      <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => openCash()}>
+        <Banknote /> Add money
       </Button>
     </div>
   );
 }
 
+/** Phones/tablets: floating tab bar at the bottom of the screen. */
+function BottomBar() {
+  const isActive = useActive();
+  return (
+    <nav
+      aria-label="Main"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:hidden"
+    >
+      <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 gap-1 rounded-[1.75rem] border border-white/40 bg-background/75 p-1.5 shadow-[0_10px_40px_-10px_rgba(15,23,42,0.35)] backdrop-blur-xl backdrop-saturate-150 dark:border-white/10 dark:bg-card/75 dark:shadow-[0_10px_40px_-10px_rgba(0,0,0,0.8)]">
+        {TABS.map(({ href, label, short, icon: Icon }) => {
+          const active = isActive(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              aria-label={label}
+              className={cn(
+                "relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-[1.35rem] text-[10.5px] font-medium text-muted-foreground transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95",
+                active && "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.25)]",
+              )}
+            >
+              <Icon className={cn("h-[22px] w-[22px] transition-transform duration-200", active && "scale-110")} strokeWidth={active ? 2.3 : 2} />
+              <span className="max-w-full truncate px-0.5">{short ?? label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+/** Phones/tablets: floating "Add expenses" button (opens the multi-row quick add). */
+function AddFab() {
+  const openQuickAdd = useDialogs((s) => s.openQuickAdd);
+  return (
+    <button
+      type="button"
+      onClick={() => openQuickAdd()}
+      aria-label="Add expenses"
+      title="Add expenses"
+      className={cn(
+        "group fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-[0_8px_24px_-6px_rgba(79,70,229,0.65)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-95 md:hidden",
+        "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+5.25rem)]",
+      )}
+    >
+      <Plus className="h-[22px] w-[22px] transition-transform duration-200 group-hover:rotate-90" strokeWidth={2.5} />
+    </button>
+  );
+}
+
+/**
+ * Each page starts at the top, wherever the previous one was scrolled to.
+ * Links to a section (e.g. /settings#account) scroll to it once it has loaded.
+ */
+function ScrollToTop() {
+  const pathname = usePathname();
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (!id) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+      return;
+    }
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const el = document.getElementById(id);
+      if (el || ++tries > 40) {
+        window.clearInterval(timer);
+        el?.scrollIntoView({ block: "start" });
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [pathname]);
+  return null;
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggle = useUiStore((s) => s.toggleSidebar);
-  const mobileOpen = useUiStore((s) => s.mobileNavOpen);
-  const setMobileOpen = useUiStore((s) => s.setMobileNavOpen);
-  const openExpense = useDialogs((s) => s.openExpense);
   const pathname = usePathname();
-  const nav = NAV;
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const isCollapsed = mounted && collapsed;
-  const current = nav.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
+  const current = NAV.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
 
   return (
     <div className="flex min-h-dvh">
-      {/* Tablet (md): compact icon rail. Desktop (lg+): full sidebar, collapsible. */}
+      <ScrollToTop />
+      {/* Tablet landscape (md): compact icon rail. Desktop (lg+): full sidebar, collapsible. */}
       <aside
         className={cn(
           "sticky top-0 z-30 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar/95 backdrop-blur transition-[width] duration-200 md:flex",
@@ -169,32 +246,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* Mobile drawer */}
-      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-[min(85vw,300px)] bg-sidebar p-0">
-          <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <SheetDescription className="sr-only">Main navigation</SheetDescription>
-          <div className="flex h-16 items-center px-4">
-            <Brand />
-          </div>
-          <div className="flex-1 overflow-y-auto px-3 py-2">
-            <NavLinks onNavigate={() => setMobileOpen(false)} />
-          </div>
-          <div className="safe-bottom p-3">
-            <SidebarFooterCard />
-          </div>
-        </SheetContent>
-      </Sheet>
-
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminViewBanner />
-        <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
-          <div className="mx-auto flex h-16 w-full max-w-[1600px] items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
-            <Button variant="ghost" size="icon" className="-ml-2 md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
-              <Menu className="!size-5" />
-            </Button>
+        <DemoBanner />
+        <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+          <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-2 px-4 sm:gap-3 sm:px-6 md:h-16 lg:px-8">
             <div className="md:hidden">
-              <Brand compact />
+              <Brand />
             </div>
             <div className="hidden min-w-0 md:block">
               <p className="truncate text-sm text-muted-foreground">
@@ -202,20 +260,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="font-medium text-foreground">{current?.label ?? "Totalio"}</span>
               </p>
             </div>
-            <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-              <Button onClick={() => openExpense()} className="h-10 px-3 sm:h-9 sm:px-4" aria-label="Add expense">
-                <Plus />
-                <span className="hidden xs:inline">Add expense</span>
-              </Button>
-              <ThemeToggle />
+            <div className="ml-auto flex items-center gap-2">
+              {/* Larger screens: Add expense lives in the header (phones use the floating button). */}
+              <HeaderAddExpense />
               <UserMenu />
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-16 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{children}</main>
       </div>
+      <BottomBar />
+      <AddFab />
       <GlobalDialogs />
     </div>
+  );
+}
+
+function HeaderAddExpense() {
+  const openExpense = useDialogs((s) => s.openExpense);
+  return (
+    <Button onClick={() => openExpense()} className="hidden h-9 px-4 md:inline-flex">
+      <Plus /> Add expense
+    </Button>
   );
 }
 
@@ -241,6 +307,35 @@ function AdminViewBanner() {
         className="rounded-md bg-amber-950/90 px-2.5 py-1 text-xs font-semibold text-amber-50 hover:bg-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-950 disabled:opacity-70"
       >
         {leaving ? "Leaving…" : "Back to admin"}
+      </button>
+    </div>
+  );
+}
+
+/** Shown inside the temporary demo account. */
+function DemoBanner() {
+  const user = useUser();
+  const [leaving, setLeaving] = useState(false);
+  if (!user.isDemo) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 bg-violet-600 px-4 py-2 text-center text-[13px] font-medium text-white" role="status">
+      <FlaskConical className="h-4 w-4 shrink-0" />
+      <span>Demo mode: you&apos;re exploring sample data. Your own data is untouched.</span>
+      <button
+        type="button"
+        disabled={leaving}
+        onClick={async () => {
+          setLeaving(true);
+          try {
+            await exitDemo();
+          } catch (e) {
+            toast.error(errorMessage(e));
+            setLeaving(false);
+          }
+        }}
+        className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70"
+      >
+        {leaving ? "Leaving…" : "Exit demo"}
       </button>
     </div>
   );

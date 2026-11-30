@@ -4,6 +4,7 @@ import { json, readJson } from "@/lib/server/http";
 import { authedRoute } from "@/lib/server/auth";
 import { clearAll, createBackup, mergeBackup, restoreBackup } from "@/lib/server/backup";
 import { loadSampleData } from "@/lib/server/sample-data";
+import { assertCanLoadSample } from "@/lib/server/demo";
 
 export const dynamic = "force-dynamic";
 // Large restores/merges can take a while on serverless hosts.
@@ -35,6 +36,8 @@ export const POST = authedRoute(async (req, _ctx, user) => {
     case "merge":
       return json(await mergeBackup(prisma, user.id, body.backup));
     case "sample":
+      // Never replaces real data: only empty (or demo) accounts can load samples.
+      await assertCanLoadSample(user);
       return json(await loadSampleData(prisma, user.id));
     case "clear":
       await clearAll(prisma, user.id);

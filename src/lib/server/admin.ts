@@ -85,7 +85,8 @@ const USER_SELECT = {
  */
 export async function listUsers(query: unknown): Promise<AdminUserList> {
   const { q, filter, sort, page, pageSize } = adminListQuerySchema.parse(query);
-  const [users, agg] = await Promise.all([prisma.user.findMany({ select: USER_SELECT }), aggregates()]);
+  // Temporary demo accounts are not real users.
+  const [users, agg] = await Promise.all([prisma.user.findMany({ where: { isDemo: false }, select: USER_SELECT }), aggregates()]);
   const rows = users.map((u) => toRow(u, agg));
 
   const since30 = Date.now() - 30 * DAY;

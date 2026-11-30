@@ -2,31 +2,22 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Calculator, Plus, Search, Shapes, X } from "lucide-react";
+import { Calculator, ChevronDown, Plus, Search, Shapes } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Input, Skeleton } from "@/components/ui/primitives";
-import { Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/overlays";
 import { CategoryIcon, EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
-import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { LinkPendingOverlay } from "@/components/shared/link-pending";
 import { CategoryActions } from "@/components/categories/category-actions";
+import { CategoryToolbar, SORTS, type SortKey, type TypeFilter } from "@/components/categories/category-toolbar";
 import { useCategories, useExpensePoints } from "@/hooks/use-data";
 import { useDateRange } from "@/hooks/use-date-range";
-import { useFormat } from "@/hooks/use-settings";
+import { useFormat, useSettings } from "@/hooks/use-settings";
 import { categoryStats } from "@/lib/analytics";
 import { describeRange } from "@/lib/dates";
 import { formulaToString } from "@/lib/formula";
 import { cn, formatPercent, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
-
-type SortKey = "code" | "name" | "total" | "count" | "createdAt";
-const SORTS: { value: SortKey; label: string }[] = [
-  { value: "code", label: "Code" },
-  { value: "name", label: "Name" },
-  { value: "total", label: "Total amount" },
-  { value: "count", label: "Entries" },
-  { value: "createdAt", label: "Date created" },
-];
 
 export default function CategoriesPage() {
   const { data: categories, isLoading, error, refetch } = useCategories();
@@ -36,7 +27,8 @@ export default function CategoriesPage() {
   const openCategory = useDialogs((s) => s.openCategory);
 
   const [q, setQ] = useState("");
-  const [type, setType] = useState<"all" | "NORMAL" | "CALCULATED">("all");
+  const [type, setType] = useState<TypeFilter>("all");
+  const settings = useSettings();
   const [sort, setSort] = useState<SortKey>("code");
   const [asc, setAsc] = useState(true);
 
@@ -70,68 +62,59 @@ export default function CategoriesPage() {
   }, [stats, q, type, sort, asc]);
 
   const normalCount = all.filter((c) => c.type === "NORMAL").length;
+  const counts = { all: all.length, NORMAL: normalCount, CALCULATED: all.length - normalCount };
+  const periodLabel = describeRange(range, dateFormat).toLowerCase() === "all time" ? "all time" : describeRange(range, dateFormat);
+  const sortLabel = SORTS.find((x) => x.value === sort)?.label.toLowerCase() ?? sort;
 
   return (
     <>
       <PageHeader
         title="Categories"
-        description="Organise expenses into categories, and combine them into calculated categories with formulas."
-        actionsClassName="grid grid-cols-2 sm:flex"
+        inlineActions
         actions={
           <>
-            <Button variant="outline" onClick={() => openCategory({ type: "CALCULATED" })} disabled={!normalCount}>
+            {/* Phones: one "New" button with both kinds. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button className="md:hidden">
+                  <Plus /> New <ChevronDown className="opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuItem onSelect={() => openCategory({ type: "NORMAL" })}>
+                  <Plus /> Category
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!normalCount} onSelect={() => openCategory({ type: "CALCULATED" })}>
+                  <Calculator /> Calculated category
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="outline" className="hidden md:inline-flex" onClick={() => openCategory({ type: "CALCULATED" })} disabled={!normalCount}>
               <Calculator /> New calculated
             </Button>
-            <Button onClick={() => openCategory({ type: "NORMAL" })}>
+            <Button className="hidden md:inline-flex" onClick={() => openCategory({ type: "NORMAL" })}>
               <Plus /> New category
             </Button>
           </>
         }
       >
-        <div className="flex flex-col gap-2.5 sm:gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-            <div className="relative min-w-0 sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search categories" className="pl-9 pr-9" aria-label="Search categories" />
-              {q && (
-                <button type="button" onClick={() => setQ("")} className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted" aria-label="Clear search">
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <Segmented
-              ariaLabel="Category type"
-              value={type}
-              onChange={setType}
-              className="grid w-full grid-cols-3 sm:order-last sm:inline-flex sm:w-auto"
-              options={[
-                { value: "all", label: "All" },
-                { value: "NORMAL", label: "Normal" },
-                { value: "CALCULATED", label: "Calculated" },
-              ]}
-            />
-            {/* Phones: sort + direction, then the date range (same row from 425px). */}
-            <div className="flex min-w-0 flex-wrap items-center gap-2 xs:flex-nowrap">
-              <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-                <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label="Sort by">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SORTS.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>
-                      Sort: {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button variant="outline" size="icon" className="shrink-0" onClick={() => setAsc((a) => !a)} aria-label={asc ? "Ascending" : "Descending"}>
-                {asc ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />}
-              </Button>
-              <DateRangeFilter state={rangeState} range={range} onChange={setRange} className="w-full min-w-0 xs:w-auto xs:flex-1 sm:hidden" />
-            </div>
-          </div>
-          <DateRangeFilter state={rangeState} range={range} onChange={setRange} className="hidden sm:flex" />
-        </div>
+        {all.length > 0 && (
+          <CategoryToolbar
+            q={q}
+            setQ={setQ}
+            type={type}
+            setType={setType}
+            counts={counts}
+            sort={sort}
+            setSort={setSort}
+            asc={asc}
+            setAsc={setAsc}
+            rangeState={rangeState}
+            range={range}
+            setRange={setRange}
+            defaultPreset={settings.dashboard.defaultRange}
+          />
+        )}
       </PageHeader>
 
       {isLoading ? (
@@ -162,7 +145,8 @@ export default function CategoriesPage() {
       ) : (
         <>
           <p className="mb-3 text-sm text-muted-foreground">
-            {pluralize(rows.length, "category", "categories")} · totals for {describeRange(range, dateFormat).toLowerCase() === "all time" ? "all time" : describeRange(range, dateFormat)}
+            <span className="font-medium text-foreground">{pluralize(rows.length, "category", "categories")}</span> · totals for {periodLabel} · by{" "}
+            {sortLabel} {asc ? "↑" : "↓"}
           </p>
           <ul className={cn("grid gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4", isFetching && "opacity-70")}>
             {rows.map(({ category: c, total, count, share, error: calcError }) => (

@@ -120,5 +120,30 @@ export async function loadSampleData(db: PrismaClient, userId: string) {
     { userId, categoryId: ids.C1, particular: "Express ticket", amount: 650, expenseDate: dateKeyToUTC(d), description: "Sample entry" },
   );
   await db.expense.createMany({ data: rows });
-  return { categories: NORMAL.length + 2, expenses: rows.length };
+
+  // Cash in hand: a monthly salary for each month, plus a bonus this month.
+  const cash: { userId: string; title: string; amount: number; startDate: Date; endDate: Date; note: string | null }[] = [];
+  for (let m = 0; m < 14; m++) {
+    const first = new Date(start.getFullYear(), start.getMonth() + m, 1);
+    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+    cash.push({
+      userId,
+      title: "Salary",
+      amount: 60000,
+      startDate: dateKeyToUTC(toDateKey(first)),
+      endDate: dateKeyToUTC(toDateKey(last)),
+      note: "Sample entry",
+    });
+  }
+  const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  cash.push({
+    userId,
+    title: "Bonus",
+    amount: 5000,
+    startDate: dateKeyToUTC(toDateKey(new Date(today.getFullYear(), today.getMonth(), 1))),
+    endDate: dateKeyToUTC(toDateKey(monthEnd)),
+    note: "Sample entry",
+  });
+  await db.cashEntry.createMany({ data: cash });
+  return { categories: NORMAL.length + 2, expenses: rows.length, cash: cash.length };
 }

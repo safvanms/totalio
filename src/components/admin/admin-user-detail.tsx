@@ -121,10 +121,9 @@ export function AdminUserDetailView({ id }: { id: string }) {
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end">
+        <div className="flex flex-wrap gap-2 lg:justify-end">
           <Button
             size="sm"
-            className="col-span-2 sm:col-auto"
             disabled={user.suspended}
             title={user.suspended ? "Reactivate the account to open it" : undefined}
             loading={opening}
@@ -144,7 +143,7 @@ export function AdminUserDetailView({ id }: { id: string }) {
           <Button variant="outline" size="sm" onClick={() => setSuspendOpen(true)} className={cn(!user.suspended && "hover:border-destructive/40 hover:text-destructive")}>
             {user.suspended ? <UserCheck /> : <Ban />} {user.suspended ? "Reactivate" : "Suspend"}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)} className="col-span-2 hover:border-destructive/40 hover:text-destructive sm:col-auto">
+          <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)} className="hover:border-destructive/40 hover:text-destructive">
             <Trash2 /> Delete
           </Button>
         </div>
@@ -339,7 +338,7 @@ function PasswordCard({ user }: { user: AdminUserDetail }) {
           </div>
         )}
 
-        <form onSubmit={submit} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <form onSubmit={submit} noValidate className="space-y-2">
           <Field
             label="New password"
             htmlFor="adm-pw"
@@ -349,7 +348,7 @@ function PasswordCard({ user }: { user: AdminUserDetail }) {
           >
             <PasswordInput id="adm-pw" autoComplete="new-password" invalid={!!err.newPassword} {...form.register("newPassword")} />
           </Field>
-          <div className="grid grid-cols-2 gap-2 sm:mt-[1.6rem] sm:flex">
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" loading={form.formState.isSubmitting}>
               Set password
             </Button>

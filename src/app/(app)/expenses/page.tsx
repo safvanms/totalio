@@ -62,7 +62,8 @@ export default function ExpensesByCategoryPage() {
   const header = (
     <PageHeader
       title="Expenses"
-      description="Record expenses under each category and see category-wise totals."
+      // Phones/tablets: the floating Add button is on every page.
+      actionsClassName="hidden md:flex"
       actions={
         <>
           <Button variant="outline" onClick={() => openQuickAdd(selectedId)} disabled={!normal.length}>

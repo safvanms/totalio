@@ -49,6 +49,18 @@ export const expenseInputSchema = z.object({
 export type ExpenseInput = z.input<typeof expenseInputSchema>;
 export type ExpenseValues = z.output<typeof expenseInputSchema>;
 
+export const cashInputSchema = z
+  .object({
+    title: z.string().trim().min(1, "Give it a name, e.g. Salary").max(60, "Keep it under 60 characters"),
+    amount: amountSchema,
+    startDate: dateKeySchema,
+    endDate: dateKeySchema,
+    note: optionalText(500),
+  })
+  .refine((v) => v.endDate >= v.startDate, { message: "The end date can't be before the start date", path: ["endDate"] });
+export type CashInput = z.input<typeof cashInputSchema>;
+export type CashValues = z.output<typeof cashInputSchema>;
+
 export const expenseBatchSchema = z.object({
   expenses: z.array(expenseInputSchema).min(1, "Add at least one expense").max(200, "Up to 200 rows at a time"),
 });
@@ -140,6 +152,20 @@ export const backupSchema = z.object({
       }),
     )
     .max(500000),
+  /** "Cash in hand" additions. Optional: files exported before this feature have none. */
+  cash: z
+    .array(
+      z.object({
+        title: z.string(),
+        amount: z.number(),
+        startDate: z.string(),
+        endDate: z.string(),
+        note: z.string().nullable().optional(),
+        createdAt: z.string().optional(),
+      }),
+    )
+    .max(50000)
+    .optional(),
 });
 export type Backup = z.infer<typeof backupSchema>;
 

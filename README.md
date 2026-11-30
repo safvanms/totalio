@@ -16,6 +16,17 @@ Sign in with **demo@totalio.local / demo12345** (local demo account), or create 
 
 Other scripts: `npm run build`, `npm start`, `npm test` (unit tests), `npm run typecheck`, `npm run db:reset` (wipe + reseed), `npm run schema:sync` (regenerate the production Prisma schema after editing `prisma/schema.prisma`).
 
+## Cash in hand
+
+- **Add money** (Cash page, or the dashboard card) records income for a period, e.g. Salary ₹25,000 from 1 to 31 Jan. A period can be a single day.
+- The dashboard takes the additions whose period covers today, plus any already-started additions overlapping that period, and deducts every expense dated inside it. A ₹5,000 bonus for the same month makes the pool ₹30,000.
+- Nothing carries over after the period ends. When spending is more than the cash, the card shows ₹0 and an **Overspent** card shows the difference. With no additions it says "Nothing added".
+- The logic is in `src/lib/cash.ts` (unit-tested in `cash.test.ts`). Cash entries are part of CSV, Excel and JSON export and import.
+
+## Demo mode
+
+"Try the demo" (Settings → Data) signs you into a separate temporary account filled with sample data. Your own session is kept aside and restored by **Exit demo**, and the demo account is deleted on exit (or after 24 hours). Sample data can otherwise be loaded only into an empty account, so real data is never replaced.
+
 ## Accounts & data isolation
 
 - Email + password accounts. Passwords are hashed with scrypt; sessions are HttpOnly cookies backed by a `Session` table, storing only a SHA-256 hash of each token. Five failed logins lock the account for 15 minutes.
@@ -65,4 +76,17 @@ src/components/             ui/ primitives, layout/, shared/, charts/, dashboard
 
 ### Deployment (Vercel + PostgreSQL)
 
-Local development uses SQLite (`prisma/schema.prisma`). Production uses PostgreSQL (`prisma/schema.postgres.prisma`, identical models), built with `npm run vercel-build`. See **[DEPLOYMENT.md](DEPLOYMENT.md)** for the full step-by-step guide.
+Local development uses SQLite (`prisma/schema.prisma`). Production uses PostgreSQL (`prisma/schema.postgres.prisma`, generated with `npm run schema:sync`). Vercel runs `npm run vercel-build`, which updates the database schema and then builds.
+
+1. Import the GitHub repo in Vercel and add a Postgres database (e.g. Neon from the Vercel Marketplace).
+2. Set the environment variables (Project → Settings → Environment Variables), then redeploy:
+
+| Variable | Required | Value |
+|---|---|---|
+| `DATABASE_URL` | yes | pooled Postgres URL (Neon/Vercel Postgres variables are picked up automatically) |
+| `DIRECT_URL` | yes | direct (non-pooled) Postgres URL (also auto-detected) |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | for `/admin` | admin sign-in (no quotes; use a long password) |
+| `NEXT_PUBLIC_SITE_URL` | recommended | `https://your-domain`, for link previews |
+| `ALLOW_SIGNUPS` | optional | `false` closes registration |
+
+New or changed environment variables only take effect after a redeploy.

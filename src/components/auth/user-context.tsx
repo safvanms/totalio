@@ -8,6 +8,8 @@ export interface CurrentUser {
   name: string;
   /** Opened by the site admin ("Open their account"). */
   viaAdmin: boolean;
+  /** Temporary demo account with sample data. */
+  isDemo: boolean;
 }
 
 const UserContext = createContext<CurrentUser | null>(null);

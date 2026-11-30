@@ -80,3 +80,15 @@ export interface Paginated<T> {
   /** Sum of amounts across all filtered rows (not just this page) */
   sum: number;
 }
+
+/** Money added to "Cash in hand" for a period (both dates inclusive, YYYY-MM-DD). */
+export interface CashEntry {
+  id: string;
+  title: string;
+  amount: number;
+  startDate: string;
+  endDate: string;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

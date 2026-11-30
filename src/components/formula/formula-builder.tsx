@@ -20,6 +20,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { AlertTriangle, ArrowRight, Calculator, CheckCircle2, Keyboard, Plus, Save, Sigma, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { FormulaHelpButton } from "./formula-help";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -91,6 +92,8 @@ function Check({ state, label, detail }: { state: CheckState; label: string; det
 
 export function FormulaBuilder({ initialId }: { initialId: string | null }) {
   const router = useRouter();
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const { data: categories, isLoading, error, refetch } = useCategories();
   const { state: rangeState, range, setState: setRange } = useDateRange("builder");
   const { data: points = [] } = useExpensePoints(range);
@@ -289,7 +292,9 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
 
   /* ---------------- render ---------------- */
 
-  if (isLoading) {
+  // The first render must match the server (which never has data yet); this page
+  // hydrates inside a Suspense boundary, often after the categories already arrived.
+  if (isLoading || !hydrated) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-9 w-64" />
@@ -307,7 +312,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
   if (normalCount === 0) {
     return (
       <>
-        <PageHeader title="Formula Builder" description="Combine categories into calculated categories using a visual formula." />
+        <PageHeader title={<FormulaTitle />} />
         <Card>
           <EmptyState
             icon={Sigma}
@@ -339,12 +344,11 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
   return (
     <>
       <PageHeader
-        title="Formula Builder"
-        description="Drag categories and operators into the workspace to build a calculated category. Totals update live and recalculate automatically whenever expenses change."
+        title={<FormulaTitle />}
         actions={
-          <div className="flex w-full flex-col gap-2 xs:flex-row sm:w-auto">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <Select value={targetId} onValueChange={switchTarget}>
-              <SelectTrigger className="w-full sm:w-64" aria-label="Calculated category to edit">
+              <SelectTrigger className="min-w-0 flex-1 sm:w-64 sm:flex-none" aria-label="Calculated category to edit">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
@@ -360,8 +364,8 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={save} disabled={!canSave || (!dirty && !!target)} loading={create.isPending || update.isPending} className="sm:hidden">
-              <Save /> Save formula
+            <Button onClick={save} disabled={!canSave || (!dirty && !!target)} loading={create.isPending || update.isPending} className="shrink-0 sm:hidden">
+              <Save /> Save
             </Button>
           </div>
         }
@@ -604,3 +608,12 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
 }
 
 
+
+function FormulaTitle() {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      Formula Builder
+      <FormulaHelpButton />
+    </span>
+  );
+}

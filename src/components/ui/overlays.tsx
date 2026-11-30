@@ -73,7 +73,8 @@ export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLD
   return (
     <div
       className={cn(
-        "safe-bottom flex shrink-0 flex-col-reverse gap-2 border-t bg-muted/30 px-5 pt-4 sm:flex-row sm:justify-end sm:px-6",
+        // Buttons sit side by side on every screen so the dialog body keeps the room.
+        "safe-bottom flex shrink-0 flex-row flex-wrap justify-end gap-2 border-t bg-muted/30 px-5 pt-4 sm:px-6 [&>*]:min-w-fit [&>*]:flex-1 sm:[&>*]:flex-none",
         className,
       )}
       {...props}

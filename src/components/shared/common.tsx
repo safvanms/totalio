@@ -77,6 +77,7 @@ export function PageHeader({
   description,
   actions,
   actionsClassName,
+  inlineActions,
   className,
   children,
 }: {
@@ -85,12 +86,19 @@ export function PageHeader({
   actions?: React.ReactNode;
   /** e.g. "hidden sm:flex" when the actions are shown elsewhere on phones */
   actionsClassName?: string;
+  /** Keep the actions on the same row as the title on phones too. */
+  inlineActions?: boolean;
   className?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <div className={cn("mb-6 flex flex-col gap-4 sm:mb-8", className)}>
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div
+      className={cn(
+        "mb-5 flex flex-col gap-4 sm:mb-8",
+        className,
+      )}
+    >
+      <div className={cn("flex flex-col gap-4 md:flex-row md:items-end md:justify-between", inlineActions && "flex-row items-center justify-between")}>
         <div className="min-w-0">
           <h1 className="text-balance text-2xl font-semibold tracking-tight sm:text-[28px]">{title}</h1>
           {description && <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">{description}</p>}

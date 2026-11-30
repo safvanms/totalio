@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { LogOut, UserRound } from "lucide-react";
+import { ChevronRight, FlaskConical, LogOut, Settings, Sigma } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/overlays";
 import { initials, useUser } from "@/components/auth/user-context";
 import { api, errorMessage } from "@/lib/api-client";
+import { exitDemo } from "./demo";
 
 export async function signOut(reason = "signedout") {
   await api("/api/auth/logout", { method: "POST" });
@@ -35,20 +36,52 @@ export function UserMenu() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        <div className="px-2.5 py-2">
-          <p className="truncate text-sm font-medium" title={user.name}>
-            {user.name}
-          </p>
-          <p className="truncate text-xs text-muted-foreground" title={user.email}>
-            {user.email}
-          </p>
-        </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/settings#account">
-            <UserRound /> Account settings
+        {/* Name + email open the account settings. */}
+        <DropdownMenuItem asChild className="block py-2">
+          <Link href="/settings#account" aria-label={`Account settings for ${user.name}`}>
+            <span className="flex min-w-0 items-center gap-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium" title={user.name}>
+                  {user.name}
+                </span>
+                <span className="block truncate text-xs text-muted-foreground" title={user.email}>
+                  {user.email}
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </span>
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {user.isDemo && (
+          <>
+            <DropdownMenuItem
+              onSelect={async (e) => {
+                e.preventDefault();
+                try {
+                  await exitDemo();
+                } catch (err) {
+                  toast.error(errorMessage(err));
+                }
+              }}
+              className="text-violet-600 focus:text-violet-700 dark:text-violet-400"
+            >
+              <FlaskConical /> Exit demo
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem asChild>
+          <Link href="/settings">
+            <Settings /> Settings
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="md:hidden">
+          <Link href="/formula-builder">
+            <Sigma /> Formula Builder
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={busy}
           onSelect={async (e) => {

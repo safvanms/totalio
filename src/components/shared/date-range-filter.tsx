@@ -25,6 +25,8 @@ export function DateRangeFilter({
   onChange,
   className,
   phoneLeading,
+  variant = "auto",
+  selectClassName,
 }: {
   state: RangeState;
   range: DateRange;
@@ -32,8 +34,12 @@ export function DateRangeFilter({
   className?: string;
   /** Phones only: content placed at the start of the row, with the select pushed to the end. */
   phoneLeading?: React.ReactNode;
+  /** "select": a compact dropdown on every screen size (no preset chips). */
+  variant?: "auto" | "select";
+  selectClassName?: string;
 }) {
-  const { dateFormat } = useFormat();
+  const compact = variant === "select";
+  const { dateFormat, weekStartsOn } = useFormat();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DayRange | undefined>();
 
@@ -60,7 +66,7 @@ export function DateRangeFilter({
       <PopoverAnchor asChild>
       <div className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}>
       {/* Phones: compact select */}
-      <div className={cn("flex w-full items-center gap-2 sm:hidden", phoneLeading && "justify-between")}>
+      <div className={cn("flex w-full items-center gap-2", !compact && "sm:hidden", phoneLeading && "justify-between")}>
         {phoneLeading && <div className="shrink-0">{phoneLeading}</div>}
         <div className={cn("flex min-w-0 items-center gap-2", phoneLeading ? "justify-end" : "flex-1")}>
         <Select
@@ -69,7 +75,7 @@ export function DateRangeFilter({
           // otherwise that focus move counts as "outside" and closes it at once.
           onValueChange={(v) => (v === "custom" ? setTimeout(() => openCustom(true), 50) : onChange({ preset: v as RangePreset, from: null, to: null }))}
         >
-          <SelectTrigger aria-label="Date range" className={cn(phoneLeading && "w-[10.5rem] xs:w-44")}>
+          <SelectTrigger aria-label="Date range" className={cn(phoneLeading && "w-[10.5rem] xs:w-44", selectClassName)}>
             <CalendarRange className="h-4 w-4 shrink-0 text-muted-foreground" />
             <SelectValue>{state.preset === "custom" ? customLabel : PRESET_LABELS[state.preset]}</SelectValue>
           </SelectTrigger>
@@ -90,7 +96,7 @@ export function DateRangeFilter({
       </div>
 
       {/* sm+: segmented presets */}
-      <div role="radiogroup" aria-label="Date range" className="hidden max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border bg-card p-0.5 shadow-sm scrollbar-thin sm:inline-flex">
+      <div role="radiogroup" aria-label="Date range" className={cn("hidden max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border bg-card p-0.5 shadow-sm scrollbar-thin sm:inline-flex", compact && "sm:hidden")}>
         {PRESETS.map((p) => (
           <button
             key={p}
@@ -112,7 +118,7 @@ export function DateRangeFilter({
           <Button
             variant={state.preset === "custom" ? "default" : "outline"}
             size="sm"
-            className={cn("hidden max-w-full sm:inline-flex", open && "ring-2 ring-ring/30")}
+            className={cn("hidden max-w-full sm:inline-flex", compact && "sm:hidden", open && "ring-2 ring-ring/30")}
           >
             <CalendarRange />
             <span className="truncate">{customLabel}</span>
@@ -133,7 +139,7 @@ export function DateRangeFilter({
             onSelect={setDraft}
             numberOfMonths={typeof window !== "undefined" && window.innerWidth >= 768 ? 2 : 1}
             defaultMonth={draft?.from}
-            weekStartsOn={1}
+            weekStartsOn={weekStartsOn}
           />
           <div className="mt-3 flex flex-col gap-2 border-t pt-3 xs:flex-row xs:items-center xs:justify-between">
             <p className="text-xs text-muted-foreground">

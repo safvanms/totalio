@@ -1,0 +1,158 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Banknote, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/overlays";
+import { EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CashInHandCard, OverspentCard, useCashPosition } from "./cash-summary";
+import { useDeleteCash } from "@/hooks/use-data";
+import { useFormat } from "@/hooks/use-settings";
+import { daysInRange, todayKey } from "@/lib/dates";
+import { cn, pluralize } from "@/lib/utils";
+import { useDialogs } from "@/stores/dialog-store";
+import type { CashEntry } from "@/lib/types";
+
+type Status = "active" | "upcoming" | "ended";
+
+function statusOf(e: CashEntry, today: string, inPool: Set<string>): Status {
+  if (e.startDate > today) return "upcoming";
+  return inPool.has(e.id) ? "active" : "ended";
+}
+
+const GROUPS: { status: Status; title: string; description: string }[] = [
+  { status: "active", title: "Current period", description: "Counted in your cash in hand today." },
+  { status: "upcoming", title: "Upcoming", description: "Counted from their start date." },
+  { status: "ended", title: "Past", description: "Their periods are over; nothing carries over." },
+];
+
+export function CashView() {
+  const { position, entries, loading, error } = useCashPosition();
+  const { money, date } = useFormat();
+  const openCash = useDialogs((s) => s.openCash);
+  const del = useDeleteCash();
+  const [deleting, setDeleting] = useState<CashEntry | null>(null);
+  const today = todayKey();
+
+  const inPool = useMemo(() => new Set(position.state === "active" ? position.entries.map((e) => e.id) : []), [position]);
+  const grouped = useMemo(() => {
+    const by: Record<Status, CashEntry[]> = { active: [], upcoming: [], ended: [] };
+    for (const e of entries) by[statusOf(e, today, inPool)].push(e);
+    by.upcoming.sort((a, b) => (a.startDate < b.startDate ? -1 : 1));
+    return by;
+  }, [entries, today, inPool]);
+
+  return (
+    <>
+      <PageHeader
+        title="Cash in hand"
+        // Large screens only; on phones the card below has the Add money button.
+        actionsClassName="hidden md:flex"
+        actions={
+          <Button onClick={() => openCash()}>
+            <Plus /> Add money
+          </Button>
+        }
+      />
+
+      {error ? (
+        <ErrorState error={error} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+            <CashInHandCard position={position} loading={loading} className="col-span-2" showDetails={false} />
+            <OverspentCard position={position} className="col-span-2" />
+          </div>
+
+          {loading ? (
+            <div className="mt-5 space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-16 rounded-xl" />
+              ))}
+            </div>
+          ) : entries.length === 0 ? (
+            <Card className="mt-5">
+              <EmptyState
+                icon={Banknote}
+                title="Nothing added yet"
+                description="Add your salary, a bonus or any income with the period it should last. Expenses in that period are deducted from it."
+                action={
+                  <Button onClick={() => openCash()}>
+                    <Plus /> Add money
+                  </Button>
+                }
+              />
+            </Card>
+          ) : (
+            <div className="mt-5 space-y-5">
+              {GROUPS.filter((g) => grouped[g.status].length).map((g) => (
+                <Card key={g.status} className="overflow-hidden">
+                  <CardHeader>
+                    <CardTitle>{g.title}</CardTitle>
+                    <CardDescription>{g.description}</CardDescription>
+                  </CardHeader>
+                  <ul className="divide-y border-t">
+                    {grouped[g.status].map((e) => {
+                      const days = daysInRange(e.startDate, e.endDate);
+                      return (
+                        <li key={e.id} className={cn("flex items-center gap-3 px-4 py-3 sm:px-6", g.status === "ended" && "opacity-75")}>
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                            <Banknote className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                              <span className="truncate">{e.title}</span>
+                              {g.status === "active" && <Badge variant="success">Active</Badge>}
+                              {g.status === "upcoming" && <Badge variant="secondary">Upcoming</Badge>}
+                            </p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {e.startDate === e.endDate ? date(e.startDate) : `${date(e.startDate)} – ${date(e.endDate)}`} · {pluralize(days, "day")}
+                              {e.note ? ` · ${e.note}` : ""}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-sm font-semibold tabular">{money(e.amount)}</span>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${e.title}`} className="-mr-2">
+                                <MoreHorizontal />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => openCash(e)}>
+                                <Pencil /> Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setDeleting(e)} className="text-destructive focus:text-destructive">
+                                <Trash2 /> Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Delete "${deleting?.title ?? ""}"?`}
+        description={deleting ? `${money(deleting.amount)} will no longer count towards your cash in hand. Your expenses are not affected.` : ""}
+        loading={del.isPending}
+        onConfirm={async () => {
+          if (!deleting) return;
+          await del.mutateAsync(deleting.id);
+          toast.success("Deleted");
+          setDeleting(null);
+        }}
+      />
+    </>
+  );
+}

@@ -79,7 +79,7 @@ function pushSchema() {
     console.error(
       "\n✖ Database update stopped. Nothing was changed." +
         (unsafe.length ? `\n  These changes could remove or alter existing data:\n${unsafe.map((w) => `    - ${w}`).join("\n")}` : "") +
-        '\n  See DEPLOYMENT.md → "Updating the app later".\n',
+        "\n  Make the change in steps: add the new field first, move the data, then remove the old one.\n",
     );
     process.exit(1);
   }

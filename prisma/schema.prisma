@@ -14,9 +14,9 @@ datasource db {
 // ---------------------------------------------------------------- accounts
 
 model User {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   /// Lower-cased, trimmed
-  email        String   @unique
+  email        String    @unique
   name         String
   /// scrypt$N$r$p$salt$hash
   passwordHash String
@@ -25,17 +25,20 @@ model User {
   lockedUntil  DateTime?
   /// Unused: admin access is a separate login now (ADMIN_USERNAME/ADMIN_PASSWORD).
   /// Kept so databases that already have it upgrade without a destructive migration.
-  isAdmin      Boolean  @default(false)
+  isAdmin      Boolean   @default(false)
   /// Suspended accounts can't sign in; their sessions are ended.
-  suspended    Boolean  @default(false)
+  suspended    Boolean   @default(false)
   lastLoginAt  DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  /// Temporary sandbox account created by "Try the demo" (deleted on exit / after 24h)
+  isDemo       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  sessions   Session[]
-  categories Category[]
-  expenses   Expense[]
-  setting    Setting?
+  sessions    Session[]
+  categories  Category[]
+  expenses    Expense[]
+  setting     Setting?
+  cashEntries CashEntry[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -75,7 +78,7 @@ model Category {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  expenses Expense[]
+  expenses   Expense[]
   /// Categories this (calculated) category references in its formula
   dependsOn  CategoryDependency[] @relation("DependentCategory")
   /// Calculated categories that reference this category
@@ -147,4 +150,24 @@ model AdminLoginFailure {
   createdAt DateTime @default(now())
 
   @@index([ip, createdAt])
+}
+
+/// Money added to "Cash in hand" for a period (salary, bonus, ...).
+/// Expenses dated within the period are deducted from it.
+model CashEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  /// Major currency units, rounded to 2 decimals
+  amount    Float
+  /// Calendar dates stored as UTC midnight (inclusive)
+  startDate DateTime
+  endDate   DateTime
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, startDate])
+  @@index([userId, endDate])
 }
