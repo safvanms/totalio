@@ -379,7 +379,7 @@ function SettingsFooter() {
             <Mail className="h-[18px] w-[18px]" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">Feedback or an issue?</p>
+            <p className="text-sm font-medium">Feedback or any issue?</p>
             <a href={`mailto:${FEEDBACK_EMAIL}?subject=Totalio%20feedback`} className="block break-all text-xs font-medium text-primary hover:underline">
               {FEEDBACK_EMAIL}
             </a>
