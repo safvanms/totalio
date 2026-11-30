@@ -157,7 +157,7 @@ function BottomBar({ compact }: { compact: boolean }) {
       {/* Soft fade so content doesn't clash with the floating bar */}
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-28 bg-gradient-to-t from-background via-background/70 to-transparent md:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-24 bg-gradient-to-t from-background/70 via-background/30 to-transparent md:hidden"
       />
       <nav
         aria-label="Main"
@@ -167,9 +167,9 @@ function BottomBar({ compact }: { compact: boolean }) {
           className={cn(
             "pointer-events-auto relative mx-auto rounded-full border p-1 transition-[max-width,padding] duration-300 ease-out",
             // glass
-            "border-white/70 bg-white/60 backdrop-blur-2xl backdrop-saturate-[1.8]",
+            "border-white/60 bg-white/40 backdrop-blur-xl backdrop-saturate-[1.8]",
             "shadow-[0_16px_40px_-14px_rgba(15,23,42,0.35),0_2px_6px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(255,255,255,0.35)]",
-            "dark:border-white/[0.09] dark:bg-[hsl(228_20%_14%/0.62)]",
+            "dark:border-white/[0.09] dark:bg-[hsl(228_20%_14%/0.42)]",
             "dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(255,255,255,0.04)]",
             compact ? "max-w-[19rem]" : "max-w-md",
           )}
@@ -181,7 +181,7 @@ function BottomBar({ compact }: { compact: boolean }) {
                 aria-hidden
                 className={cn(
                   "absolute inset-y-0 left-0 w-1/5 rounded-full transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]",
-                  "bg-white/90 ring-1 ring-black/[0.04] shadow-[0_4px_14px_-4px_rgba(79,70,229,0.35),inset_0_1px_0_rgba(255,255,255,1),inset_0_-1px_0_rgba(15,23,42,0.04)]",
+                  "bg-white/70 ring-1 ring-black/[0.04] shadow-[0_4px_14px_-4px_rgba(79,70,229,0.35),inset_0_1px_0_rgba(255,255,255,1),inset_0_-1px_0_rgba(15,23,42,0.04)]",
                   "dark:bg-white/[0.11] dark:ring-white/10 dark:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.16)]",
                 )}
                 style={{ transform: `translateX(${index * 100}%)` }}
