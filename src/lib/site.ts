@@ -26,7 +26,7 @@ export const SITE: Readonly<Record<"name" | "url" | "owner" | "email" | "phone" 
 
 export const LEGAL_LINKS = [
   { href: "/pricing", label: "Pricing" },
-  { href: "/terms", label: "Terms & Conditions" },
+  { href: "/terms", label: "T&C" },
   { href: "/privacy", label: "Privacy" },
   { href: "/refunds", label: "Refunds & cancellation" },
   { href: "/shipping", label: "Delivery" },
