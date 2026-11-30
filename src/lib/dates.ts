@@ -14,6 +14,7 @@ import {
   startOfMonth,
   startOfWeek,
   startOfYear,
+  subMonths,
 } from "date-fns";
 import type { DateRange, RangePreset } from "@/lib/types";
 
@@ -63,6 +64,10 @@ export function rangeForPreset(preset: RangePreset, weekStartsOn: 0 | 1 = 1, now
       };
     case "month":
       return { from: toDateKey(startOfMonth(now)), to: toDateKey(endOfMonth(now)) };
+    case "prev_month": {
+      const prev = subMonths(now, 1);
+      return { from: toDateKey(startOfMonth(prev)), to: toDateKey(endOfMonth(prev)) };
+    }
     case "year":
       return { from: toDateKey(startOfYear(now)), to: toDateKey(endOfYear(now)) };
     default:
@@ -71,6 +76,7 @@ export function rangeForPreset(preset: RangePreset, weekStartsOn: 0 | 1 = 1, now
 }
 
 export const PRESET_LABELS: Record<RangePreset, string> = {
+  prev_month: "Last Month",
   today: "Today",
   week: "This Week",
   month: "This Month",
@@ -78,6 +84,16 @@ export const PRESET_LABELS: Record<RangePreset, string> = {
   all: "All Time",
   custom: "Custom Range",
 };
+
+/**
+ * History is kept for 13 months: this month and the 12 before it. Anything
+ * dated before the first day of that span is deleted.
+ * (On 30 Nov 2026 the cutoff is 1 Nov 2025.)
+ */
+export const RETENTION_MONTHS = 13;
+export function retentionCutoffKey(now = new Date()): string {
+  return toDateKey(startOfMonth(subMonths(now, RETENTION_MONTHS - 1)));
+}
 
 export function inRange(dateKey: string, range: DateRange): boolean {
   if (range.from && dateKey < range.from) return false;

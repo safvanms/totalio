@@ -41,6 +41,7 @@ model User {
   cashEntries    CashEntry[]
   oauthAccounts  OAuthAccount[]
   passwordResets PasswordReset[]
+  auditLogs      AuditLog[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -224,4 +225,29 @@ model PasswordReset {
 
   @@index([userId, createdAt])
   @@index([requestedIp, createdAt])
+}
+
+/// Everything that happened in an account (who, what, when, from where), for /admin.
+/// Kept for the same 13 months as the data itself.
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "user" (signed in themselves), "admin" (from /admin or "Open their account"), "system"
+  actor     String   @default("user")
+  /// e.g. "expense.create", "cash.delete", "auth.login"
+  action    String
+  /// expense | cash | category | settings | data | auth | account | admin | system
+  area      String
+  entityId  String?
+  /// One readable line, e.g. "Added expense Lunch · ₹250 · 12 Nov 2026"
+  summary   String
+  /// JSON: { before?, after?, changes?: [{ field, from, to }], ... }
+  details   String?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }

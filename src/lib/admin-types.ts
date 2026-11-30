@@ -79,3 +79,28 @@ export interface AdminUserList {
   page: number;
   pageSize: number;
 }
+
+/* Activity (audit) log ------------------------------------------------ */
+
+export type AuditArea = "expense" | "cash" | "category" | "settings" | "data" | "auth" | "account" | "admin" | "system";
+
+export interface AdminAuditEntry {
+  id: string;
+  actor: "user" | "admin" | "system";
+  action: string;
+  area: AuditArea;
+  summary: string;
+  /** { before?, after?, changes?: [{ field, from, to }], items?, ... } */
+  details: Record<string, unknown> | null;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: string;
+}
+
+export interface AdminAuditPage {
+  items: AdminAuditEntry[];
+  /** Pass back as ?cursor= for the next (older) page */
+  nextCursor: string | null;
+  /** Rows matching the filters */
+  total: number;
+}

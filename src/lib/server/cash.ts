@@ -6,6 +6,11 @@ import { cashInputSchema } from "@/lib/validation";
 import { dateKeyToUTC, utcToDateKey } from "@/lib/dates";
 import { roundMoney } from "@/lib/money";
 import type { CashEntry } from "@/lib/types";
+import { audit, currencyOf, diff, fmtDay, fmtMoney, quote } from "./audit";
+import { assertWithinRetention } from "./retention";
+
+const snap = (c: CashEntry) => ({ title: c.title, amount: c.amount, startDate: c.startDate, endDate: c.endDate, note: c.note });
+const line = (c: CashEntry, cur: string) => `${quote(c.title)} · ${fmtMoney(c.amount, cur)} · ${fmtDay(c.startDate)} – ${fmtDay(c.endDate)}`;
 
 const toDto = (r: Row): CashEntry => ({
   id: r.id,
@@ -26,6 +31,7 @@ export async function listCash(userId: string): Promise<CashEntry[]> {
 
 function data(input: unknown) {
   const v = cashInputSchema.parse(input);
+  assertWithinRetention(v.endDate, "The end date");
   return {
     title: v.title,
     amount: roundMoney(v.amount),
@@ -36,20 +42,35 @@ function data(input: unknown) {
 }
 
 export async function createCash(userId: string, input: unknown): Promise<CashEntry> {
-  return toDto(await prisma.cashEntry.create({ data: { ...data(input), userId } }));
+  const c = toDto(await prisma.cashEntry.create({ data: { ...data(input), userId } }));
+  await audit({ userId, action: "cash.create", entityId: c.id, summary: `Added money ${line(c, await currencyOf(userId))}`, details: { after: snap(c) } });
+  return c;
 }
 
-async function owned(userId: string, id: string) {
-  const row = await prisma.cashEntry.findFirst({ where: { id, userId }, select: { id: true } });
+async function owned(userId: string, id: string): Promise<CashEntry> {
+  const row = await prisma.cashEntry.findFirst({ where: { id, userId } });
   if (!row) throw notFound("Cash entry");
+  return toDto(row);
 }
 
 export async function updateCash(userId: string, id: string, input: unknown): Promise<CashEntry> {
-  await owned(userId, id);
-  return toDto(await prisma.cashEntry.update({ where: { id }, data: data(input) }));
+  const before = await owned(userId, id);
+  const after = toDto(await prisma.cashEntry.update({ where: { id }, data: data(input) }));
+  const changes = diff(snap(before), snap(after));
+  if (changes.length) {
+    await audit({
+      userId,
+      action: "cash.update",
+      entityId: id,
+      summary: `Edited money ${quote(after.title)}: ${changes.map((c) => c.field).join(", ")} (now ${line(after, await currencyOf(userId))})`,
+      details: { before: snap(before), after: snap(after), changes },
+    });
+  }
+  return after;
 }
 
 export async function deleteCash(userId: string, id: string) {
-  await owned(userId, id);
+  const before = await owned(userId, id);
   await prisma.cashEntry.delete({ where: { id } });
+  await audit({ userId, action: "cash.delete", entityId: id, summary: `Deleted money ${line(before, await currencyOf(userId))}`, details: { before: snap(before) } });
 }

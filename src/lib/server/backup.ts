@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { buildGraph, findCycleFrom, parseFormula, parseStoredFormula, referencedCategoryIds } from "@/lib/formula";
 import type { FormulaToken } from "@/lib/formula/tokens";
-import { dateKeyToUTC, isValidDateKey, utcToDateKey } from "@/lib/dates";
+import { dateKeyToUTC, isValidDateKey, utcToDateKey, retentionCutoffKey } from "@/lib/dates";
 import { MAX_AMOUNT, roundMoney } from "@/lib/money";
 import { ICON_NAMES } from "@/lib/constants";
 import { backupSchema, dashboardPrefsSchema, type Backup } from "@/lib/validation";
@@ -196,10 +196,23 @@ async function deleteUserData(tx: Prisma.TransactionClient, userId: string) {
   await tx.cashEntry.deleteMany({ where: { userId } });
 }
 
+/**
+ * Only the last 13 months are kept: expenses dated before the cutoff and
+ * money additions that ended before it are left out of any import.
+ */
+function keepRecent(b: Backup): { b: Backup; olderLeftOut: number } {
+  const cutoff = retentionCutoffKey();
+  const expenses = b.expenses.filter((e) => e.expenseDate >= cutoff);
+  const cash = b.cash?.filter((c) => c.endDate >= cutoff);
+  const olderLeftOut = b.expenses.length - expenses.length + ((b.cash?.length ?? 0) - (cash?.length ?? 0));
+  return { b: { ...b, expenses, ...(b.cash ? { cash } : {}) }, olderLeftOut };
+}
+
 /** Replace mode: validates thoroughly, then replaces this user's data atomically (exact restore). */
 export async function restoreBackup(db: PrismaClient, userId: string, input: unknown) {
-  const b = parseBackup(input);
-  validateSelfContained(b);
+  const parsed = parseBackup(input);
+  validateSelfContained(parsed);
+  const { b, olderLeftOut } = keepRecent(parsed);
   checkCash(b);
 
   await db.$transaction(
@@ -243,7 +256,7 @@ export async function restoreBackup(db: PrismaClient, userId: string, input: unk
     { timeout: 120_000 },
   );
   const settings = await applySettings(userId, b.settings);
-  return { mode: "replace" as const, categories: b.categories.length, expenses: b.expenses.length, cash: b.cash?.length ?? 0, settings };
+  return { mode: "replace" as const, categories: b.categories.length, expenses: b.expenses.length, cash: b.cash?.length ?? 0, olderLeftOut, settings };
 }
 
 /**
@@ -255,8 +268,9 @@ export async function restoreBackup(db: PrismaClient, userId: string, input: unk
  * file twice therefore changes nothing.
  */
 export async function mergeBackup(db: PrismaClient, userId: string, input: unknown) {
-  const b = parseBackup(input);
-  validateSelfContained(b);
+  const parsed = parseBackup(input);
+  validateSelfContained(parsed);
+  const { b, olderLeftOut } = keepRecent(parsed);
   checkCash(b);
 
   return db.$transaction(
@@ -375,6 +389,7 @@ export async function mergeBackup(db: PrismaClient, userId: string, input: unkno
         categoriesMatched: matched,
         expenses: toInsert.length,
         expensesSkipped: skipped,
+        olderLeftOut,
       };
     },
     { timeout: 120_000 },

@@ -66,7 +66,7 @@ export const expenseBatchSchema = z.object({
 });
 
 export const dashboardPrefsSchema = z.object({
-  defaultRange: z.enum(["today", "week", "month", "year", "all", "custom"]).default("month"),
+  defaultRange: z.enum(["prev_month", "today", "week", "month", "year", "all", "custom"]).default("month"),
   weekStartsOn: z.union([z.literal(0), z.literal(1)]).default(1),
   showCalculatedOnDashboard: z.boolean().default(true),
   visibleCharts: z

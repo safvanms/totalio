@@ -87,12 +87,12 @@ export async function loadSampleData(db: PrismaClient, userId: string) {
     ],
   });
 
-  // ~14 months of expenses ending today.
+  // 13 months of expenses ending today (the history Totalio keeps).
   const today = new Date();
-  const start = subMonths(today, 13);
+  const start = subMonths(today, 12);
   start.setDate(1);
   const rows: { userId: string; categoryId: string; particular: string; amount: number; expenseDate: Date; description: string | null }[] = [];
-  for (let m = 0; m < 14; m++) {
+  for (let m = 0; m < 13; m++) {
     const monthStart = new Date(start.getFullYear(), start.getMonth() + m, 1);
     const daysInMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
     for (const [code, spec] of Object.entries(PARTICULARS)) {
@@ -123,7 +123,7 @@ export async function loadSampleData(db: PrismaClient, userId: string) {
 
   // Cash in hand: a monthly salary for each month, plus a bonus this month.
   const cash: { userId: string; title: string; amount: number; startDate: Date; endDate: Date; note: string | null }[] = [];
-  for (let m = 0; m < 14; m++) {
+  for (let m = 0; m < 13; m++) {
     const first = new Date(start.getFullYear(), start.getMonth() + m, 1);
     const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
     cash.push({

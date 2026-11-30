@@ -12,7 +12,7 @@ import { MoneyInput } from "@/components/expenses/expense-form-dialog";
 import { useSaveCash } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
-import { daysInRange, toDateKey, todayKey } from "@/lib/dates";
+import { daysInRange, toDateKey, todayKey, retentionCutoffKey } from "@/lib/dates";
 import { cashInputSchema, type CashInput, type CashValues } from "@/lib/validation";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
@@ -134,10 +134,10 @@ export function CashDialog() {
             </div>
             <div className="grid grid-cols-2 gap-3 sm:col-span-2 [&>*]:min-w-0">
               <Field label="From" htmlFor="cash-start" error={err.startDate?.message} required>
-                <Input id="cash-start" type="date" aria-invalid={!!err.startDate} {...form.register("startDate")} />
+                <Input id="cash-start" type="date" min={retentionCutoffKey()} aria-invalid={!!err.startDate} {...form.register("startDate")} />
               </Field>
               <Field label="Until" htmlFor="cash-end" error={err.endDate?.message} required>
-                <Input id="cash-end" type="date" min={startDate || undefined} aria-invalid={!!err.endDate} {...form.register("endDate")} />
+                <Input id="cash-end" type="date" min={startDate || retentionCutoffKey()} aria-invalid={!!err.endDate} {...form.register("endDate")} />
               </Field>
             </div>
             {validRange && (

@@ -64,6 +64,7 @@ export function useAdminAction() {
       const user = "sessions" in result ? result : "user" in result ? result.user : null;
       if (user) qc.setQueryData(adminKeys.user(user.id), user);
       qc.invalidateQueries({ queryKey: ["admin", "users"] });
+      qc.invalidateQueries({ queryKey: ["admin", "audit"] });
     },
   });
 }

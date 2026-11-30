@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT, type JWTPayload } from "jose";
 import { prisma } from "./db";
+import { audit } from "./audit";
 import { HttpError } from "./http";
 import { createUserTx } from "./accounts";
 import { getCurrentUser, startSession, type SessionUser } from "./auth";
@@ -342,8 +343,10 @@ async function signInWithIdentity(provider: ProviderId, profile: Profile): Promi
     where: { provider_providerAccountId: { provider, providerAccountId: profile.sub } },
     include: { user: { select: { id: true, suspended: true } } },
   });
+  const label = provider === "google" ? "Google" : "Apple";
   if (known) {
     if (known.user.suspended) throw new OAuthError("oauth_suspended");
+    await audit({ userId: known.user.id, actor: "user", action: "auth.login", summary: `Signed in with ${label}` });
     return known.user.id;
   }
   if (!profile.email || !profile.emailVerified) throw new OAuthError("oauth_no_email");
@@ -353,6 +356,7 @@ async function signInWithIdentity(provider: ProviderId, profile: Profile): Promi
     if (existing.suspended) throw new OAuthError("oauth_suspended");
     if (existing.passwordHash || existing.isDemo) throw new OAuthError("oauth_account_exists");
     await prisma.oAuthAccount.create({ data: { userId: existing.id, provider, providerAccountId: profile.sub, email: profile.email } });
+    await audit({ userId: existing.id, actor: "user", action: "auth.login", summary: `Connected ${label} (${profile.email}) and signed in with it` });
     return existing.id;
   }
 
@@ -362,6 +366,7 @@ async function signInWithIdentity(provider: ProviderId, profile: Profile): Promi
     await tx.oAuthAccount.create({ data: { userId: created.user.id, provider, providerAccountId: profile.sub, email: profile.email } });
     return created;
   });
+  await audit({ userId: user.id, actor: "user", action: "auth.signup", summary: `Created the account with ${label} (${profile.email})` });
   return user.id;
 }
 
@@ -382,6 +387,7 @@ async function linkIdentity(userId: string | null, provider: ProviderId, profile
     prisma.oAuthAccount.deleteMany({ where: { userId, provider } }),
     prisma.oAuthAccount.create({ data: { userId, provider, providerAccountId: profile.sub, email: profile.email } }),
   ]);
+  await audit({ userId, action: "account.connect", summary: `Connected ${provider === "google" ? "Google" : "Apple"} sign-in${profile.email ? ` (${profile.email})` : ""}` });
 }
 
 /* ------------------------------------------------------------------ */
@@ -415,5 +421,6 @@ export async function unlinkProvider(user: SessionUser, provider: string) {
     throw new HttpError(409, "Set a password first, so you can still sign in after disconnecting.");
   }
   await prisma.oAuthAccount.deleteMany({ where: { userId: user.id, provider } });
+  await audit({ userId: user.id, action: "account.disconnect", summary: `Disconnected ${provider === "google" ? "Google" : "Apple"} sign-in` });
   return signInMethods(user);
 }

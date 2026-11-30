@@ -6,6 +6,21 @@ import { dateKeyToUTC, isValidDateKey, utcToDateKey } from "@/lib/dates";
 import { fromMinor, roundMoney, toMinor } from "@/lib/money";
 import { expenseBatchSchema, expenseInputSchema } from "@/lib/validation";
 import type { Expense, ExpensePoint, Paginated } from "@/lib/types";
+import { audit, currencyOf, diff, fmtDay, fmtMoney, quote, type AuditEntry } from "./audit";
+import { assertWithinRetention } from "./retention";
+
+/** What the audit log records about an expense (names, not ids). */
+type ExpenseSnap = { category: string; particular: string; amount: number; date: string; description: string | null; notes: string | null };
+async function snapshots(userId: string, ids: string[]): Promise<Map<string, ExpenseSnap>> {
+  const rows = await prisma.expense.findMany({ where: { id: { in: ids }, userId }, include: { category: { select: { name: true } } } });
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      { category: r.category.name, particular: r.particular, amount: r.amount, date: utcToDateKey(r.expenseDate), description: r.description, notes: r.notes },
+    ]),
+  );
+}
+const line = (s: ExpenseSnap, cur: string) => `${quote(s.particular)} · ${fmtMoney(s.amount, cur)} · ${s.category} · ${fmtDay(s.date)}`;
 
 const IS_POSTGRES = /^postgres(ql)?:\/\//.test(process.env.DATABASE_URL ?? "");
 
@@ -137,6 +152,7 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
       ? expenseBatchSchema.parse(body).expenses
       : [expenseInputSchema.parse(body)];
   await assertNormalCategories(userId, list.map((e) => e.categoryId));
+  for (const e of list) assertWithinRetention(e.expenseDate, "The expense date");
   const created = await prisma.$transaction(
     list.map((e) =>
       prisma.expense.create({
@@ -152,6 +168,13 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
       }),
     ),
   );
+  const [snaps, cur] = await Promise.all([snapshots(userId, created.map((c) => c.id)), currencyOf(userId)]);
+  await audit(
+    created.map((c): AuditEntry => {
+      const s = snaps.get(c.id)!;
+      return { userId, action: "expense.create", entityId: c.id, summary: `Added expense ${line(s, cur)}`, details: { after: s } };
+    }),
+  );
   return created.map(serializeExpense);
 }
 
@@ -159,6 +182,8 @@ export async function updateExpense(userId: string, id: string, body: unknown): 
   const data = expenseInputSchema.partial().parse(body);
   await getExpense(userId, id); // ownership check (404 otherwise)
   if (data.categoryId) await assertNormalCategories(userId, [data.categoryId]);
+  if (data.expenseDate) assertWithinRetention(data.expenseDate, "The expense date");
+  const before = (await snapshots(userId, [id])).get(id)!;
   const updated = await prisma.expense.update({
     where: { id },
     data: {
@@ -170,11 +195,37 @@ export async function updateExpense(userId: string, id: string, body: unknown): 
       notes: data.notes,
     },
   });
+  const after = (await snapshots(userId, [id])).get(id)!;
+  const changes = diff(before, after);
+  if (changes.length) {
+    const cur = await currencyOf(userId);
+    await audit({
+      userId,
+      action: "expense.update",
+      entityId: id,
+      summary: `Edited expense ${quote(after.particular)}: ${changes.map((c) => c.field).join(", ")} (now ${fmtMoney(after.amount, cur)} · ${fmtDay(after.date)})`,
+      details: { before, after, changes },
+    });
+  }
   return serializeExpense(updated);
 }
 
 export async function deleteExpenses(userId: string, ids: string[]): Promise<number> {
   if (!ids.length) throw badRequest("No expenses selected");
+  const [snaps, cur] = await Promise.all([snapshots(userId, ids), currencyOf(userId)]);
   const res = await prisma.expense.deleteMany({ where: { id: { in: ids }, userId } });
+  const gone = [...snaps];
+  if (gone.length === 1) {
+    const [id, s] = gone[0];
+    await audit({ userId, action: "expense.delete", entityId: id, summary: `Deleted expense ${line(s, cur)}`, details: { before: s } });
+  } else if (gone.length > 1) {
+    const total = gone.reduce((t, [, s]) => t + s.amount, 0);
+    await audit({
+      userId,
+      action: "expense.delete",
+      summary: `Deleted ${gone.length} expenses (total ${fmtMoney(total, cur)})`,
+      details: { items: gone.map(([id, s]) => ({ id, ...s })) },
+    });
+  }
   return res.count;
 }

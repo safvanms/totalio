@@ -9,7 +9,7 @@ import { CategorySelect } from "@/components/shared/pickers";
 import { useCategories, useCreateExpenses } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
-import { todayKey } from "@/lib/dates";
+import { todayKey, retentionCutoffKey } from "@/lib/dates";
 import { sumMoney } from "@/lib/money";
 import { cn, uid } from "@/lib/utils";
 import { expenseInputSchema } from "@/lib/validation";
@@ -167,7 +167,7 @@ export function QuickAddDialog() {
                     <div>
                       <Input
                         aria-label="Date"
-                        type="date"
+                        type="date" min={retentionCutoffKey()}
                         value={r.expenseDate}
                         aria-invalid={!!e.expenseDate}
                         onChange={(ev) => update(r.key, { expenseDate: ev.target.value })}

@@ -50,7 +50,7 @@ export interface DateRange {
   to: string | null;
 }
 
-export type RangePreset = "today" | "week" | "month" | "year" | "all" | "custom";
+export type RangePreset = "prev_month" | "today" | "week" | "month" | "year" | "all" | "custom";
 
 export interface DashboardPreferences {
   defaultRange: RangePreset;

@@ -7,6 +7,7 @@ import { hashPassword } from "./password";
 import { sha256, startSession } from "./auth";
 import { baseUrl } from "./oauth";
 import { resetPasswordEmail, sendEmail } from "./email";
+import { audit } from "./audit";
 import { forgotPasswordSchema, resetPasswordSchema } from "@/lib/validation";
 
 /*
@@ -23,6 +24,9 @@ const LINK_MINUTES = 60;
 const PER_ACCOUNT_PER_HOUR = 3;
 const PER_IP_PER_HOUR = 10;
 
+/** "jo***@gmail.com": enough to recognise in the logs without storing the address. */
+const mask = (email: string) => email.replace(/^(.{0,2})[^@]*/, "$1***");
+
 async function clientIp(): Promise<string> {
   const h = await headers();
   return (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "local").trim().slice(0, 64) || "local";
@@ -34,12 +38,20 @@ export async function requestPasswordReset(req: Request, input: unknown): Promis
   const hourAgo = new Date(Date.now() - 3_600_000);
 
   if ((await prisma.passwordReset.count({ where: { requestedIp: ip, createdAt: { gte: hourAgo } } })) >= PER_IP_PER_HOUR) {
+    console.warn(`[forgot-password] blocked: too many requests from ${ip}`);
     throw new HttpError(429, "Too many requests. Please try again in an hour.");
   }
 
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true, suspended: true, isDemo: true } });
-  if (!user || user.suspended || user.isDemo) return; // same answer either way
-  if ((await prisma.passwordReset.count({ where: { userId: user.id, createdAt: { gte: hourAgo } } })) >= PER_ACCOUNT_PER_HOUR) return;
+  // Same answer to the visitor either way; the server log says why nothing was sent.
+  if (!user || user.suspended || user.isDemo) {
+    console.info(`[forgot-password] no email sent to ${mask(email)}: ${!user ? "no account with this email" : user.suspended ? "account suspended" : "demo account"}`);
+    return;
+  }
+  if ((await prisma.passwordReset.count({ where: { userId: user.id, createdAt: { gte: hourAgo } } })) >= PER_ACCOUNT_PER_HOUR) {
+    console.info(`[forgot-password] no email sent to ${mask(email)}: limit of ${PER_ACCOUNT_PER_HOUR} per hour reached`);
+    return;
+  }
 
   const token = randomBytes(32).toString("base64url");
   await prisma.passwordReset.deleteMany({ where: { expiresAt: { lt: new Date() } } });
@@ -48,11 +60,13 @@ export async function requestPasswordReset(req: Request, input: unknown): Promis
   });
 
   const link = `${await baseUrl(req)}/reset-password?token=${encodeURIComponent(token)}`;
+  await audit({ userId: user.id, actor: "user", action: "auth.reset_requested", summary: "Requested a password reset email" });
   try {
     await sendEmail({ to: user.email, ...resetPasswordEmail({ name: user.name, link, minutes: LINK_MINUTES }) });
+    console.info(`[forgot-password] email accepted by the provider for ${mask(user.email)}`);
   } catch (e) {
     // Don't reveal delivery problems to the requester; the server log has the details.
-    console.error("Password reset email failed:", (e as Error).message);
+    console.error(`[forgot-password] email to ${mask(user.email)} FAILED:`, (e as Error).message);
   }
 }
 
@@ -84,4 +98,5 @@ export async function resetPassword(input: unknown): Promise<void> {
     prisma.session.deleteMany({ where: { userId: row.userId } }),
   ]);
   await startSession(row.userId);
+  await audit({ userId: row.userId, actor: "user", action: "auth.reset_done", summary: "Reset the password with the emailed link; signed out everywhere else" });
 }

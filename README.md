@@ -23,6 +23,12 @@ Other scripts: `npm run build`, `npm start`, `npm test` (unit tests), `npm run t
 - Nothing carries over after the period ends. When spending is more than the cash, the card shows ₹0 and an **Overspent** card shows the difference. With no additions it says "Nothing added".
 - The logic is in `src/lib/cash.ts` (unit-tested in `cash.test.ts`). Cash entries are part of CSV, Excel and JSON export and import.
 
+## History (13 months) & activity log
+
+- Totalio keeps **this month and the 12 before it**. Expenses dated earlier, "Add money" periods that ended earlier, and activity-log entries written earlier are deleted automatically (checked every few hours by the server; no scheduler needed). New entries can't be dated before that point.
+- Every account has an **activity log**: expenses and money added/edited/deleted (with before → after values), categories, settings, sign-ins (including failed attempts), password changes, imports/exports, and every admin action. Each entry records when, who (user / admin / system), the device and IP. Passwords are never logged.
+- The admin sees it at `/admin` → a user → **Activity log** (search, filters, CSV download).
+
 ## Demo mode
 
 "Try the demo" (Settings → Data) signs you into a separate temporary account filled with sample data. Your own session is kept aside and restored by **Exit demo**, and the demo account is deleted on exit (or after 24 hours). Sample data can otherwise be loaded only into an empty account, so real data is never replaced.

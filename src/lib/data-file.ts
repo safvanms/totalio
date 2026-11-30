@@ -13,7 +13,7 @@
  * back with the safe tokenizer, so a file can even be edited by hand.
  */
 import { isValid, parse as parseDate } from "date-fns";
-import { DATE_FORMATS, isValidDateKey, toDateKey } from "@/lib/dates";
+import { DATE_FORMATS, formatDateKey, isValidDateKey, RETENTION_MONTHS, retentionCutoffKey, toDateKey } from "@/lib/dates";
 import { formulaToString, parseFormula, tokenizeText } from "@/lib/formula";
 import type { FormulaToken } from "@/lib/formula/tokens";
 import { CATEGORY_COLORS, ICON_NAMES } from "@/lib/constants";
@@ -422,7 +422,20 @@ export function recordsToBackup(
   if (kind === "expenses") {
     warnings.unshift("This file only lists expenses. They can be merged into your data; categories are matched by name and created if missing.");
   }
-  return { kind, backup, errors, warnings, stats: statsOf(backup) };
+  return { kind, backup, errors, warnings: withAgeWarning(backup, warnings), stats: statsOf(backup) };
+}
+
+/** Rows dated before the kept 13 months are left out when importing. */
+function withAgeWarning(b: Backup, warnings: string[]): string[] {
+  const cutoff = retentionCutoffKey();
+  const exp = b.expenses.filter((e) => e.expenseDate < cutoff).length;
+  const cash = (b.cash ?? []).filter((c) => c.endDate < cutoff).length;
+  if (!exp && !cash) return warnings;
+  const parts = [exp && `${exp} expense${exp === 1 ? "" : "s"}`, cash && `${cash} money addition${cash === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+  return [
+    ...warnings,
+    `${parts} dated before ${formatDateKey(cutoff, "d MMM yyyy")} won't be imported. Totalio keeps the last ${RETENTION_MONTHS} months (from ${formatDateKey(cutoff, "MMM yyyy")} to this month).`,
+  ];
 }
 
 /** Records from a single CSV/sheet: either a tagged Totalio table or a plain expense list. */
@@ -444,5 +457,5 @@ export function importFromJson(data: unknown): ImportResult {
   if (!b || !isAppMarker(b.app) || !Array.isArray(b.categories) || !Array.isArray(b.expenses)) {
     throw new Error("This JSON file is not a Totalio backup.");
   }
-  return { kind: "full", backup: b, errors: [], warnings: [], stats: statsOf(b) };
+  return { kind: "full", backup: b, errors: [], warnings: withAgeWarning(b, []), stats: statsOf(b) };
 }

@@ -207,14 +207,16 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if (!result) return;
     try {
       const r = await action.mutateAsync({ action: mode === "replace" ? "restore" : "merge", backup: result.backup });
+      const older = r.olderLeftOut ? `. ${r.olderLeftOut} older than 13 months left out` : "";
       if (r.mode === "merge") {
         toast.success(
           `Imported ${pluralize(r.expenses ?? 0, "new expense")}` +
             (r.expensesSkipped ? `, skipped ${r.expensesSkipped} already present` : "") +
-            (r.categoriesCreated ? `, added ${pluralize(r.categoriesCreated, "category", "categories")}` : ""),
+            (r.categoriesCreated ? `, added ${pluralize(r.categoriesCreated, "category", "categories")}` : "") +
+            older,
         );
       } else {
-        toast.success(`Restored ${pluralize(r.categories ?? 0, "category", "categories")} and ${pluralize(r.expenses ?? 0, "expense")}`);
+        toast.success(`Restored ${pluralize(r.categories ?? 0, "category", "categories")} and ${pluralize(r.expenses ?? 0, "expense")}` + older);
       }
       onOpenChange(false);
       reset();

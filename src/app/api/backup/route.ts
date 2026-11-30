@@ -5,6 +5,9 @@ import { authedRoute } from "@/lib/server/auth";
 import { clearAll, createBackup, mergeBackup, restoreBackup } from "@/lib/server/backup";
 import { loadSampleData } from "@/lib/server/sample-data";
 import { assertCanLoadSample } from "@/lib/server/demo";
+import { audit } from "@/lib/server/audit";
+
+const count = (r: unknown) => JSON.stringify(r);
 
 export const dynamic = "force-dynamic";
 // Large restores/merges can take a while on serverless hosts.
@@ -12,6 +15,7 @@ export const maxDuration = 60;
 
 export const GET = authedRoute(async (_req, _ctx, user) => {
   const backup = await createBackup(prisma, user.id);
+  await audit({ userId: user.id, action: "data.backup", summary: "Downloaded a backup of all data" });
   return new Response(JSON.stringify(backup, null, 2), {
     headers: {
       "Content-Type": "application/json",
@@ -31,16 +35,26 @@ const action = z.discriminatedUnion("action", [
 export const POST = authedRoute(async (req, _ctx, user) => {
   const body = action.parse(await readJson(req));
   switch (body.action) {
-    case "restore":
-      return json(await restoreBackup(prisma, user.id, body.backup));
-    case "merge":
-      return json(await mergeBackup(prisma, user.id, body.backup));
-    case "sample":
+    case "restore": {
+      const r = await restoreBackup(prisma, user.id, body.backup);
+      await audit({ userId: user.id, action: "data.restore", summary: "Restored a backup file (replaced all data)", details: { result: JSON.parse(count(r)) } });
+      return json(r);
+    }
+    case "merge": {
+      const r = await mergeBackup(prisma, user.id, body.backup);
+      await audit({ userId: user.id, action: "data.merge", summary: "Imported a backup file (merged into existing data)", details: { result: JSON.parse(count(r)) } });
+      return json(r);
+    }
+    case "sample": {
       // Never replaces real data: only empty (or demo) accounts can load samples.
       await assertCanLoadSample(user);
-      return json(await loadSampleData(prisma, user.id));
+      const r = await loadSampleData(prisma, user.id);
+      if (!user.isDemo) await audit({ userId: user.id, action: "data.sample", summary: "Loaded sample data" });
+      return json(r);
+    }
     case "clear":
       await clearAll(prisma, user.id);
+      await audit({ userId: user.id, action: "data.clear", summary: "Deleted all expenses, categories and money additions" });
       return json({ ok: true });
   }
 });

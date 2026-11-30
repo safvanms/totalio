@@ -97,7 +97,12 @@ export async function requireUser(): Promise<SessionUser> {
 
 /** Route handler that requires a signed-in user and receives it. */
 export function authedRoute<C = unknown>(fn: (req: Request, ctx: C, user: SessionUser) => Promise<Response>) {
-  return route<C>(async (req, ctx) => fn(req, ctx, await requireUser()));
+  return route<C>(async (req, ctx) => {
+    const user = await requireUser();
+    // Deletes data older than 13 months (throttled; usually a no-op).
+    await (await import("./retention")).maybePurgeOldData();
+    return fn(req, ctx, user);
+  });
 }
 
 /** Sign out everywhere except (optionally) the current session. */

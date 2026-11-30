@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/shared/common";
 import { useCategories, useCreateExpenses, useUpdateExpense } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
-import { todayKey } from "@/lib/dates";
+import { todayKey, retentionCutoffKey } from "@/lib/dates";
 import { expenseInputSchema, type ExpenseInput, type ExpenseValues } from "@/lib/validation";
 import { useDialogs } from "@/stores/dialog-store";
 import { Shapes } from "lucide-react";
@@ -138,7 +138,7 @@ export function ExpenseFormDialog() {
                 <MoneyInput id="exp-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
               </Field>
               <Field label="Date" htmlFor="exp-date" error={err.expenseDate?.message} required>
-                <Input id="exp-date" type="date" aria-invalid={!!err.expenseDate} {...form.register("expenseDate")} />
+                <Input id="exp-date" type="date" min={retentionCutoffKey()} aria-invalid={!!err.expenseDate} {...form.register("expenseDate")} />
               </Field>
               <Field label="Description" htmlFor="exp-desc" error={err.description?.message} className="sm:col-span-2">
                 <Input id="exp-desc" placeholder="Optional" maxLength={500} {...form.register("description")} />

@@ -191,6 +191,8 @@ export function useDataAction() {
         categoriesCreated?: number;
         categoriesMatched?: number;
         expensesSkipped?: number;
+        /** rows dated before the kept 13 months, not imported */
+        olderLeftOut?: number;
       }>("/api/backup", { method: "POST", json: body }),
     onSuccess: () => qc.invalidateQueries(),
     onError: (e) => toast.error(errorMessage(e)),

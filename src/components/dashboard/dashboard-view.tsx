@@ -74,7 +74,9 @@ export function DashboardView() {
   const cats = useCategories();
   const pts = useExpensePoints(range);
   const { openExpense, openQuickAdd, openCategory, showExpense } = useDialogs();
-  const cash = useCashPosition();
+  // Cash in hand follows the selected range: for a past range (e.g. Previous
+  // Month) it shows the money of the period that covered its last day.
+  const cash = useCashPosition(range.to ?? undefined);
   const cashPos = cash.position;
 
   const [barInterval, setBarInterval] = useState<"month" | "year">("month");
@@ -176,7 +178,7 @@ export function DashboardView() {
       {header}
 
       <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        <CashInHandCard position={cashPos} loading={cash.loading} className="col-span-2" />
+        <CashInHandCard position={cashPos} loading={cash.loading} className="col-span-2" asOf={cash.asOf} />
         <OverspentCard position={cashPos} className="col-span-2" />
         <StatCard
           label="Total Expenses"

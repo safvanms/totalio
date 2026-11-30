@@ -190,7 +190,7 @@ export default function SettingsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {(["today", "week", "month", "year", "all"] as RangePreset[]).map((p) => (
+                    {(["prev_month", "today", "week", "month", "year", "all"] as RangePreset[]).map((p) => (
                       <SelectItem key={p} value={p}>
                         {PRESET_LABELS[p]}
                       </SelectItem>

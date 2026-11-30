@@ -13,10 +13,14 @@ import { todayKey } from "@/lib/dates";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 
-/** Cash in hand for today, with the expenses of its period. */
-export function useCashPosition() {
+/**
+ * Cash in hand on a day (today by default), with the expenses of its period.
+ * For a past day it's the period that covered that day, as it stands now.
+ */
+export function useCashPosition(asOf?: string) {
   const cash = useCash();
-  const today = todayKey();
+  const now = todayKey();
+  const today = asOf && asOf < now ? asOf : now;
   const entries = useMemo(() => cash.data ?? [], [cash.data]);
   const cashWindow = useMemo(() => activeCashWindow(entries, today), [entries, today]);
   const pts = useExpensePoints({ from: cashWindow?.from ?? null, to: cashWindow?.to ?? null }, { enabled: !!cashWindow });
@@ -24,6 +28,7 @@ export function useCashPosition() {
   const position: CashPosition = useMemo(() => cashPosition(entries, points, today), [entries, points, today]);
   const series = useMemo(() => cashBalanceSeries(position, points, today), [position, points, today]);
   return {
+    asOf: today,
     position,
     series,
     entries,
@@ -43,15 +48,19 @@ export function CashInHandCard({
   loading,
   className,
   showDetails = true,
+  asOf,
 }: {
   position: CashPosition;
   loading?: boolean;
   className?: string;
   /** Link to the Cash page (hidden when already on it). */
   showDetails?: boolean;
+  /** The day shown, when it's in the past (from the dashboard's date range). */
+  asOf?: string;
 }) {
   const { money, date } = useFormat();
   const openCash = useDialogs((s) => s.openCash);
+  const past = !!asOf && asOf < todayKey();
 
   const head = (
     <div className="flex items-start justify-between gap-3">
@@ -59,7 +68,9 @@ export function CashInHandCard({
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 sm:h-9 sm:w-9 sm:rounded-xl">
           <Banknote className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
         </span>
-        <p className="truncate text-xs font-medium text-muted-foreground sm:text-[13px]">Cash in hand</p>
+        <p className="truncate text-xs font-medium text-muted-foreground sm:text-[13px]">
+          Cash in hand{past && <span className="font-normal"> · as of {date(asOf!)}</span>}
+        </p>
       </div>
       <Button size="xs" variant="outline" onClick={() => openCash()} className="shrink-0">
         <Plus /> Add money
@@ -85,7 +96,9 @@ export function CashInHandCard({
         {head}
         <p className="mt-2 text-lg font-semibold tracking-tight text-muted-foreground xs:text-xl sm:text-2xl">Nothing added</p>
         <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
-          {upcoming
+          {past
+            ? "No money was added for this period."
+            : upcoming
             ? `${upcoming.title} (${money(upcoming.amount)}) starts on ${date(upcoming.startDate)}.`
             : position.state === "inactive"
               ? "No money added for the current period. Add your salary or any income to track what's left to spend."
@@ -122,7 +135,8 @@ export function CashInHandCard({
         <CalendarClock className="h-3.5 w-3.5 shrink-0" />
         <span className="font-medium text-foreground">{titleOf(p)}</span>
         <span>
-          · {date(p.from)} – {date(p.to)} · {p.daysLeft <= 1 ? "last day" : `${pluralize(p.daysLeft, "day")} left`}
+          · {date(p.from)} – {date(p.to)} ·{" "}
+          {past && p.to <= asOf! ? "period ended" : past ? "in progress" : p.daysLeft <= 1 ? "last day" : `${pluralize(p.daysLeft, "day")} left`}
         </span>
         {showDetails && (
           <Link href="/cash" className="ml-auto font-medium text-primary hover:underline">

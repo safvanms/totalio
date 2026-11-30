@@ -69,6 +69,7 @@ import {
   UserBadges,
 } from "./admin-shared";
 import { openAccount } from "./open-account";
+import { AuditLogCard } from "./admin-audit-log";
 
 export function AdminUserDetailView({ id }: { id: string }) {
   const router = useRouter();
@@ -174,6 +175,10 @@ export function AdminUserDetailView({ id }: { id: string }) {
         <div className="min-w-0 space-y-5">
           <DetailsCard user={user} />
         </div>
+      </div>
+
+      <div className="mt-5">
+        <AuditLogCard user={user} />
       </div>
 
       <SuspendDialog user={user} open={suspendOpen} onOpenChange={setSuspendOpen} />

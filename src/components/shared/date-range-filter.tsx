@@ -7,13 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/overlays";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { describeRange, fromDateKey, PRESET_LABELS, toDateKey } from "@/lib/dates";
+import { describeRange, fromDateKey, PRESET_LABELS, RETENTION_MONTHS, retentionCutoffKey, toDateKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useFormat } from "@/hooks/use-settings";
 import type { RangeState } from "@/stores/ui-store";
 import type { DateRange, RangePreset } from "@/lib/types";
 
-const PRESETS: RangePreset[] = ["today", "week", "month", "year", "all"];
+const PRESETS: RangePreset[] = ["prev_month", "today", "week", "month", "year", "all"];
 
 /**
  * Date-range control: preset chips on wide screens, a select on phones,
@@ -59,6 +59,8 @@ export function DateRangeFilter({
     setOpen(false);
   };
 
+  // History goes back 13 months; nothing older exists.
+  const oldest = fromDateKey(retentionCutoffKey());
   const customLabel = state.preset === "custom" ? describeRange(range, dateFormat) : "Custom";
 
   return (
@@ -138,9 +140,12 @@ export function DateRangeFilter({
             selected={draft}
             onSelect={setDraft}
             numberOfMonths={typeof window !== "undefined" && window.innerWidth >= 768 ? 2 : 1}
-            defaultMonth={draft?.from}
+            defaultMonth={draft?.from && draft.from >= oldest ? draft.from : undefined}
+            startMonth={oldest}
+            disabled={{ before: oldest }}
             weekStartsOn={weekStartsOn}
           />
+          <p className="mt-1 px-1 text-[11px] text-muted-foreground">Totalio keeps the last {RETENTION_MONTHS} months of history.</p>
           <div className="mt-3 flex flex-col gap-2 border-t pt-3 xs:flex-row xs:items-center xs:justify-between">
             <p className="text-xs text-muted-foreground">
               {draft?.from

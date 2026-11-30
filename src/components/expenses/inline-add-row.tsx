@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/primitives";
 import { useCreateExpenses } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
-import { todayKey } from "@/lib/dates";
+import { todayKey, retentionCutoffKey } from "@/lib/dates";
 import { expenseInputSchema } from "@/lib/validation";
 
 /**
@@ -68,7 +68,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
             aria-label="Amount"
           />
         </div>
-        <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+        <Input type="date" min={retentionCutoffKey()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
         <Button type="submit" loading={create.isPending} className="col-span-2 md:col-span-1">
           {!create.isPending && <Plus />} Add
         </Button>

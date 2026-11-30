@@ -18,6 +18,7 @@ import { api } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import type { ExportTable } from "@/lib/export";
+import { retentionCutoffKey } from "@/lib/dates";
 import type { Expense } from "@/lib/types";
 
 function useDebounced<T>(value: T, ms = 300) {
@@ -205,10 +206,10 @@ export default function ExpenseHistoryPage() {
           {showFilters && (
             <div className="grid gap-3 rounded-xl border bg-muted/30 p-3 animate-fade-in xs:grid-cols-2 lg:grid-cols-4">
               <Field label="From date" htmlFor="f-from" error={rangeError ?? undefined}>
-                <Input id="f-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                <Input id="f-from" type="date" min={retentionCutoffKey()} value={from} onChange={(e) => setFrom(e.target.value)} />
               </Field>
               <Field label="To date" htmlFor="f-to">
-                <Input id="f-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                <Input id="f-to" type="date" min={retentionCutoffKey()} value={to} onChange={(e) => setTo(e.target.value)} />
               </Field>
               <Field label="Min amount" htmlFor="f-min" error={amountError ?? undefined}>
                 <Input id="f-min" type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={minS} onChange={(e) => setMin(e.target.value)} />

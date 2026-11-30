@@ -4,6 +4,7 @@ import { badRequest, conflict, notFound } from "./http";
 import {
   detectCycle,
   evaluateFormula,
+  formulaToString,
   parseFormula,
   parseStoredFormula,
   referencedCategoryIds,
@@ -14,6 +15,25 @@ import {
 import { fromMinor, toMinor } from "@/lib/money";
 import { categoryInputSchema, categoryUpdateSchema } from "@/lib/validation";
 import type { Category } from "@/lib/types";
+import { audit, diff, quote } from "./audit";
+
+/** What the audit log records about a category (the formula as readable text). */
+async function categorySnap(userId: string, id: string) {
+  const all = await prisma.category.findMany({
+    where: { userId },
+    select: { id: true, name: true, description: true, color: true, icon: true, type: true, formula: true },
+  });
+  const c = all.find((x) => x.id === id);
+  if (!c) return null;
+  const names = new Map(all.map((x) => [x.id, x.name]));
+  let formula: string | null = null;
+  try {
+    formula = c.formula ? formulaToString(JSON.parse(c.formula) as FormulaToken[], (cid) => names.get(cid) ?? "?") : null;
+  } catch {
+    formula = c.formula;
+  }
+  return { name: c.name, description: c.description, color: c.color, icon: c.icon, type: c.type, formula };
+}
 
 /*
  * Every function takes the owner's userId and only ever reads or writes that
@@ -147,11 +167,22 @@ export async function createCategory(userId: string, input: unknown): Promise<Ca
     }
     return created.id;
   });
+  const after = await categorySnap(userId, id);
+  if (after) {
+    await audit({
+      userId,
+      action: "category.create",
+      entityId: id,
+      summary: `Created ${after.type === "CALCULATED" ? "calculated " : ""}category ${quote(after.name)}${after.formula ? ` = ${after.formula}` : ""}`,
+      details: { after },
+    });
+  }
   return getCategory(userId, id);
 }
 
 export async function updateCategory(userId: string, id: string, input: unknown): Promise<Category> {
   const data = categoryUpdateSchema.parse(input);
+  const before = await categorySnap(userId, id);
   await prisma.$transaction(async (tx) => {
     const existing = await tx.category.findFirst({ where: { id, userId }, include: { _count: { select: { expenses: true } } } });
     if (!existing) throw notFound("Category");
@@ -191,6 +222,19 @@ export async function updateCategory(userId: string, id: string, input: unknown)
       },
     });
   });
+  const after = await categorySnap(userId, id);
+  if (before && after) {
+    const changes = diff(before, after);
+    if (changes.length) {
+      await audit({
+        userId,
+        action: "category.update",
+        entityId: id,
+        summary: `Edited category ${quote(after.name)}: ${changes.map((c) => c.field).join(", ")}`,
+        details: { before, after, changes },
+      });
+    }
+  }
   return getCategory(userId, id);
 }
 
@@ -206,5 +250,14 @@ export async function deleteCategory(userId: string, id: string) {
       dependents: c.dependents.map((d) => d.categoryId),
     });
   }
+  const before = await categorySnap(userId, id);
+  const expenses = await prisma.expense.count({ where: { categoryId: id, userId } });
   await prisma.category.delete({ where: { id } });
+  await audit({
+    userId,
+    action: "category.delete",
+    entityId: id,
+    summary: `Deleted category ${quote(c.name)}${expenses ? ` and its ${expenses} expense${expenses === 1 ? "" : "s"}` : ""}`,
+    details: { before, expensesDeleted: expenses },
+  });
 }

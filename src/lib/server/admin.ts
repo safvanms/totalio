@@ -6,6 +6,7 @@ import { hashPassword } from "./password";
 import { startSession } from "./auth";
 import { purgeUser } from "./accounts";
 import { createBackup } from "./backup";
+import { audit, quote } from "./audit";
 import {
   adminDeleteUserSchema,
   adminListQuerySchema,
@@ -205,7 +206,7 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
 }
 
 async function assertUser(id: string) {
-  const u = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true } });
+  const u = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, name: true } });
   if (!u) throw notFound("User");
   return u;
 }
@@ -225,6 +226,19 @@ export async function updateUser(id: string, input: unknown) {
       ...(data.email !== undefined ? { email: data.email } : {}),
     },
   });
+  const changes = [
+    data.name !== undefined && data.name !== u.name && { field: "name", from: u.name, to: data.name },
+    data.email !== undefined && data.email !== u.email && { field: "email", from: u.email, to: data.email },
+  ].filter(Boolean) as { field: string; from: string; to: string }[];
+  if (changes.length) {
+    await audit({
+      userId: id,
+      actor: "admin",
+      action: "admin.profile",
+      summary: `Admin changed ${changes.map((c) => `${c.field} from ${quote(c.from)} to ${quote(c.to)}`).join(" and ")}`,
+      details: { changes },
+    });
+  }
   return getUser(id);
 }
 
@@ -255,18 +269,26 @@ export async function setPassword(id: string, input: { newPassword?: unknown; ge
     data: { passwordHash: await hashPassword(newPassword), failedLogins: 0, lockedUntil: null },
   });
   await prisma.session.deleteMany({ where: { userId: id } });
+  await audit({
+    userId: id,
+    actor: "admin",
+    action: "admin.password",
+    summary: `Admin set a new ${input.generate ? "generated " : ""}password; signed out everywhere`,
+  });
   return { user: await getUser(id), password: newPassword };
 }
 
 export async function unlockUser(id: string) {
   await assertUser(id);
   await prisma.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
+  await audit({ userId: id, actor: "admin", action: "admin.unlock", summary: "Admin unlocked sign-in" });
   return getUser(id);
 }
 
 export async function signOutUser(id: string) {
   await assertUser(id);
   await prisma.session.deleteMany({ where: { userId: id } });
+  await audit({ userId: id, actor: "admin", action: "admin.signout", summary: "Admin signed the user out everywhere" });
   return getUser(id);
 }
 
@@ -274,6 +296,7 @@ export async function endUserSession(id: string, sessionId: string) {
   await assertUser(id);
   const { count } = await prisma.session.deleteMany({ where: { id: sessionId, userId: id } });
   if (!count) throw notFound("Session");
+  await audit({ userId: id, actor: "admin", action: "admin.signout", summary: "Admin signed out one device" });
   return getUser(id);
 }
 
@@ -281,6 +304,7 @@ export async function setSuspended(id: string, suspended: boolean) {
   await assertUser(id);
   await prisma.user.update({ where: { id }, data: { suspended } });
   if (suspended) await prisma.session.deleteMany({ where: { userId: id } });
+  await audit({ userId: id, actor: "admin", action: suspended ? "admin.suspend" : "admin.reactivate", summary: suspended ? "Admin suspended the account" : "Admin reactivated the account" });
   return getUser(id);
 }
 
@@ -293,11 +317,14 @@ export async function impersonate(id: string) {
   if (!u) throw notFound("User");
   if (u.suspended) throw new HttpError(409, "Reactivate this account before opening it.");
   await startSession(id, { viaAdmin: true });
+  await audit({ userId: id, actor: "admin", action: "admin.open", summary: "Admin opened the account (2-hour view)" });
 }
 
 export async function userBackup(id: string) {
   const u = await assertUser(id);
-  return { email: u.email, backup: await createBackup(prisma, id) };
+  const backup = await createBackup(prisma, id);
+  await audit({ userId: id, actor: "admin", action: "admin.download", summary: "Admin downloaded the account's data" });
+  return { email: u.email, backup };
 }
 
 /** Deletes the user and all their data. The caller must retype the email. */

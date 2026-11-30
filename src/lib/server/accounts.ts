@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { conflict, HttpError } from "./http";
 import { dummyHash, hashPassword, verifyPassword } from "./password";
 import { endOtherSessions, endSession, startSession, type SessionUser } from "./auth";
+import { audit, quote } from "./audit";
 import { changePasswordSchema, deleteAccountSchema, loginSchema, nameSchema, signupSchema } from "@/lib/validation";
 
 const MAX_FAILED = 5;
@@ -45,6 +46,7 @@ export async function signup(input: unknown): Promise<SessionUser & { claimed: n
   const result = await prisma.$transaction((tx) => createUserTx(tx, { email: data.email, name: data.name, passwordHash }));
 
   await startSession(result.user.id);
+  await audit({ userId: result.user.id, actor: "user", action: "auth.signup", summary: "Created the account with email and password" });
   const u = result.user;
   return { id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed };
 }
@@ -70,16 +72,27 @@ export async function login(input: unknown): Promise<SessionUser> {
   if (user.suspended) {
     // Only revealed after the password is verified, so it can't be used to probe emails.
     if (await checkPassword(password, user.passwordHash)) {
+      await audit({ userId: user.id, actor: "user", action: "auth.login_blocked", summary: "Sign-in refused: the account is suspended" });
       throw new HttpError(403, "This account has been suspended. Contact the site administrator.");
     }
     throw new HttpError(401, INVALID);
   }
   if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
     const mins = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000);
+    await audit({ userId: user.id, actor: "user", action: "auth.login_blocked", summary: `Sign-in refused: locked for ${mins} more minute${mins === 1 ? "" : "s"}` });
     throw new HttpError(429, `Too many failed attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
   }
   if (!(await checkPassword(password, user.passwordHash))) {
     const failed = user.failedLogins + 1;
+    await audit({
+      userId: user.id,
+      actor: "user",
+      action: "auth.login_failed",
+      summary:
+        failed >= MAX_FAILED
+          ? `Failed sign-in (wrong password); account locked for ${LOCK_MINUTES} minutes after ${MAX_FAILED} attempts`
+          : `Failed sign-in (wrong password), attempt ${failed} of ${MAX_FAILED}`,
+    });
     await prisma.user.update({
       where: { id: user.id },
       data:
@@ -96,12 +109,16 @@ export async function login(input: unknown): Promise<SessionUser> {
     await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
   }
   await startSession(user.id);
+  await audit({ userId: user.id, actor: "user", action: "auth.login", summary: "Signed in with email and password" });
   return { id: user.id, email: user.email, name: user.name, viaAdmin: false, isDemo: user.isDemo };
 }
 
 export async function updateName(user: SessionUser, input: unknown): Promise<SessionUser> {
   const name = nameSchema.parse((input as { name?: unknown })?.name);
   const u = await prisma.user.update({ where: { id: user.id }, data: { name } });
+  if (name !== user.name) {
+    await audit({ userId: user.id, action: "account.name", summary: `Changed name from ${quote(user.name)} to ${quote(name)}`, details: { changes: [{ field: "name", from: user.name, to: name }] } });
+  }
   return { id: u.id, email: u.email, name: u.name, viaAdmin: user.viaAdmin, isDemo: user.isDemo };
 }
 
@@ -120,10 +137,16 @@ export async function changePassword(user: SessionUser, input: unknown) {
   }
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(newPassword) } });
   await endOtherSessions(user.id);
+  await audit({
+    userId: user.id,
+    action: "account.password",
+    summary: `${row.passwordHash ? "Changed" : "Set"} the password; signed out on other devices`,
+  });
 }
 
 export async function signOutEverywhereElse(user: SessionUser) {
   await endOtherSessions(user.id);
+  await audit({ userId: user.id, action: "auth.signout_others", summary: "Signed out on all other devices" });
 }
 
 /**
@@ -150,6 +173,7 @@ export async function purgeUser(userId: string) {
     prisma.category.deleteMany({ where: { userId } }),
     prisma.setting.deleteMany({ where: { userId } }),
     prisma.cashEntry.deleteMany({ where: { userId } }),
+    prisma.auditLog.deleteMany({ where: { userId } }),
     prisma.user.delete({ where: { id: userId } }),
   ]);
 }
