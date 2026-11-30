@@ -8,6 +8,7 @@ import { expenseBatchSchema, expenseInputSchema } from "@/lib/validation";
 import type { Expense, ExpensePoint, Paginated } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote, type AuditEntry } from "./audit";
 import { assertNotFuture, assertWithinRetention } from "./retention";
+import { countEntries } from "./billing";
 
 /** What the audit log records about an expense (names, not ids). */
 type ExpenseSnap = { category: string; particular: string; amount: number; date: string; description: string | null; notes: string | null };
@@ -171,6 +172,7 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
       }),
     ),
   );
+  await countEntries(userId, created.length);
   const [snaps, cur] = await Promise.all([snapshots(userId, created.map((c) => c.id)), currencyOf(userId)]);
   await audit(
     created.map((c): AuditEntry => {

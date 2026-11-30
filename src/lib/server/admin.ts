@@ -7,6 +7,7 @@ import { startSession } from "./auth";
 import { purgeUser } from "./accounts";
 import { createBackup } from "./backup";
 import { audit, quote } from "./audit";
+import { getBilling, listPayments } from "./billing";
 import {
   adminDeleteUserSchema,
   adminListQuerySchema,
@@ -171,7 +172,10 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
     }),
   ]);
   const byCategory = new Map(perCategory.map((p) => [p.categoryId, p]));
+  const [plan, payments] = await Promise.all([getBilling({ id, isDemo: false, viaAdmin: false }), listPayments(id)]);
   return {
+    plan,
+    payments,
     ...toRow(user, agg),
     updatedAt: user.updatedAt.toISOString(),
     failedLogins: user.failedLogins,

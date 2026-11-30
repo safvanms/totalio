@@ -6,6 +6,7 @@ import { clearAll, createBackup, mergeBackup, restoreBackup } from "@/lib/server
 import { loadSampleData } from "@/lib/server/sample-data";
 import { assertCanLoadSample } from "@/lib/server/demo";
 import { audit } from "@/lib/server/audit";
+import { countEntries } from "@/lib/server/billing";
 
 const count = (r: unknown) => JSON.stringify(r);
 
@@ -37,11 +38,13 @@ export const POST = authedRoute(async (req, _ctx, user) => {
   switch (body.action) {
     case "restore": {
       const r = await restoreBackup(prisma, user.id, body.backup);
+      await countEntries(user.id, r.expenses);
       await audit({ userId: user.id, action: "data.restore", summary: "Restored a backup file (replaced all data)", details: { result: JSON.parse(count(r)) } });
       return json(r);
     }
     case "merge": {
       const r = await mergeBackup(prisma, user.id, body.backup);
+      await countEntries(user.id, r.expenses);
       await audit({ userId: user.id, action: "data.merge", summary: "Imported a backup file (merged into existing data)", details: { result: JSON.parse(count(r)) } });
       return json(r);
     }

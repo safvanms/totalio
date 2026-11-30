@@ -41,6 +41,8 @@ export async function api<T>(url: string, init: RequestInit & { json?: unknown }
         return new Promise<T>(() => {}); // never settles; the page is navigating away
       }
     }
+    // Plan ended: let the app swap to the payment screen.
+    if (res.status === 402 && typeof window !== "undefined") window.dispatchEvent(new Event("totalio:billing"));
     const msg = (data as { error?: string } | null)?.error ?? `Request failed (${res.status})`;
     throw new ApiRequestError(res.status, msg, (data as { details?: unknown } | null)?.details);
   }

@@ -166,6 +166,7 @@ export function AdminUserDetailView({ id }: { id: string }) {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="min-w-0 space-y-5">
+          <PlanCard user={user} />
           <ProfileCard user={user} />
           <PasswordCard user={user} />
           <SessionsCard user={user} />
@@ -622,5 +623,69 @@ export function AdminUserDetailSkeleton() {
       <CategoryStatsSkeleton />
       <span className="sr-only">Loading user…</span>
     </div>
+  );
+}
+
+/* Plan & payments ---------------------------------------------------------------- */
+
+function PlanCard({ user }: { user: AdminUserDetail }) {
+  const act = useAdminAction();
+  const [busy, setBusy] = useState<"grant" | "end" | null>(null);
+  const plan = user.plan;
+  if (plan.state === "off") return null;
+  const run = async (kind: "grant" | "end") => {
+    setBusy(kind);
+    try {
+      await act.mutateAsync({ id: user.id, action: kind === "grant" ? "plan-grant" : "plan-end" });
+      toast.success(kind === "grant" ? "Gave 1 year of access" : "Paid plan ended");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const status =
+    plan.state === "paid"
+      ? `Paid · until ${fullDate(plan.paidUntil)} (${plan.paidDaysLeft} days left)`
+      : plan.state === "free"
+        ? `Free plan · day ${plan.daysUsed} of 20 · ${plan.entries} of 20 entries`
+        : plan.expired
+          ? `Locked · paid year ended ${fullDate(plan.paidUntil)}`
+          : `Locked · free plan ended (${plan.entries} entries, ${plan.daysUsed} days)`;
+  return (
+    <Card>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
+        <div className="min-w-0">
+          <CardIconTitle icon={Sparkles}>Plan &amp; payments</CardIconTitle>
+          <CardDescription className="mt-1">{status}</CardDescription>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          {plan.state === "paid" && (
+            <Button variant="outline" size="sm" loading={busy === "end"} disabled={!!busy} onClick={() => run("end")}>
+              End plan
+            </Button>
+          )}
+          <Button size="sm" loading={busy === "grant"} disabled={!!busy} onClick={() => run("grant")}>
+            Give 1 year
+          </Button>
+        </div>
+      </CardHeader>
+      {user.payments.length > 0 && (
+        <CardContent className="pt-0">
+          <ul className="divide-y rounded-lg border text-sm">
+            {user.payments.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3 py-2">
+                <span className="font-medium">{p.provider === "admin" ? "Given by admin" : money(p.amount / 100, p.currency)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {fullDate(p.paidAt, true)} · {fullDate(p.periodStart)} – {fullDate(p.periodEnd)}
+                  {p.paymentId ? ` · ${p.paymentId}` : ""}
+                  {p.method ? ` · ${p.method}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      )}
+    </Card>
   );
 }

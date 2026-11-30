@@ -49,7 +49,9 @@ export type AdminAction =
   | { action: "signout" }
   | { action: "end-session"; sessionId: string }
   | { action: "suspend"; suspended: boolean }
-  | { action: "impersonate" };
+  | { action: "impersonate" }
+  | { action: "plan-grant" }
+  | { action: "plan-end" };
 
 /** What PATCH returns: the updated user, or (password) the user plus the new password. */
 export type AdminActionResult = AdminUserDetail | { user: AdminUserDetail; password: string } | { ok: true };

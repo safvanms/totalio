@@ -29,6 +29,17 @@ Other scripts: `npm run build`, `npm start`, `npm test` (unit tests), `npm run t
 - Every account has an **activity log**: expenses and money added/edited/deleted (with before → after values), categories, settings, sign-ins (including failed attempts), password changes, imports/exports, and every admin action. Each entry records when, who (user / admin / system), the device and IP. Passwords are never logged.
 - The admin sees it at `/admin` → a user → **Activity log** (search, filters, CSV download).
 
+## Plans & payments (Razorpay)
+
+- **Free plan** (currently switched to *ends immediately* for testing, see `TRIAL_TEST_MODE` in `src/lib/billing.ts`): ends once the account is at least **20 days old and has 20 expense entries** (both). Deleting entries doesn't restart it.
+- After that every page shows a payment screen; only paying, account settings, signing out and downloading your own data still work (the API answers 402).
+- **Paid plan:** one Razorpay payment unlocks **1 year from the payment date** (renewing in the last 3 days adds the year after the current one). No auto-renewal.
+- A reminder appears each time the app is opened during the **last 3 days** of either plan.
+- `/admin` → a user → **Plan & payments**: see payments, **Give 1 year** (e.g. paid another way) or **End plan**.
+- Billing is **off** (no limits) until `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set. Demo accounts and the admin view are never blocked.
+
+Setup: Razorpay Dashboard → *Account & Settings → API Keys* (use **Test mode** keys first, then **Live**). Add a webhook at `https://<your-domain>/api/billing/webhook` with events `payment.captured`, `order.paid`, `payment.failed` and put its secret in `RAZORPAY_WEBHOOK_SECRET`.
+
 ## Demo mode
 
 "Try the demo" (Settings → Data) signs you into a separate temporary account filled with sample data. Your own session is kept aside and restored by **Exit demo**, and the demo account is deleted on exit (or after 24 hours). Sample data can otherwise be loaded only into an empty account, so real data is never replaced.

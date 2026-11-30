@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataExportMenu, ImportDataButton } from "@/components/data/data-transfer";
 import { AccountSection } from "@/components/settings/account-section";
+import { PlanSection } from "@/components/billing/billing";
 import { useUser } from "@/components/auth/user-context";
 import { startDemo } from "@/components/layout/demo";
 import { errorMessage } from "@/lib/api-client";
@@ -115,6 +116,7 @@ export default function SettingsPage() {
       ) : (
         <div className="grid min-w-0 gap-4 sm:gap-5 lg:grid-cols-2">
           <AccountSection />
+          <PlanSection />
           <SectionCard title="Regional" description="How amounts and dates are displayed throughout the app.">
             <Field label="Currency" htmlFor="currency" hint={`Preview: ${formatMoney(123456.78, draft.currency)}`}>
               <Select value={draft.currency} onValueChange={(currency) => setDraft((d) => ({ ...d, currency }))}>

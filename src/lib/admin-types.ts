@@ -44,7 +44,13 @@ export interface AdminExpense {
   categoryName: string;
 }
 
+import type { BillingStatus, PaymentRow } from "./billing";
+
 export interface AdminUserDetail extends AdminUserRow {
+  /** Plan status ("off" when payments aren't set up) */
+  plan: BillingStatus;
+  /** Paid payments and admin-given years, newest first */
+  payments: PaymentRow[];
   updatedAt: string;
   failedLogins: number;
   lockedUntil: string | null;

@@ -1,0 +1,325 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState } from "react";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { BadgeCheck, CalendarClock, Check, Crown, Download, Lock, ReceiptText, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
+import { useUser } from "@/components/auth/user-context";
+import { api, errorMessage } from "@/lib/api-client";
+import { endingMessage, FREE_DAYS, FREE_ENTRIES, priceLabel, type BillingStatus, type PaymentRow } from "@/lib/billing";
+import { cn } from "@/lib/utils";
+
+/* Data ---------------------------------------------------------------- */
+
+const BILLING_KEY = ["billing"] as const;
+/** api() fires this when the server answers 402 (plan ended). */
+export const BILLING_EVENT = "totalio:billing";
+
+const InitialBilling = createContext<BillingStatus | null>(null);
+
+/** Seeds the plan status rendered on the server, so a locked account never flashes the app. */
+export function BillingProvider({ initial, children }: { initial: BillingStatus; children: React.ReactNode }) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const refresh = () => qc.invalidateQueries({ queryKey: BILLING_KEY });
+    window.addEventListener(BILLING_EVENT, refresh);
+    return () => window.removeEventListener(BILLING_EVENT, refresh);
+  }, [qc]);
+  return <InitialBilling.Provider value={initial}>{children}</InitialBilling.Provider>;
+}
+
+export function useBilling() {
+  const initial = useContext(InitialBilling);
+  return useQuery({
+    queryKey: BILLING_KEY,
+    queryFn: () => api<{ billing: BillingStatus; payments: PaymentRow[] }>("/api/billing"),
+    initialData: initial ? { billing: initial, payments: [] } : undefined,
+    initialDataUpdatedAt: 0, // still fetch the payment history once
+    refetchInterval: 10 * 60_000,
+  });
+}
+
+/** The status, falling back to the server-rendered one. */
+export function usePlan(): BillingStatus | null {
+  return useBilling().data?.billing ?? null;
+}
+
+/** True when the app must show the payment screen instead of its pages. */
+export function useLocked(): boolean {
+  const user = useUser();
+  const plan = usePlan();
+  return !!plan && plan.state === "locked" && !user.viaAdmin;
+}
+
+/* Razorpay Checkout ------------------------------------------------------ */
+
+interface RazorpayCtor {
+  new (opts: Record<string, unknown>): { open(): void; on(event: string, cb: (r: { error?: { description?: string } }) => void): void };
+}
+
+function loadCheckout(): Promise<RazorpayCtor> {
+  const w = window as unknown as { Razorpay?: RazorpayCtor };
+  if (w.Razorpay) return Promise.resolve(w.Razorpay);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.async = true;
+    s.onload = () => (w.Razorpay ? resolve(w.Razorpay) : reject(new Error("Razorpay didn't load.")));
+    s.onerror = () => {
+      s.remove();
+      reject(new Error("Couldn't reach Razorpay. Check your connection and try again."));
+    };
+    document.body.appendChild(s);
+  });
+}
+
+/** Opens Razorpay Checkout for one year; resolves when the payment is verified, null if closed. */
+async function payWithRazorpay(): Promise<BillingStatus | null> {
+  const [Razorpay, order] = await Promise.all([
+    loadCheckout(),
+    api<{ keyId: string; orderId: string; amount: number; currency: string; name: string; email: string }>("/api/billing/order", { method: "POST" }),
+  ]);
+  return new Promise((resolve, reject) => {
+    const rzp = new Razorpay({
+      key: order.keyId,
+      order_id: order.orderId,
+      amount: order.amount,
+      currency: order.currency,
+      name: "Totalio",
+      description: "1 year of Totalio",
+      prefill: { name: order.name, email: order.email },
+      theme: { color: "#6d28d9" },
+      handler: async (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+        try {
+          const res = await api<{ billing: BillingStatus }>("/api/billing/verify", { method: "POST", json: r });
+          resolve(res.billing);
+        } catch (e) {
+          reject(e);
+        }
+      },
+      modal: { ondismiss: () => resolve(null), confirm_close: true },
+    });
+    // A failed attempt keeps Checkout open so the payer can try another method.
+    rzp.on("payment.failed", (r) => toast.error(r.error?.description ?? "The payment failed. Try another method."));
+    rzp.open();
+  });
+}
+
+export function PayButton({ plan, className, size = "lg", children }: { plan: BillingStatus; className?: string; size?: "default" | "lg" | "sm"; children?: React.ReactNode }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const pay = async () => {
+    setBusy(true);
+    try {
+      const billing = await payWithRazorpay();
+      if (billing) {
+        await qc.invalidateQueries({ queryKey: BILLING_KEY });
+        await qc.invalidateQueries();
+        toast.success(`Payment received. Totalio is unlocked until ${fmtDate(billing.paidUntil)}.`);
+      }
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button size={size} onClick={pay} loading={busy} className={className}>
+      {!busy && <Crown />}
+      {children ?? `Pay ${plan.price.label} for 1 year`}
+    </Button>
+  );
+}
+
+const fmtDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+/* Payment screen (replaces every page while locked) ------------------------ */
+
+const PERKS = ["Unlimited expenses and categories", "Cash in hand, formulas and reports", "13 months of history, export any time", "Every device, one account"];
+
+export function Paywall({ plan }: { plan: BillingStatus }) {
+  return (
+    <div className="mx-auto flex max-w-xl flex-col items-center py-4 text-center sm:py-10">
+      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow">
+        <Lock className="h-6 w-6" />
+      </span>
+      <h1 className="mt-5 text-balance text-2xl font-semibold tracking-tight sm:text-3xl">
+        {plan.expired ? "Your Totalio plan has ended" : "Your free plan has ended"}
+      </h1>
+      <p className="mt-2 max-w-md text-balance text-sm text-muted-foreground sm:text-base">
+        {plan.expired
+          ? `Your year of access ended on ${fmtDate(plan.paidUntil)}. Renew to pick up right where you left off.`
+          : `You've added ${plan.entries} entries over ${plan.daysUsed} days. Upgrade to keep going. Your data is safe and waiting.`}
+      </p>
+
+      <Card className="mt-6 w-full text-left">
+        <CardContent className="p-5 sm:p-6">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="font-semibold">Totalio · 1 year</p>
+            <p>
+              <span className="text-3xl font-semibold tracking-tight">{plan.price.label}</span>
+              <span className="text-sm text-muted-foreground"> / year</span>
+            </p>
+          </div>
+          <ul className="mt-4 space-y-2.5">
+            {PERKS.map((p) => (
+              <li key={p} className="flex items-center gap-2.5 text-sm">
+                <Check className="h-4 w-4 shrink-0 text-success" />
+                {p}
+              </li>
+            ))}
+          </ul>
+          <PayButton plan={plan} className="mt-6 w-full" />
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <ShieldCheck className="h-3.5 w-3.5" /> Secure payment by Razorpay · UPI, cards, net banking and wallets
+          </p>
+          <p className="mt-1 text-center text-xs text-muted-foreground">One-time payment, no auto-renewal. Access runs for 1 year from the day you pay.</p>
+        </CardContent>
+      </Card>
+
+      <Button variant="ghost" size="sm" asChild className="mt-4 text-muted-foreground">
+        <a href="/api/backup" download>
+          <Download /> Download my data
+        </a>
+      </Button>
+    </div>
+  );
+}
+
+/* "Ends soon" reminder (shown every time the app opens in the last 3 days) */
+
+export function PlanBanner() {
+  const user = useUser();
+  const plan = usePlan();
+  const [hidden, setHidden] = useState(true);
+  const msg = plan ? endingMessage(plan) : null;
+  const stamp = plan ? `${plan.state}:${plan.freeDaysLeft}:${plan.freeEntriesLeft}:${plan.paidDaysLeft}` : "";
+  // Dismissing hides it until the app is opened again (or the countdown changes).
+  useEffect(() => {
+    let dismissed: string | null = null;
+    try {
+      dismissed = sessionStorage.getItem("totalio:plan-banner");
+    } catch {
+      /* storage blocked */
+    }
+    setHidden(dismissed === stamp);
+  }, [stamp]);
+  if (!plan || !msg || hidden || user.viaAdmin || user.isDemo) return null;
+  const dismiss = () => {
+    try {
+      sessionStorage.setItem("totalio:plan-banner", stamp);
+    } catch {
+      /* ignore */
+    }
+    setHidden(true);
+  };
+  return (
+    <div className="flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-[13px] font-medium text-white" role="status">
+      <CalendarClock className="hidden h-4 w-4 shrink-0 sm:block" />
+      <p className="min-w-0 flex-1 text-center sm:text-left">{msg}</p>
+      {plan.canPay ? (
+        <PayButton plan={plan} size="sm" className="h-7 shrink-0 bg-white px-2.5 text-xs text-violet-700 hover:bg-violet-50">
+          Renew
+        </PayButton>
+      ) : (
+        <Link href="/settings#plan" className="shrink-0 rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50">
+          Details
+        </Link>
+      )}
+      <button type="button" onClick={dismiss} aria-label="Hide this reminder" className="shrink-0 rounded-md p-1 hover:bg-white/15">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+/* Settings → Plan ----------------------------------------------------------- */
+
+function Meter({ value, max, label }: { value: number; max: number; label: string }) {
+  const pct = Math.min(100, Math.round((value / max) * 100));
+  return (
+    <div>
+      <div className="flex justify-between text-xs">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-medium tabular-nums">
+          {Math.min(value, max)} / {max}
+        </span>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(value, max)}>
+        <div className={cn("h-full rounded-full", pct >= 85 ? "bg-warning" : "bg-primary")} style={{ width: `${Math.max(2, pct)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function PlanSection() {
+  const user = useUser();
+  const { data, isLoading } = useBilling();
+  const plan = data?.billing;
+  if (user.isDemo || plan?.state === "off") return null;
+  return (
+    <Card id="plan" className="scroll-mt-24 overflow-hidden">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-primary" /> Plan
+        </CardTitle>
+        <CardDescription>
+          {plan?.state === "paid"
+            ? "Thanks for supporting Totalio."
+            : `Free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries, then ${plan?.price.label ?? ""} a year.`}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {isLoading || !plan ? (
+          <Skeleton className="h-20" />
+        ) : plan.state === "paid" ? (
+          <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success/5 p-3.5">
+            <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-success" />
+            <div className="min-w-0 text-sm">
+              <p className="font-medium">Yearly plan · active</p>
+              <p className="text-muted-foreground">
+                Until {fmtDate(plan.paidUntil)} ({plan.paidDaysLeft} day{plan.paidDaysLeft === 1 ? "" : "s"} left)
+              </p>
+            </div>
+          </div>
+        ) : plan.state === "free" ? (
+          <div className="space-y-3">
+            <p className="text-sm">
+              <span className="font-medium">Free plan.</span>{" "}
+              <span className="text-muted-foreground">It ends once both are reached:</span>
+            </p>
+            <Meter value={plan.daysUsed} max={FREE_DAYS} label="Days used" />
+            <Meter value={plan.entries} max={FREE_ENTRIES} label="Entries added" />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{plan.expired ? "Your plan has ended." : "Your free plan has ended."}</p>
+        )}
+
+        {plan?.canPay && <PayButton plan={plan} size="default">{plan.state === "paid" ? `Renew for ${plan.price.label}` : undefined}</PayButton>}
+
+        {!!data?.payments.length && (
+          <div>
+            <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <ReceiptText className="h-3.5 w-3.5" /> Payments
+            </p>
+            <ul className="divide-y rounded-lg border text-sm">
+              {data.payments.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3 py-2">
+                  <span className="font-medium">{p.provider === "admin" ? "Given by Totalio" : priceLabel(p.amount, p.currency)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {fmtDate(p.paidAt)} · covers {fmtDate(p.periodStart)} – {fmtDate(p.periodEnd)}
+                    {p.paymentId ? ` · ${p.paymentId}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

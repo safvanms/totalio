@@ -91,6 +91,8 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: ["points"] }),
       qc.invalidateQueries({ queryKey: ["expenses"] }),
       qc.invalidateQueries({ queryKey: ["expense"] }),
+      // New entries count toward the free plan.
+      qc.invalidateQueries({ queryKey: ["billing"] }),
     ]);
 }
 

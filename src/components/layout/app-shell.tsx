@@ -28,6 +28,7 @@ import { useNavStore } from "@/stores/nav-store";
 import { GlobalDialogs } from "./global-dialogs";
 import { useUser } from "@/components/auth/user-context";
 import { errorMessage } from "@/lib/api-client";
+import { Paywall, PlanBanner, useLocked, usePlan } from "@/components/billing/billing";
 import { exitDemo } from "./demo";
 
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
@@ -295,6 +296,8 @@ function ScrollToTop() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const locked = useLocked();
+  const plan = usePlan();
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggle = useUiStore((s) => s.toggleSidebar);
   const pathname = usePathname();
@@ -331,7 +334,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="space-y-3 p-3">
-          {!isCollapsed && (
+          {!isCollapsed && !locked && (
             <div className="hidden lg:block">
               <SidebarFooterCard />
             </div>
@@ -352,6 +355,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminViewBanner />
         <DemoBanner />
+        <PlanBanner />
         <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
           <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-2 px-4 sm:gap-3 sm:px-6 md:h-16 lg:px-8">
             <div className="md:hidden">
@@ -365,16 +369,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="ml-auto flex items-center gap-2">
               {/* Larger screens: Add expense lives in the header (phones use the floating button). */}
-              <HeaderAddExpense />
+              {!locked && <HeaderAddExpense />}
               <UserMenu />
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{locked && plan ? <Paywall plan={plan} /> : children}</main>
       </div>
       <CompactBarWatcher />
       <BottomBar />
-      <AddFab />
+      {!locked && <AddFab />}
       <GlobalDialogs />
     </div>
   );

@@ -12,6 +12,7 @@ import {
   unlockUser,
   updateUser,
 } from "@/lib/server/admin";
+import { adminEndPlan, adminGrantYear } from "@/lib/server/billing";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,8 @@ const action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("end-session"), sessionId: z.string().min(1).max(64) }),
   z.object({ action: z.literal("suspend"), suspended: z.boolean() }),
   z.object({ action: z.literal("impersonate") }),
+  z.object({ action: z.literal("plan-grant") }),
+  z.object({ action: z.literal("plan-end") }),
 ]);
 
 export const PATCH = adminRoute<Ctx>(async (req, { params }) => {
@@ -48,6 +51,12 @@ export const PATCH = adminRoute<Ctx>(async (req, { params }) => {
     case "impersonate":
       await impersonate(id);
       return json({ ok: true });
+    case "plan-grant":
+      await adminGrantYear(id);
+      return json(await getUser(id));
+    case "plan-end":
+      await adminEndPlan(id);
+      return json(await getUser(id));
   }
 });
 

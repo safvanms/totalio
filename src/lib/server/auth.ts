@@ -101,6 +101,8 @@ export function authedRoute<C = unknown>(fn: (req: Request, ctx: C, user: Sessio
     const user = await requireUser();
     // Deletes data older than 13 months (throttled; usually a no-op).
     await (await import("./retention")).maybePurgeOldData();
+    // Free plan over and not paid: only paying, account and data download work (402 otherwise).
+    await (await import("./billing")).assertCanUse(user, req);
     return fn(req, ctx, user);
   });
 }

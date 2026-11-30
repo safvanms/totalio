@@ -31,6 +31,12 @@ model User {
   lastLoginAt  DateTime?
   /// Temporary sandbox account created by "Try the demo" (deleted on exit / after 24h)
   isDemo       Boolean   @default(false)
+  /// Paid plan: full access until this moment (1 year from each payment)
+  paidUntil    DateTime?
+  /// When the free plan ended (20 days and 20 entries). Never cleared, so deleting entries can't restart it.
+  trialEndedAt DateTime?
+  /// Expense entries ever added (deleting doesn't lower it)
+  expensesAdded Int      @default(0)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -42,6 +48,7 @@ model User {
   oauthAccounts  OAuthAccount[]
   passwordResets PasswordReset[]
   auditLogs      AuditLog[]
+  payments       Payment[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -250,4 +257,31 @@ model AuditLog {
 
   @@index([userId, createdAt])
   @@index([createdAt])
+}
+
+/// Razorpay payments for the yearly plan (and access the admin grants).
+model Payment {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "razorpay" or "admin" (granted from /admin)
+  provider    String    @default("razorpay")
+  /// Razorpay order id (order_…); unique so a payment is applied once
+  orderId     String?   @unique
+  /// Razorpay payment id (pay_…)
+  paymentId   String?   @unique
+  /// In the smallest unit (paise)
+  amount      Int
+  currency    String    @default("INR")
+  /// created | paid | failed
+  status      String    @default("created")
+  method      String?
+  /// The year of access this payment bought
+  periodStart DateTime?
+  periodEnd   DateTime?
+  paidAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId, createdAt])
 }
