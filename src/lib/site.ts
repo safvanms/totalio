@@ -12,7 +12,7 @@ export const SITE: Readonly<Record<"name" | "url" | "owner" | "email" | "phone" 
   /** Optional: shown on /contact when set, e.g. "+91 98765 43210" */
   phone: "",
   /** Optional but often requested by Razorpay: your postal address */
-  address: "",
+  address: "Carnival Infopark Phase I, Kakkanad,\nErnakulam, Kerala, India.\n PIN 682030",
   country: "India",
   /** Replies to support email within */
   responseTime: "2 working days",
