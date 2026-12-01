@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   ArrowRight,
   CalendarClock,
-  Calculator,
   Crown,
   Hash,
   Layers,
@@ -103,7 +102,6 @@ export function DashboardView() {
   const trendSeries = useMemo(() => timeSeries(points, range, trendIv, weekStartsOn), [points, range, trendIv, weekStartsOn]);
   const cumulative = useMemo(() => timeSeries(points, range, autoTrend, weekStartsOn), [points, range, autoTrend, weekStartsOn]);
 
-  const codeOf = useMemo(() => new Map(categories.map((c) => [c.id, c.code])), [categories]);
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const calculated = stats.filter((s) => s.category.type === "CALCULATED");
   const recent = useMemo(() => [...points].sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : -1)).slice(0, 6), [points]);
@@ -230,6 +228,45 @@ export function DashboardView() {
         />
       </section>
 
+      {/* One card per calculated category: its name, its total for the period, and the formula behind it. */}
+      {settings.dashboard.showCalculatedOnDashboard && !loading && calculated.length > 0 && (
+        <section aria-label="Calculated categories" className="mt-3 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+          {calculated.map((s) => (
+            <Link
+              key={s.category.id}
+              href={`/categories/${s.category.id}`}
+              className="group rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Card className="flex h-full min-w-0 flex-col p-3 transition-shadow group-hover:shadow-elevated-hover xs:p-4 sm:p-5">
+                <div className="flex items-start justify-between gap-2 sm:gap-3">
+                  <p className="min-w-0 truncate text-xs font-medium leading-snug text-muted-foreground sm:text-[13px]">{s.category.name}</p>
+                  <CategoryIcon icon={s.category.icon} color={s.category.color} size="sm" />
+                </div>
+                <div className="mt-auto min-w-0 pt-2">
+                  {s.error ? (
+                    <p className="truncate text-sm font-medium text-destructive" title={s.error}>
+                      {s.error}
+                    </p>
+                  ) : (
+                    <div className="truncate text-lg font-semibold tracking-tight xs:text-xl sm:text-2xl">
+                      <CountUp value={s.total} format={(n) => money(n)} />
+                    </div>
+                  )}
+                  <p
+                    className="mt-1 truncate font-mono text-[11px] text-muted-foreground sm:text-xs"
+                    title={s.category.formula?.length ? formulaToString(s.category.formula, (id) => byId.get(id)?.name ?? "?", { pretty: true }) : undefined}
+                  >
+                    {s.category.formula?.length
+                      ? formulaToString(s.category.formula, (id) => byId.get(id)?.name ?? "?", { pretty: true })
+                      : "No formula yet"}
+                  </p>
+                </div>
+              </Card>
+            </Link>
+          ))}
+        </section>
+      )}
+
       {!loading && points.length === 0 && (
         <Card className="mt-4 sm:mt-5 lg:mt-6">
           <EmptyState
@@ -332,47 +369,11 @@ export function DashboardView() {
               </ChartCard>
             )}
 
-            {settings.dashboard.showCalculatedOnDashboard && calculated.length > 0 && (
-              <ChartCard title="Calculated Categories" description="Formula totals for this period">
-                <ul className="-mx-1 divide-y">
-                  {calculated.map((s) => (
-                    <li key={s.category.id}>
-                      <Link
-                        href={`/categories/${s.category.id}`}
-                        className="flex items-center gap-3 rounded-lg px-1 py-2.5 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <CategoryIcon icon={s.category.icon} color={s.category.color} size="sm" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium">{s.category.name}</span>
-                          <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                            {s.category.formula?.length
-                              ? formulaToString(s.category.formula, (id) => codeOf.get(id) ?? "?", { pretty: true })
-                              : "No formula yet"}
-                          </span>
-                        </span>
-                        {s.error ? (
-                          <span className="max-w-[45%] truncate text-right text-xs text-destructive" title={s.error}>
-                            {s.error}
-                          </span>
-                        ) : (
-                          <span className="tabular shrink-0 text-sm font-semibold">{money(s.total)}</span>
-                        )}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <Button variant="ghost" size="sm" className="mt-2 w-full" asChild>
-                  <Link href="/formula-builder">
-                    <Calculator /> Open formula builder
-                  </Link>
-                </Button>
-              </ChartCard>
-            )}
 
             <ChartCard
               title="Recent Expenses"
               description="Latest entries in this period"
-              className={cn(settings.dashboard.showCalculatedOnDashboard && calculated.length > 0 ? "xl:col-span-3" : "lg:col-span-2 xl:col-span-1")}
+              className="lg:col-span-2 xl:col-span-1"
               action={
                 <Button variant="ghost" size="sm" asChild>
                   <Link href="/expenses/history">

@@ -45,7 +45,7 @@ export interface BillingStatus {
   paidDaysLeft: number;
   /** Locked because a paid year ran out (vs. the free plan ending) */
   expired: boolean;
-  /** A payment may be made now (locked, or within the last days of a paid year) */
+  /** A payment may be made now: during the free plan (upgrade early), when locked, or in the last days of a paid year */
   canPay: boolean;
   price: { amount: number; currency: string; label: string };
 }
@@ -81,7 +81,8 @@ export function computeBilling(
   }
   // The free plan ends when both limits are reached; remind when that's at most 3 days / 3 entries away.
   const endingSoon = freeDaysLeft <= WARN_DAYS && freeEntriesLeft <= WARN_DAYS;
-  return { ...base, state: "free", endingSoon, expired: false, canPay: false };
+  // Paying early is allowed; the year then runs from the payment date.
+  return { ...base, state: "free", endingSoon, expired: false, canPay: true };
 }
 
 /** "₹499" style label. */

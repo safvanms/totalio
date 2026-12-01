@@ -266,15 +266,23 @@ function BottomBar() {
 }
 
 /** Phones/tablets: floating "Add expenses" button (opens the multi-row quick add). */
+/** Phones: the floating + adds what the current page is about. */
 function AddFab() {
   const compact = useNavStore((s) => s.compact);
-  const openQuickAdd = useDialogs((s) => s.openQuickAdd);
+  const pathname = usePathname();
+  const { openExpense, openCash, openCategory } = useDialogs();
+  const action =
+    pathname.startsWith("/cash")
+      ? { label: "Add money", run: () => openCash() }
+      : pathname === "/categories"
+        ? { label: "Add category", run: () => openCategory({ type: "NORMAL" }) }
+        : { label: "Add expense", run: () => openExpense() }; // Dashboard, Expenses, Reports and the rest
   return (
     <button
       type="button"
-      onClick={() => openQuickAdd()}
-      aria-label="Add expenses"
-      title="Add expenses"
+      onClick={action.run}
+      aria-label={action.label}
+      title={action.label}
       className={cn(
         "group fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white transition-[bottom,transform] duration-300 ease-out hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-90 md:hidden",
         "shadow-[0_10px_24px_-6px_rgba(79,70,229,0.6),inset_0_1px_0_rgba(255,255,255,0.35)]",

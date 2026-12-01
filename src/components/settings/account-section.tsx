@@ -231,6 +231,12 @@ function DeleteAccount({ hasPassword }: { hasPassword: boolean }) {
   );
 }
 
+/** "Delete account" for the Danger zone at the bottom of Settings. */
+export function DeleteAccountButton() {
+  const { data: methods } = useSignInMethods();
+  return <DeleteAccount hasPassword={methods?.hasPassword ?? true} />;
+}
+
 /** Google / Apple: connect, or disconnect (never the last way to sign in). */
 function SignInMethodsRow({ methods }: { methods: SignInMethods }) {
   const qc = useQueryClient();
@@ -378,20 +384,6 @@ export function AccountSection() {
             </Button>
           </div>
         </Row>
-        <div className="py-5 last:pb-0">
-          <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4">
-            <div className="flex gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-destructive">Delete account</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Permanently removes your account and all of its data. This can&apos;t be undone.</p>
-                <div className="mt-3">
-                  <DeleteAccount hasPassword={hasPassword} />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
       </CardContent>
     </Card>
   );

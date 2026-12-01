@@ -1,6 +1,7 @@
 "use client";
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, errorMessage, qs } from "@/lib/api-client";
 import type { CashInput, CategoryInput, ExpenseInput } from "@/lib/validation";
@@ -19,17 +20,36 @@ export const keys = {
 
 /* Queries ------------------------------------------------------------- */
 
+const noop = () => () => {};
+/** False only while React is hydrating server HTML; true for every later render (and client navigations). */
+function useHydrated() {
+  return useSyncExternalStore(noop, () => true, () => false);
+}
+
+/**
+ * The server never has this data, so while a page is being hydrated report
+ * "loading" too. Otherwise data fetched moments earlier (e.g. by a dialog
+ * outside the page) would make the first render differ from the server HTML.
+ * Right after hydration the real result is used, so cached data still shows
+ * instantly when moving between pages.
+ */
+function hydrationSafe<T>(q: UseQueryResult<T>): UseQueryResult<T> {
+  const hydrated = useHydrated();
+  if (hydrated) return q;
+  return { ...q, data: undefined, isLoading: true, isPending: true, isSuccess: false, status: "pending" } as unknown as UseQueryResult<T>;
+}
+
 export function useCategories() {
-  return useQuery({ queryKey: keys.categories, queryFn: () => api<Category[]>("/api/categories") });
+  return hydrationSafe(useQuery({ queryKey: keys.categories, queryFn: () => api<Category[]>("/api/categories") }));
 }
 
 export function useExpensePoints(range: DateRange, opts: { enabled?: boolean } = {}) {
-  return useQuery({
+  return hydrationSafe(useQuery({
     queryKey: keys.points(range),
     queryFn: () => api<ExpensePoint[]>(`/api/data${qs({ from: range.from, to: range.to })}`),
     placeholderData: keepPreviousData,
     enabled: opts.enabled ?? true,
-  });
+  }));
 }
 
 export interface ExpenseQuery {
@@ -61,23 +81,23 @@ export function expenseQueryString(q: ExpenseQuery) {
 }
 
 export function useExpenses(q: ExpenseQuery) {
-  return useQuery({
+  return hydrationSafe(useQuery({
     queryKey: keys.expenses(q),
     queryFn: () => api<Paginated<Expense>>(`/api/expenses${expenseQueryString(q)}`),
     placeholderData: keepPreviousData,
-  });
+  }));
 }
 
 export function useExpense(id: string | null) {
-  return useQuery({
+  return hydrationSafe(useQuery({
     queryKey: keys.expense(id ?? ""),
     queryFn: () => api<Expense>(`/api/expenses/${id}`),
     enabled: !!id,
-  });
+  }));
 }
 
 export function useSettingsQuery() {
-  return useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>("/api/settings"), staleTime: 5 * 60_000 });
+  return hydrationSafe(useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>("/api/settings"), staleTime: 5 * 60_000 }));
 }
 
 /* Mutations ----------------------------------------------------------- */
@@ -204,7 +224,7 @@ export function useDataAction() {
 /* Cash in hand ------------------------------------------------------- */
 
 export function useCash() {
-  return useQuery({ queryKey: keys.cash, queryFn: () => api<CashEntry[]>("/api/cash") });
+  return hydrationSafe(useQuery({ queryKey: keys.cash, queryFn: () => api<CashEntry[]>("/api/cash") }));
 }
 
 export function useSaveCash() {

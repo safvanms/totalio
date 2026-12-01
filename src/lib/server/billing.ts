@@ -149,7 +149,7 @@ export async function createOrder(user: SessionUser) {
   if (user.isDemo) throw new HttpError(409, "The demo is free. Exit the demo to upgrade your own account.");
   if (user.viaAdmin) throw new HttpError(409, "Only the account owner can pay. Use “Give 1 year” in /admin instead.");
   const s = await getBilling(user);
-  if (!s.canPay) throw new HttpError(409, "Your plan is active. You can renew in its last 3 days.");
+  if (!s.canPay) throw new HttpError(409, "You're already subscribed. You can renew in the last 3 days of your plan.");
 
   const p = price();
   const order = await razorpay<RzpOrder>("/orders", {

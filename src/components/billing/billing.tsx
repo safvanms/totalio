@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { BadgeCheck, CalendarClock, Check, Crown, Download, Lock, ReceiptText, ShieldCheck, Sparkles, X } from "lucide-react";
@@ -108,7 +109,20 @@ async function payWithRazorpay(): Promise<BillingStatus | null> {
   });
 }
 
-export function PayButton({ plan, className, size = "lg", children }: { plan: BillingStatus; className?: string; size?: "default" | "lg" | "sm"; children?: React.ReactNode }) {
+export function PayButton({
+  plan,
+  className,
+  size = "lg",
+  children,
+  onPaid,
+}: {
+  plan: BillingStatus;
+  className?: string;
+  size?: "default" | "lg" | "sm";
+  children?: React.ReactNode;
+  /** Called after a verified payment (e.g. to refresh a server-rendered page). */
+  onPaid?: () => void;
+}) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const pay = async () => {
@@ -119,6 +133,7 @@ export function PayButton({ plan, className, size = "lg", children }: { plan: Bi
         await qc.invalidateQueries({ queryKey: BILLING_KEY });
         await qc.invalidateQueries();
         toast.success(`Payment received. Totalio is unlocked until ${fmtDate(billing.paidUntil)}.`);
+        onPaid?.();
       }
     } catch (e) {
       toast.error(errorMessage(e));
@@ -232,7 +247,7 @@ export function PlanBanner() {
       <p className="min-w-0 flex-1 text-center sm:text-left">{msg}</p>
       {plan.canPay ? (
         <PayButton plan={plan} size="sm" className="h-7 shrink-0 bg-white px-2.5 text-xs text-violet-700 hover:bg-violet-50">
-          Renew
+          {plan.state === "paid" ? "Renew" : "Upgrade"}
         </PayButton>
       ) : (
         <Link href="/settings#plan" className="shrink-0 rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50">
@@ -330,5 +345,15 @@ export function PlanSection() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Pricing page: pay (early) for the yearly plan, then re-render the page as "subscribed". */
+export function PricingPayButton({ plan, label }: { plan: BillingStatus; label: string }) {
+  const router = useRouter();
+  return (
+    <PayButton plan={plan} size="default" className="w-full" onPaid={() => router.refresh()}>
+      {label}
+    </PayButton>
   );
 }

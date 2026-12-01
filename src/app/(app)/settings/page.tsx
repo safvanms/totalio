@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataExportMenu, ImportDataButton } from "@/components/data/data-transfer";
-import { AccountSection } from "@/components/settings/account-section";
+import { AccountSection, DeleteAccountButton } from "@/components/settings/account-section";
 import { PlanSection } from "@/components/billing/billing";
 import { LegalLinks } from "@/components/legal/legal";
 import { useUser } from "@/components/auth/user-context";
@@ -117,6 +117,35 @@ export default function SettingsPage() {
       ) : (
         <div className="min-w-0 space-y-4 sm:space-y-5">
           <AccountSection />
+          <SectionCard title="Appearance" description="Theme applies instantly and is remembered on this device.">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
+              {(
+                [
+                  { v: "light", label: "Light", icon: Sun },
+                  { v: "dark", label: "Dark", icon: Moon },
+                  { v: "system", label: "System", icon: Laptop },
+                ] as const
+              ).map((o) => {
+                const active = mounted && theme === o.v;
+                return (
+                  <button
+                    key={o.v}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setTheme(o.v)}
+                    className={cn(
+                      "flex flex-col items-center gap-2 rounded-xl border p-3 text-sm font-medium transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4",
+                      active && "border-primary bg-primary/5 text-primary ring-1 ring-primary",
+                    )}
+                  >
+                    <o.icon className="h-5 w-5" />
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          </SectionCard>
           {/* Phones: one column in the order below. Large screens: two balanced columns (cards keep their own height). */}
           <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-start">
             <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-5">
@@ -152,7 +181,7 @@ export default function SettingsPage() {
               </Field>
             </SectionCard>
             </div>
-            <div className="order-4 min-w-0 lg:order-none">
+            <div className="order-3 min-w-0 lg:order-none">
             <SectionCard
               title="Dashboard"
               description="Choose what the dashboard shows by default."
@@ -215,38 +244,7 @@ export default function SettingsPage() {
             <div className="order-1 min-w-0 empty:hidden lg:order-none">
             <PlanSection />
             </div>
-            <div className="order-3 min-w-0 lg:order-none">
-            <SectionCard title="Appearance" description="Theme applies instantly and is remembered on this device.">
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
-                {(
-                  [
-                    { v: "light", label: "Light", icon: Sun },
-                    { v: "dark", label: "Dark", icon: Moon },
-                    { v: "system", label: "System", icon: Laptop },
-                  ] as const
-                ).map((o) => {
-                  const active = mounted && theme === o.v;
-                  return (
-                    <button
-                      key={o.v}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setTheme(o.v)}
-                      className={cn(
-                        "flex flex-col items-center gap-2 rounded-xl border p-3 text-sm font-medium transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4",
-                        active && "border-primary bg-primary/5 text-primary ring-1 ring-primary",
-                      )}
-                    >
-                      <o.icon className="h-5 w-5" />
-                      {o.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </SectionCard>
-            </div>
-            <div className="order-5 min-w-0 lg:order-none">
+            <div className="order-4 min-w-0 lg:order-none">
             <SectionCard title="Data" description="Export, import, back up or reset your data.">
               <div className="rounded-xl border p-4">
                 <div className="flex gap-3">
@@ -302,25 +300,42 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
-              <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4">
-                <div className="flex gap-3">
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-destructive">Delete all data</p>
-                    <p className="text-xs text-muted-foreground">
-                      Permanently deletes your {pluralize(categories.length, "category", "categories")}, every expense and all cash entries. Your
-                      account and settings are kept. Export a backup first if you might need them.
-                    </p>
-                    <Button variant="destructive" size="sm" className="mt-3" onClick={() => setConfirm("clear")}>
-                      <Trash2 /> Delete all data
-                    </Button>
-                  </div>
-                </div>
-              </div>
             </SectionCard>
             </div>
             </div>
           </div>
+          {/* Irreversible actions, always last */}
+          <Card className="overflow-hidden border-destructive/40">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-destructive">
+                <AlertTriangle className="h-4 w-4" /> Danger zone
+              </CardTitle>
+              <CardDescription>These can&apos;t be undone. Export a backup first if you might need your data.</CardDescription>
+            </CardHeader>
+            <CardContent className="divide-y p-0 sm:p-0">
+              <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Delete all data</p>
+                  <p className="text-xs text-muted-foreground">
+                    Permanently deletes your {pluralize(categories.length, "category", "categories")}, every expense and all cash entries. Your account and
+                    settings are kept.
+                  </p>
+                </div>
+                <Button variant="destructive" size="sm" className="shrink-0 self-start sm:self-auto" onClick={() => setConfirm("clear")}>
+                  <Trash2 /> Delete all data
+                </Button>
+              </div>
+              <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Delete account</p>
+                  <p className="text-xs text-muted-foreground">Permanently removes your account and all of its data.</p>
+                </div>
+                <div className="shrink-0">
+                  <DeleteAccountButton />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 
