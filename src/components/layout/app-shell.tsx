@@ -24,6 +24,7 @@ import { Hint } from "@/components/ui/overlays";
 import { UserMenu } from "./user-menu";
 import { useUiStore } from "@/stores/ui-store";
 import { useDialogs } from "@/stores/dialog-store";
+import { useCategories } from "@/hooks/use-data";
 import { useNavStore } from "@/stores/nav-store";
 import { GlobalDialogs } from "./global-dialogs";
 import { useUser } from "@/components/auth/user-context";
@@ -265,18 +266,24 @@ function BottomBar() {
   );
 }
 
-/** Phones/tablets: floating "Add expenses" button (opens the multi-row quick add). */
-/** Phones: the floating + adds what the current page is about. */
+/**
+ * Phones: the floating + adds what the current page is about. Elsewhere it
+ * opens the multi-row quick add (or the single form until a normal category exists).
+ */
 function AddFab() {
   const compact = useNavStore((s) => s.compact);
   const pathname = usePathname();
-  const { openExpense, openCash, openCategory } = useDialogs();
+  const { openExpense, openQuickAdd, openCash, openCategory } = useDialogs();
+  const { data: categories = [] } = useCategories();
+  const hasNormal = categories.some((c) => c.type === "NORMAL");
   const action =
     pathname.startsWith("/cash")
       ? { label: "Add money", run: () => openCash() }
       : pathname === "/categories"
         ? { label: "Add category", run: () => openCategory({ type: "NORMAL" }) }
-        : { label: "Add expense", run: () => openExpense() }; // Dashboard, Expenses, Reports and the rest
+        : hasNormal
+          ? { label: "Add expenses", run: () => openQuickAdd() } // Dashboard, Expenses, Reports and the rest
+          : { label: "Add expense", run: () => openExpense() };
   return (
     <button
       type="button"
