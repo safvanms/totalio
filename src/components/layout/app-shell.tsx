@@ -35,7 +35,7 @@ type NavItem = { href: string; label: string; short?: string; icon: LucideIcon }
 
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", short: "Dashboard", icon: LayoutDashboard },
-  { href: "/cash", label: "Cash in hand", short: "Cash", icon: Banknote },
+  { href: "/cash", label: "Account", short: "Account", icon: Banknote },
   { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/categories", label: "Categories", icon: Shapes },
   { href: "/formula-builder", label: "Formula Builder", icon: Sigma },

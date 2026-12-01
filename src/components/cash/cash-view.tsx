@@ -48,7 +48,7 @@ export function CashView() {
   return (
     <>
       <PageHeader
-        title="Cash in hand"
+        title="Account"
         // Large screens only; on phones the card below has the Add money button.
         actionsClassName="hidden md:flex"
         actions={

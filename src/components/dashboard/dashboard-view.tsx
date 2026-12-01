@@ -176,7 +176,7 @@ export function DashboardView() {
       {header}
 
       <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        <CashInHandCard position={cashPos} loading={cash.loading} className="col-span-2" asOf={cash.asOf} compact />
+        <CashInHandCard position={cashPos} loading={cash.loading} className="col-span-2" asOf={cash.asOf} series={cash.series} compact />
         <OverspentCard position={cashPos} className="col-span-2" />
         <StatCard
           label="Total Expenses"

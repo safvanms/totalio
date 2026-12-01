@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { AlertTriangle, Banknote, CalendarClock, Plus } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Banknote, CalendarClock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { CountUp } from "@/components/shared/count-up";
@@ -13,6 +13,7 @@ import {
   cashBalanceSeries,
   cashPosition,
   type CashPosition,
+  type CashSeriesPoint,
 } from "@/lib/cash";
 import { todayKey } from "@/lib/dates";
 import { cn, pluralize } from "@/lib/utils";
@@ -64,7 +65,66 @@ function titleOf(p: Extract<CashPosition, { state: "active" }>) {
     : `${names[0]} + ${names.length - 1} more`;
 }
 
-/** "Cash in hand" card (spans two grid columns). */
+/** Small line chart of the daily balance, drawn in white for the gradient card. */
+function Sparkline({
+  values,
+  className,
+  muted = false,
+  color = "white",
+}: {
+  values: number[];
+  /** Line and fill color. */
+  color?: string;
+  className?: string;
+  /** Decorative only (no real data yet): fainter. */
+  muted?: boolean;
+}) {
+  const w = 200;
+  const h = 80;
+  const pad = 4;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => [
+    pad + (i / (values.length - 1)) * (w - pad * 2),
+    pad + (1 - (v - min) / span) * (h - pad * 2),
+  ]);
+  // Smooth curve through the points (Catmull-Rom as cubic Béziers).
+  const f = (n: number) => n.toFixed(1);
+  let line = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i - 1] ?? pts[i];
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[i + 1];
+    const [x3, y3] = pts[i + 2] ?? pts[i + 1];
+    const t = 6; // higher = tighter curve
+    line += ` C${f(x1 + (x2 - x0) / t)} ${f(y1 + (y2 - y0) / t)} ${f(x2 - (x3 - x1) / t)} ${f(y2 - (y3 - y1) / t)} ${f(x2)} ${f(y2)}`;
+  }
+  const area = `${line} L${pts[pts.length - 1][0].toFixed(1)} ${h} L${pts[0][0].toFixed(1)} ${h} Z`;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={className} aria-hidden>
+      <defs>
+        <linearGradient id="cash-spark-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity={muted ? 0.12 : 0.22} />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill="url(#cash-spark-fill)" />
+      <path
+        d={line}
+        fill="none"
+        stroke={color}
+        strokeOpacity={muted ? 0.5 : 0.75}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+/** "Total Balance" card (spans two grid columns). */
 export function CashInHandCard({
   position,
   loading,
@@ -72,7 +132,10 @@ export function CashInHandCard({
   showDetails = true,
   asOf,
   compact = false,
+  series,
 }: {
+  /** Daily balance for the sparkline (compact card only). */
+  series?: CashSeriesPoint[];
   position: CashPosition;
   loading?: boolean;
   className?: string;
@@ -84,82 +147,101 @@ export function CashInHandCard({
   compact?: boolean;
 }) {
   const { money, date } = useFormat();
-  const openCash = useDialogs((s) => s.openCash);
   const past = !!asOf && asOf < todayKey();
 
   const head = (
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 sm:h-9 sm:w-9 sm:rounded-xl">
-          <Banknote className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
-        </span>
-        <p className="truncate text-xs font-medium text-muted-foreground sm:text-[13px]">
-          Cash in hand
-          {past && <span className="font-normal"> · as of {date(asOf!)}</span>}
-        </p>
-      </div>
-      <Button
-        size="xs"
-        variant="outline"
-        onClick={() => openCash()}
-        className="shrink-0"
-      >
-        <Plus /> Add money
-      </Button>
+    <div className="flex min-w-0 items-center gap-2.5">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 sm:h-9 sm:w-9 sm:rounded-xl">
+        <Banknote className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+      </span>
+      <p className="truncate text-xs font-medium text-muted-foreground sm:text-[13px]">
+        Total Balance
+        {past && <span className="font-normal"> · as of {date(asOf!)}</span>}
+      </p>
     </div>
   );
 
   if (compact) {
     const amount = position.state === "active" ? position.cashInHand : null;
+    const leftShare =
+      position.state === "active" ? Math.round((1 - position.spentShare) * 100) : null;
+    // Half or more left: light green; less (or overspent): light red.
+    const healthy =
+      position.state !== "active" ||
+      (position.overspent === 0 && (leftShare ?? 0) >= 50);
+    const toneColor = healthy ? "#86efac" : "#fca5a5"; // green-300 / red-300
     return (
-      <Card className={cn("flex flex-col p-3 xs:p-4 sm:p-5", className)}>
-        {head}
-        <div className="mt-auto pt-3">
-          {loading ? (
-            <Skeleton className="h-8 w-40 sm:h-9" />
-          ) : amount === null ? (
-            <p className="text-xl font-semibold tracking-tight text-muted-foreground xs:text-2xl sm:text-[28px]">
-              Nothing added
+      <div
+        className={cn(
+          "relative isolate flex flex-col gap-2 overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 px-4 py-3.5 text-white shadow-lg shadow-violet-600/25 xs:px-5 xs:py-4 sm:rounded-3xl sm:px-6 sm:py-5",
+          className,
+        )}
+      >
+        {/* Soft highlight in the top-right corner */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-16 -top-20 -z-10 h-56 w-56 rounded-full bg-white/15 blur-3xl"
+        />
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-medium text-white/85 sm:text-sm">
+              Total Balance
+              {past && <span className="font-normal text-white/70 "> · as of {date(asOf!)}</span>}
+            </p>
+            <div className="mt-2">
+              {loading ? (
+                <Skeleton className="h-8 w-36 bg-white/20 sm:h-9" />
+              ) : amount === null ? (
+                <p className="text-xl font-semibold tracking-tight text-white/80 xs:text-2xl sm:text-[26px]">
+                  Nothing added
+                </p>
+              ) : (
+                <span className="block text-[26px] font-bold leading-none tracking-tight xs:text-[30px] sm:text-[34px]">
+                  <CountUp value={amount} format={(n) => money(n)} />
+                </span>
+              )}
+            </div>
+          </div>
+          <Sparkline
+            values={
+              series && series.length > 1
+                ? series.map((s) => s.total)
+                : // Not enough days yet: a soft decorative wave
+                  [3, 5, 4, 7, 6, 9, 7, 11, 10, 13]
+            }
+            muted={!series || series.length < 2}
+            color={toneColor}
+            className="h-12 w-24 shrink-0 xs:w-28 sm:h-12 sm:w-36"
+          />
+        </div>
+        {/* "% left" on the left, Details at the end of the same line */}
+        <div className="mt-auto flex items-center justify-between gap-3 pt-2.5">
+          {leftShare !== null && !loading ? (
+            <p
+              className="flex min-w-0 items-center gap-1 truncate text-[13px] font-medium sm:text-sm"
+              style={{ color: toneColor }}
+            >
+              {position.state === "active" && position.overspent > 0 ? (
+                <>
+                  <ArrowDown className="h-3.5 w-3.5 shrink-0" /> {money(position.overspent)} overspent
+                </>
+              ) : (
+                <>
+                  <ArrowUp className="h-3.5 w-3.5 shrink-0" /> {leftShare}% left
+                </>
+              )}
             </p>
           ) : (
-            <span
-              className={cn(
-                "block text-2xl font-semibold leading-none tracking-tight xs:text-[26px] sm:text-[32px]",
-                amount === 0 && "text-muted-foreground",
-              )}
-            >
-              <CountUp value={amount} format={(n) => money(n)} />
-            </span>
+            <span />
           )}
-          {/* The period line, then Details at the end */}
-          <p className="mt-2 flex items-center gap-x-1.5 text-[11px] text-muted-foreground sm:text-xs">
-            {position.state === "active" && !loading ? (
-              <>
-                <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-                <span className="min-w-0 truncate">
-                  <span className="font-medium text-foreground">
-                    {titleOf(position)}
-                  </span>{" "}
-                  · {date(position.from)} – {date(position.to)} ·{" "}
-                  {past && position.to <= asOf!
-                    ? "period ended"
-                    : past
-                      ? "in progress"
-                      : position.daysLeft <= 1
-                        ? "last day"
-                        : `${pluralize(position.daysLeft, "day")} left`}
-                </span>
-              </>
-            ) : null}
-            <Link
-              href="/cash"
-              className="ml-auto shrink-0 font-medium text-primary hover:underline"
-            >
-              Details
-            </Link>
-          </p>
+          <Link
+            href="/cash"
+            className="shrink-0 text-xs font-semibold text-white hover:underline"
+          >
+            Details
+          </Link>
         </div>
-      </Card>
+      </div>
     );
   }
 
@@ -326,7 +408,7 @@ export function CashAmountCard({
             <Banknote className="h-[18px] w-[18px]" />
           </span>
           <p className="truncate text-[13px] font-medium text-muted-foreground">
-            Cash in hand
+            Total Balance
           </p>
         </div>
         <Button
