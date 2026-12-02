@@ -36,6 +36,8 @@ export interface AdminSession {
   userAgent: string | null;
   /** Opened from /admin with "Open their account". */
   viaAdmin: boolean;
+  /** password | signup | google | apple | reset | demo | admin; null = signed in before this was recorded */
+  method: string | null;
 }
 
 export interface AdminCategory {

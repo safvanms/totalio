@@ -57,7 +57,7 @@ export async function signup(input: unknown): Promise<(SessionUser & { claimed: 
 
   // Email can't be sent on this server: create the account straight away.
   const result = await prisma.$transaction((tx) => createUserTx(tx, { email: data.email, name: data.name, passwordHash }));
-  await startSession(result.user.id);
+  await startSession(result.user.id, { method: "signup" });
   await audit({ userId: result.user.id, actor: "user", action: "auth.signup", summary: "Created the account with email and password" });
   const u = result.user;
   return { id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed };
@@ -120,7 +120,7 @@ export async function login(input: unknown): Promise<SessionUser> {
   if (user.failedLogins || user.lockedUntil) {
     await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
   }
-  await startSession(user.id);
+  await startSession(user.id, { method: "password" });
   await audit({ userId: user.id, actor: "user", action: "auth.login", summary: "Signed in with email and password" });
   return { id: user.id, email: user.email, name: user.name, viaAdmin: false, isDemo: user.isDemo };
 }

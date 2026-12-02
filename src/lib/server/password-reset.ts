@@ -98,6 +98,6 @@ export async function resetPassword(input: unknown): Promise<void> {
     prisma.passwordReset.deleteMany({ where: { userId: row.userId, usedAt: null } }),
     prisma.session.deleteMany({ where: { userId: row.userId } }),
   ]);
-  await startSession(row.userId);
+  await startSession(row.userId, { method: "reset" });
   await audit({ userId: row.userId, actor: "user", action: "auth.reset_done", summary: "Reset the password with the emailed link; signed out everywhere else" });
 }

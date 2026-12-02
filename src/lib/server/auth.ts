@@ -42,12 +42,15 @@ export function cookieOptions(expires: Date) {
  * Creates a session row and sets the cookie. `viaAdmin` sessions (the admin
  * opening someone's account) are short-lived and don't count as a sign-in.
  */
-export async function startSession(userId: string, opts: { viaAdmin?: boolean } = {}) {
+/** How a session started (shown to the admin on the user's devices). */
+export type SignInMethod = "password" | "signup" | "google" | "apple" | "reset" | "demo" | "admin";
+
+export async function startSession(userId: string, opts: { viaAdmin?: boolean; method?: SignInMethod } = {}) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + (opts.viaAdmin ? ADMIN_VIEW_HOURS * 3_600_000 : SESSION_DAYS * 86_400_000));
   const ua = (await headers()).get("user-agent")?.slice(0, 200) ?? null;
   const create = prisma.session.create({
-    data: { tokenHash: sha256(token), userId, expiresAt, userAgent: ua, viaAdmin: !!opts.viaAdmin },
+    data: { tokenHash: sha256(token), userId, expiresAt, userAgent: ua, viaAdmin: !!opts.viaAdmin, method: opts.viaAdmin ? "admin" : (opts.method ?? null) },
   });
   if (opts.viaAdmin) await create;
   else await prisma.$transaction([create, prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } })]);

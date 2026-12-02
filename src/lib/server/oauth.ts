@@ -290,7 +290,7 @@ export async function handleCallback(req: Request, id: string): Promise<Response
       return redirect(`${safeNext(row.next, "/settings#account").split("#")[0]}?linked=${p.id}#account`);
     }
     const userId = await signInWithIdentity(p.id, profile);
-    await startSession(userId);
+    await startSession(userId, { method: p.id === "apple" ? "apple" : "google" });
     return redirect(safeNext(row.next));
   } catch (e) {
     if (e instanceof OAuthError) return back(e.code);

@@ -278,7 +278,7 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
     prisma.session.findMany({
       where: { userId: id, expiresAt: { gt: now } },
       orderBy: { createdAt: "desc" },
-      select: { id: true, createdAt: true, expiresAt: true, userAgent: true, viaAdmin: true },
+      select: { id: true, createdAt: true, expiresAt: true, userAgent: true, viaAdmin: true, method: true },
     }),
     prisma.expense.findMany({
       where: { userId: id },
@@ -307,6 +307,7 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
       expiresAt: s.expiresAt.toISOString(),
       userAgent: s.userAgent,
       viaAdmin: s.viaAdmin,
+      method: s.method,
     })),
     categories: categories.map<AdminCategory>((c) => ({
       ...c,

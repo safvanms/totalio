@@ -12,7 +12,7 @@ export const POST = route(async (req) => {
   const body = (await readJson(req)) as { email?: unknown } | null;
   if (body && typeof body === "object" && body.email) {
     const userId = await completePendingSignup(body);
-    await startSession(userId);
+    await startSession(userId, { method: "signup" });
     return json({ ok: true });
   }
   const user = await requireUser();

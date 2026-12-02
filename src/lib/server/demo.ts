@@ -50,7 +50,7 @@ export async function startDemo(user: SessionUser) {
     // Same lifetime as the demo; the real session row itself is untouched.
     jar.set(RETURN_COOKIE, ownToken, cookieOptions(new Date(Date.now() + DEMO_HOURS * 3_600_000)));
   }
-  await startSession(demo.id);
+  await startSession(demo.id, { method: "demo" });
 }
 
 /** Deletes the demo account and puts the visitor back into their own account. */

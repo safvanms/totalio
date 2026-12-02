@@ -445,7 +445,7 @@ function SessionsCard({ user }: { user: AdminUserDetail }) {
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     <span className="truncate">{describeDevice(s.userAgent)}</span>
-                    {s.viaAdmin && <Badge variant="warning">Admin view</Badge>}
+                    {s.viaAdmin ? <Badge variant="warning">Admin view</Badge> : <SignInMethodBadge method={s.method} />}
                   </p>
                   <p className="truncate text-xs text-muted-foreground" title={s.userAgent ?? undefined}>
                     {s.viaAdmin ? "Opened" : "Signed in"} {relativeTime(s.createdAt).toLowerCase()} · expires {fullDate(s.expiresAt, s.viaAdmin)}
@@ -461,6 +461,22 @@ function SessionsCard({ user }: { user: AdminUserDetail }) {
       )}
     </Card>
   );
+}
+
+/** How a device signed in: email & password, Google, Apple, a reset link… */
+const METHOD_BADGES: Record<string, { label: string; variant: "default" | "secondary" | "success" | "warning" | "outline" }> = {
+  password: { label: "Email & password", variant: "default" },
+  signup: { label: "Email · new sign-up", variant: "default" },
+  google: { label: "Google", variant: "success" },
+  apple: { label: "Apple", variant: "secondary" },
+  reset: { label: "Password reset link", variant: "outline" },
+  demo: { label: "Demo", variant: "secondary" },
+};
+
+function SignInMethodBadge({ method }: { method: string | null }) {
+  const m = method ? METHOD_BADGES[method] : null;
+  if (!m) return <span className="text-xs font-normal text-muted-foreground">· method not recorded</span>;
+  return <Badge variant={m.variant}>{m.label}</Badge>;
 }
 
 /* Their data ----------------------------------------------------------------- */

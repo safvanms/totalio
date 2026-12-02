@@ -67,6 +67,9 @@ model Session {
   userAgent String?
   /// Opened by the admin with "Open their account" (not a real sign-in by the user)
   viaAdmin  Boolean  @default(false)
+  /// How this session started: password | signup | google | apple | reset | demo | admin.
+  /// Null for sessions from before this was recorded.
+  method    String?
 
   @@index([userId])
 }
