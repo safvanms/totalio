@@ -5,6 +5,7 @@ import { audit } from "./audit";
 import { EMAIL_LOGO_URL, emailConfigured } from "./email";
 import { filterUsers } from "./admin";
 import { SITE } from "@/lib/site";
+import { cleanAnnouncement, firstName } from "@/lib/announcement";
 
 /*
  * Admin announcements ("A new update is coming, please back up your data").
@@ -25,7 +26,11 @@ const audienceSchema = z.enum(AUDIENCES).default("active");
 export const broadcastSchema = z.object({
   audience: audienceSchema,
   subject: z.string().trim().min(3, "Write a subject").max(150, "Keep the subject under 150 characters"),
-  message: z.string().trim().min(10, "Write the message").max(10_000, "The message is too long"),
+  message: z
+    .string()
+    .trim()
+    .max(10_000, "The message is too long")
+    .refine((m) => cleanAnnouncement(m).length >= 10, "Write the message (the greeting and sign-off are added for you)"),
   /** Send only to the support inbox, to check how it looks */
   test: z.boolean().optional().default(false),
 });
@@ -53,8 +58,10 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 
 /** Plain text written in the admin form → simple branded HTML (paragraphs, line breaks, links). */
 export function announcementEmail(opts: { name: string; subject: string; message: string }) {
-  const greeting = `Hi ${opts.name.split(" ")[0] || "there"},`;
-  const paragraphs = opts.message
+  const greeting = `Hi ${firstName(opts.name)},`;
+  const message = cleanAnnouncement(opts.message);
+  const signOff = `— The ${SITE.name} team`;
+  const paragraphs = message
     .split(/\n{2,}/)
     .map((p) =>
       escapeHtml(p)
@@ -66,7 +73,7 @@ export function announcementEmail(opts: { name: string; subject: string; message
   const footer = `You're receiving this because you have a ${SITE.name} account. Questions? Just reply to this email.`;
   return {
     subject: opts.subject,
-    text: `${greeting}\n\n${opts.message}\n\n— ${SITE.name}\n${SITE.url}\n\n${footer}`,
+    text: `${greeting}\n\n${message}\n\n${signOff}\n${SITE.url}\n\n${footer}`,
     html: `<!doctype html>
 <html><body style="margin:0;padding:0;background:#f4f5fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1f2433">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 16px"><tr><td align="center">
@@ -78,7 +85,7 @@ export function announcementEmail(opts: { name: string; subject: string; message
 <tr><td style="padding:16px 32px 8px;font-size:15px;line-height:1.65">
 <p style="margin:0 0 14px">${escapeHtml(greeting)}</p>
 ${paragraphs}
-<p style="margin:18px 0 0">— The ${SITE.name} team</p>
+<p style="margin:18px 0 0">${escapeHtml(signOff)}</p>
 </td></tr>
 <tr><td align="center" style="padding:16px 32px 28px">
 <a href="${SITE.url}" style="display:inline-block;background:#5b4bf0;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 24px;border-radius:10px">Open ${SITE.name}</a>

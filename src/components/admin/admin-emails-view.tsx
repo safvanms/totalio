@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageHeader } from "@/components/shared/common";
 import { api, errorMessage } from "@/lib/api-client";
 import { SITE } from "@/lib/site";
+import { cleanAnnouncement, firstName } from "@/lib/announcement";
 import { pluralize } from "@/lib/utils";
 
 const AUDIENCES = [
@@ -27,7 +28,23 @@ const AUDIENCES = [
 ] as const;
 type Audience = (typeof AUDIENCES)[number]["value"];
 
+/*
+ * Templates hold only the body: every email already starts with "Hi <first name>,"
+ * and ends with "— The Totalio team", an "Open Totalio" button and the website.
+ */
 const TEMPLATES = [
+  {
+    label: "New version live",
+    subject: "A new version of Totalio is live",
+    message:
+      "We're excited to announce that a new version of Totalio is now live!\n\nWe've been working to make your experience better, smoother and more productive. Here's what's new:\n\n• An improved, easier-to-use interface\n• Faster performance for a smoother experience\n• Bug fixes and stability improvements\n• Many small refinements that make managing your finances easier\n\nLog in to explore the latest version. Have questions, feedback or suggestions? We'd love to hear from you: just reply to this email or write to support@totalio.in.\n\nThank you for choosing Totalio and being part of our growing community. Stay financially smarter!",
+  },
+  {
+    label: "Try the demo",
+    subject: "See Totalio in action with the new demo",
+    message:
+      "Not sure where to start? You can now try Totalio with a ready-made demo.\n\nThe demo opens a separate, temporary account filled with realistic sample expenses, cash entries and loans, so you can see the dashboard, reports and charts in action before adding anything of your own.\n\nYour own data is never touched, and the demo is deleted as soon as you exit.\n\nTo try it: open Totalio, go to Settings and click \"Try the demo\".\n\nhttps://www.totalio.in/settings?highlight=demo#demo\n\nWe hope it helps you get the most out of Totalio!",
+  },
   {
     label: "Update coming · back up",
     subject: "A new Totalio update is coming. Please back up your data",
@@ -66,7 +83,9 @@ export function AdminEmailsView() {
 
   const count = data.data?.count ?? 0;
   const emails = data.data?.recipients.map((r) => r.email) ?? [];
-  const ready = subject.trim().length >= 3 && message.trim().length >= 10;
+  const body = cleanAnnouncement(message);
+  const trimmed = body !== message.trim();
+  const ready = subject.trim().length >= 3 && body.length >= 10;
   const hint = AUDIENCES.find((a) => a.value === audience);
 
   const copy = async () => {
@@ -93,7 +112,13 @@ export function AdminEmailsView() {
       const r = await send.mutateAsync(test);
       const where = r.dev ? " (development: printed in the server console)" : "";
       if (r.test) toast.success(`Test sent to ${SITE.email}${where}`);
-      else toast.success(`Sent to ${pluralize(r.sent, "person", "people")}${r.failed.length ? `; ${r.failed.length} failed` : ""}${where}`);
+      else {
+        toast.success(`Sent to ${pluralize(r.sent, "person", "people")}${r.failed.length ? `; ${r.failed.length} failed` : ""}${where}`);
+        // Start fresh so the same announcement can't be sent twice by accident.
+        setSubject("");
+        setMessage("");
+        setPreview(false);
+      }
       setConfirm(false);
     } catch (e) {
       toast.error(errorMessage(e));
@@ -172,7 +197,8 @@ export function AdminEmailsView() {
               <Mail className="h-4 w-4 text-primary" /> Message
             </CardTitle>
             <CardDescription>
-              Each person gets their own email starting with &ldquo;Hi &lt;first name&gt;,&rdquo;. Replies go to {SITE.email}.
+              Each person gets their own email. &ldquo;Hi &lt;first name&gt;,&rdquo; and &ldquo;— The {SITE.name} team&rdquo; are added for you, so write only
+              the body. Replies go to {SITE.email}.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -210,9 +236,12 @@ export function AdminEmailsView() {
                 value={message}
                 maxLength={10000}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder={"Write plain text. Leave an empty line between paragraphs.\nLinks (https://…) become clickable."}
+                placeholder={"Write only the body (no \"Hi …\" or \"Team Totalio\"; those are added).\nLeave an empty line between paragraphs. Links (https://…) become clickable."}
               />
             </Field>
+            {trimmed && body && (
+              <p className="-mt-2 text-xs text-muted-foreground">Your greeting or sign-off lines will be left out, since the email adds its own.</p>
+            )}
 
             {preview && ready && (
               <div className="rounded-xl border bg-muted/30 p-4 text-sm">
@@ -220,8 +249,10 @@ export function AdminEmailsView() {
                   From {SITE.name} &lt;{SITE.email}&gt; · Subject: <span className="font-medium text-foreground">{subject}</span>
                 </p>
                 <div className="mt-3 space-y-3 whitespace-pre-wrap leading-relaxed">
-                  <p>Hi {data.data?.recipients[0]?.name.split(" ")[0] ?? "there"},</p>
-                  <p>{message}</p>
+                  <p>Hi {firstName(data.data?.recipients[0]?.name ?? "")},</p>
+                  {body.split(/\n{2,}/).map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
                   <p>— The {SITE.name} team</p>
                 </div>
               </div>
