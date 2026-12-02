@@ -415,7 +415,7 @@ export function CategoryShareBars({ slices, total, top = 4 }: { slices: Category
 
   if (!bars.length) return <ChartEmpty />;
   return (
-    <div className="flex items-end gap-2 sm:gap-3" role="list" aria-label="Top categories by share of spending">
+    <div className="flex items-end gap-3 lg:gap-4" role="list" aria-label="Top categories by share of spending">
       {bars.map((b, i) => {
         const Icon = b.icon === "__others" ? MoreHorizontal : getCategoryIcon(b.icon);
         const lead = i === 0;
@@ -431,7 +431,7 @@ export function CategoryShareBars({ slices, total, top = 4 }: { slices: Category
               <div
                 className={cn(
                   // Rounded top, flat bottom so it "stands" on its reflection.
-                  "w-full max-w-[28px] origin-bottom rounded-t-sm transition-[height,filter] duration-700 group-hover:brightness-110 animate-in fade-in slide-in-from-bottom-2 sm:max-w-[36px]",
+                  "origin-bottom rounded-t-sm transition-[height,filter] duration-700 group-hover:brightness-110 animate-in fade-in slide-in-from-bottom-2 w-[70%] max-w-[70px] sm:w-full",
                 )}
                 style={{
                   height: `${b.height * 0.85}%`,
@@ -443,17 +443,17 @@ export function CategoryShareBars({ slices, total, top = 4 }: { slices: Category
             {/* Soft reflection under the bar: the bar's colour fading smoothly to nothing */}
             <div
               aria-hidden
-              className="pointer-events-none h-6 w-full max-w-[28px] sm:h-7 sm:max-w-[36px]"
+              className="pointer-events-none h-6 w-[70%] max-w-[70px] sm:h-7 sm:w-full"
               style={{
                 background: `linear-gradient(180deg, ${b.color}${b.total > 0 ? "59" : "33"} 0%, ${b.color}1f 40%, ${b.color}08 75%, transparent 100%)`,
               }}
             />
             <span
-              className="flex h-7 w-7 shrink-0 items-center justify-center sm:h-8 sm:w-8"
+              className="-mt-2.5 flex h-8 w-8 shrink-0 items-center justify-center sm:h-10 sm:w-10"
               style={{ color: b.color }}
               aria-hidden
             >
-              <Icon className="h-4 w-4 sm:h-[22px] sm:w-[22px]" strokeWidth={2.2} />
+              <Icon className="h-5 w-5 sm:h-7 sm:w-7" strokeWidth={2} />
             </span>
             <span className="mt-1 w-full truncate text-center text-[11px] text-muted-foreground sm:text-xs">{b.name}</span>
           </div>
