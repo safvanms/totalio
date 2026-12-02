@@ -1,7 +1,6 @@
 // Totalio data model: PRODUCTION (PostgreSQL, used on Vercel).
 // GENERATED from prisma/schema.prisma by `npm run schema:sync`. Do not edit by hand.
 
-
 generator client {
   provider = "prisma-client-js"
 }

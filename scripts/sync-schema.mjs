@@ -5,7 +5,9 @@
  */
 import fs from "node:fs";
 
-const src = fs.readFileSync("prisma/schema.prisma", "utf8");
+// Line endings are normalised so Windows (CRLF) and Linux/Vercel (LF) give the same result.
+const lf = (s) => s.replace(/\r\n?/g, "\n");
+const src = lf(fs.readFileSync("prisma/schema.prisma", "utf8"));
 const header = `// Totalio data model: PRODUCTION (PostgreSQL, used on Vercel).
 // GENERATED from prisma/schema.prisma by \`npm run schema:sync\`. Do not edit by hand.
 `;
@@ -23,7 +25,7 @@ const out = header + "\n" + body.replace(/^\n+/, "");
 const target = "prisma/schema.postgres.prisma";
 
 if (process.argv.includes("--check")) {
-  const current = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : "";
+  const current = fs.existsSync(target) ? lf(fs.readFileSync(target, "utf8")) : "";
   if (current !== out) {
     console.error("✖ prisma/schema.postgres.prisma is out of date. Run: npm run schema:sync");
     process.exit(1);
