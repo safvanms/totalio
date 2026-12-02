@@ -24,6 +24,8 @@ export interface SessionUser {
   createdAt?: string;
   /** Signed up with email and hasn't entered the emailed code yet */
   emailPending?: boolean;
+  /** Has already seen (and dismissed) the one-time "Take a demo" welcome prompt */
+  demoPromptSeen?: boolean;
 }
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -75,7 +77,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!token || token.length > 100) return null;
   const session = await prisma.session.findUnique({
     where: { tokenHash: sha256(token) },
-    include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true, createdAt: true, emailPending: true } } },
+    include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true, createdAt: true, emailPending: true, demoPromptSeenAt: true } } },
   });
   if (!session || session.user.suspended) return null;
   if (session.expiresAt.getTime() < Date.now()) {
@@ -91,8 +93,17 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       /* cookies are read-only while rendering a page; the API will renew it */
     }
   }
-  const { id, email, name, isDemo, createdAt, emailPending } = session.user;
-  return { id, email, name, viaAdmin: session.viaAdmin, isDemo, createdAt: createdAt.toISOString(), emailPending };
+  const { id, email, name, isDemo, createdAt, emailPending, demoPromptSeenAt } = session.user;
+  return {
+    id,
+    email,
+    name,
+    viaAdmin: session.viaAdmin,
+    isDemo,
+    createdAt: createdAt.toISOString(),
+    emailPending,
+    demoPromptSeen: !!demoPromptSeenAt,
+  };
 });
 
 /** For API routes: the signed-in user, or a 401. */

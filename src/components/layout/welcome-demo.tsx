@@ -6,6 +6,7 @@ import { FlaskConical, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { useUser } from "@/components/auth/user-context";
+import { api } from "@/lib/api-client";
 
 /** Accounts younger than this see the prompt once (on their first visit). */
 const NEW_FOR_MS = 3 * 86_400_000;
@@ -15,9 +16,10 @@ const seenKey = (id: string) => `totalio-demo-prompt:${id}`;
 export const DEMO_HIGHLIGHT_URL = "/settings?highlight=demo#demo";
 
 /**
- * A one-time "Take a demo" invitation for people who just signed up. It's
- * remembered per account on this device, and never shown in the demo itself
- * or when the admin opens an account.
+ * A one-time "Take a demo" invitation for people who just signed up. Once
+ * shown it's remembered on the account (server side), so it never appears
+ * again on any device; never shown in the demo itself or when the admin
+ * opens an account.
  */
 export function WelcomeDemoPrompt() {
   const user = useUser();
@@ -25,27 +27,37 @@ export function WelcomeDemoPrompt() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (user.isDemo || user.viaAdmin || !user.createdAt) return;
+    if (user.isDemo || user.viaAdmin || user.demoPromptSeen || !user.createdAt) return;
     if (Date.now() - Date.parse(user.createdAt) > NEW_FOR_MS) return;
     let seen = false;
     try {
       seen = localStorage.getItem(seenKey(user.id)) === "1";
     } catch {
-      /* storage blocked: show it, but only for this visit */
+      /* storage blocked: the server flag still keeps it to one time */
     }
-    if (seen) return;
-    const t = window.setTimeout(() => setOpen(true), 700);
+    if (seen) {
+      // Seen on this device before the server remembered it: record it there too.
+      markSeen();
+      return;
+    }
+    const t = window.setTimeout(() => {
+      setOpen(true);
+      // Remember it as soon as it's shown, so a refresh or another device won't show it again.
+      markSeen();
+    }, 700);
     return () => window.clearTimeout(t);
   }, [user]);
 
-  const close = () => {
+  function markSeen() {
     try {
       localStorage.setItem(seenKey(user.id), "1");
     } catch {
       /* ignore */
     }
-    setOpen(false);
-  };
+    api("/api/demo/prompt", { method: "POST" }).catch(() => {});
+  }
+
+  const close = () => setOpen(false);
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>

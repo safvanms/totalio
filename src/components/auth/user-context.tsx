@@ -12,6 +12,8 @@ export interface CurrentUser {
   isDemo: boolean;
   /** Account created (ISO) */
   createdAt?: string;
+  /** Already saw the one-time "Take a demo" welcome prompt (on any device). */
+  demoPromptSeen?: boolean;
 }
 
 const UserContext = createContext<CurrentUser | null>(null);

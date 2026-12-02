@@ -40,6 +40,8 @@ model User {
   /// Signed up with email + password and hasn't confirmed the email with a code yet.
   /// Defaults to false so accounts from before verification existed (and Google/Apple ones) count as verified.
   emailPending  Boolean  @default(false)
+  /// When the one-time "Take a demo" welcome prompt was shown and dismissed (null = not yet).
+  demoPromptSeenAt DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
