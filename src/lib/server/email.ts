@@ -1,4 +1,8 @@
 import "server-only";
+import { SITE } from "@/lib/site";
+
+/** The Totalio logo for emails: a public PNG on the live site (mail apps don't show SVG or attached app images). */
+export const EMAIL_LOGO_URL = `${SITE.url}/icons/icon-192.png`;
 
 /*
  * Transactional email through Resend (https://resend.com), via its HTTP API.
@@ -80,7 +84,7 @@ If you didn't ask for this, you can ignore this email; your password won't chang
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e6e8f0">
 <tr><td style="padding:32px 32px 8px" align="center">
-<div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#6366f1,#7c3aed);color:#fff;font-size:22px;line-height:48px;text-align:center;font-weight:700">T</div>
+<img src="${EMAIL_LOGO_URL}" width="48" height="48" alt="Totalio" style="display:block;margin:0 auto;width:48px;height:48px;border:0;border-radius:14px">
 <h1 style="margin:20px 0 4px;font-size:20px;font-weight:700">Reset your password</h1>
 </td></tr>
 <tr><td style="padding:8px 32px 0;font-size:15px;line-height:1.6">
@@ -121,7 +125,7 @@ It expires in ${opts.minutes} minutes. If you didn't create a Totalio account, y
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e6e8f0">
 <tr><td style="padding:32px 32px 8px" align="center">
-<div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#6366f1,#7c3aed);color:#fff;font-size:22px;line-height:48px;text-align:center;font-weight:700">T</div>
+<img src="${EMAIL_LOGO_URL}" width="48" height="48" alt="Totalio" style="display:block;margin:0 auto;width:48px;height:48px;border:0;border-radius:14px">
 <h1 style="margin:20px 0 4px;font-size:20px;font-weight:700">Confirm your email</h1>
 </td></tr>
 <tr><td style="padding:8px 32px 0;font-size:15px;line-height:1.6" align="center">

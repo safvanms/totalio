@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { badRequest } from "./http";
 import { audit } from "./audit";
-import { emailConfigured } from "./email";
+import { EMAIL_LOGO_URL, emailConfigured } from "./email";
 import { filterUsers } from "./admin";
 import { SITE } from "@/lib/site";
 
@@ -72,7 +72,7 @@ export function announcementEmail(opts: { name: string; subject: string; message
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e6e8f0">
 <tr><td style="padding:28px 32px 8px">
-<div style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#7c3aed);color:#fff;font-size:20px;line-height:44px;text-align:center;font-weight:700">T</div>
+<img src="${EMAIL_LOGO_URL}" width="44" height="44" alt="Totalio" style="display:block;width:44px;height:44px;border:0;border-radius:12px">
 <h1 style="margin:18px 0 0;font-size:20px;font-weight:700">${escapeHtml(opts.subject)}</h1>
 </td></tr>
 <tr><td style="padding:16px 32px 8px;font-size:15px;line-height:1.65">
