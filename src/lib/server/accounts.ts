@@ -40,20 +40,27 @@ export async function createUserTx(
 }
 
 /** Email + password sign-up; signs the new account in. */
-export async function signup(input: unknown): Promise<SessionUser & { claimed: number }> {
+export async function signup(input: unknown): Promise<(SessionUser & { claimed: number }) | { pending: true; email: string; retryIn: number }> {
   const data = signupSchema.parse(input);
   const passwordHash = await hashPassword(data.password);
-  // The address must be confirmed with an emailed code before the app opens (when email can be sent).
-  const { verificationRequired, sendVerificationCode } = await import("./verify-email");
-  const pending = verificationRequired();
-  const result = await prisma.$transaction((tx) => createUserTx(tx, { email: data.email, name: data.name, passwordHash, emailPending: pending }));
+  const { verificationRequired, startPendingSignup } = await import("./verify-email");
+  if (verificationRequired()) {
+    // No account yet: it's created only when the emailed code is entered (see verify-email.ts).
+    const userCount = await prisma.user.count({ where: { isDemo: false } });
+    if (userCount > 0 && !signupsAllowed()) throw new HttpError(403, "New sign-ups are closed on this site.");
+    if (await prisma.user.findUnique({ where: { email: data.email }, select: { id: true } })) {
+      throw conflict("An account with this email already exists. Try signing in instead.");
+    }
+    const r = await startPendingSignup({ email: data.email, name: data.name, passwordHash });
+    return { pending: true as const, email: r.email, retryIn: r.retryIn };
+  }
 
+  // Email can't be sent on this server: create the account straight away.
+  const result = await prisma.$transaction((tx) => createUserTx(tx, { email: data.email, name: data.name, passwordHash }));
   await startSession(result.user.id);
   await audit({ userId: result.user.id, actor: "user", action: "auth.signup", summary: "Created the account with email and password" });
-  // A failed send isn't fatal: the verify page has "Send a new code".
-  if (pending) await sendVerificationCode(result.user.id).catch((e) => console.error("[signup] verification email:", (e as Error).message));
   const u = result.user;
-  return { id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed, emailPending: pending };
+  return { id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed };
 }
 
 const INVALID = "Incorrect email or password.";

@@ -341,3 +341,23 @@ model EmailCode {
 
   @@index([userId, createdAt])
 }
+
+/// An email sign-up waiting for its code. The account is only created once the code is entered;
+/// unconfirmed sign-ups expire after 24 hours and never become users.
+model PendingSignup {
+  id           String   @id @default(cuid())
+  /// Lower-cased, trimmed
+  email        String   @unique
+  name         String
+  passwordHash String
+  codeHash     String
+  expiresAt    DateTime
+  /// Wrong guesses for the current code
+  attempts     Int      @default(0)
+  /// Codes sent in the current hour (resend limit)
+  sends        Int      @default(1)
+  lastSentAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}

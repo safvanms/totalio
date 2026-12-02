@@ -49,8 +49,12 @@ export async function sendEmail(message: Email): Promise<void> {
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
+    console.error(`[email] Resend rejected "${message.subject.slice(0, 60)}" (${res.status}): ${detail.slice(0, 300)}`);
     throw new Error(`Resend rejected the email (${res.status}): ${detail.slice(0, 300)}`);
   }
+  // The id can be looked up in the Resend dashboard (Emails) to see delivery status.
+  const sent = (await res.json().catch(() => null)) as { id?: string } | null;
+  console.info(`[email] sent "${message.subject.slice(0, 60)}" via Resend, id ${sent?.id ?? "?"}`);
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

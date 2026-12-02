@@ -1,11 +1,21 @@
-import { json, readJson } from "@/lib/server/http";
-import { authedRoute } from "@/lib/server/auth";
-import { verifyEmailCode } from "@/lib/server/verify-email";
+import { json, readJson, route } from "@/lib/server/http";
+import { requireUser, startSession } from "@/lib/server/auth";
+import { completePendingSignup, verifyEmailCode } from "@/lib/server/verify-email";
 
 export const dynamic = "force-dynamic";
 
-/** { code: "123456" } → confirms the signed-in account's email address. */
-export const POST = authedRoute(async (req, _ctx, user) => {
-  await verifyEmailCode(user.id, await readJson(req));
+/**
+ * { email, code } → finishes a pending sign-up: creates the account and signs it in.
+ * { code }        → confirms the email of the signed-in account (accounts created before sign-ups were held as pending).
+ */
+export const POST = route(async (req) => {
+  const body = (await readJson(req)) as { email?: unknown } | null;
+  if (body && typeof body === "object" && body.email) {
+    const userId = await completePendingSignup(body);
+    await startSession(userId);
+    return json({ ok: true });
+  }
+  const user = await requireUser();
+  await verifyEmailCode(user.id, body);
   return json({ ok: true });
 });

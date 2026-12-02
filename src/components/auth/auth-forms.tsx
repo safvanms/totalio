@@ -217,9 +217,9 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
   const busy = form.formState.isSubmitting || redirecting;
   const onSubmit = form.handleSubmit(async (v) => {
     try {
-      const r = await api<{ emailPending?: boolean }>("/api/auth/signup", { method: "POST", json: v });
-      // New accounts confirm their email with a code first.
-      succeed(r.emailPending ? "/verify-email" : undefined);
+      const r = await api<{ pending?: boolean; email?: string }>("/api/auth/signup", { method: "POST", json: v });
+      // The account is created once the emailed code is entered.
+      succeed(r.pending ? `/verify-email?email=${encodeURIComponent(r.email ?? v.email)}` : undefined);
     } catch (e) {
       const msg = errorMessage(e);
       if (/email/i.test(msg)) form.setError("email", { message: msg });

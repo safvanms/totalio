@@ -11,12 +11,13 @@ import { api, errorMessage } from "@/lib/api-client";
  * "Enter the 6-digit code we emailed you". Sends the first code when the
  * page opens (unless one was just sent at sign-up), with a resend timer.
  */
-export function VerifyEmailForm({ email }: { email: string }) {
+export function VerifyEmailForm({ email, pending = false }: { email: string; /** Sign-up not created yet (the code creates the account) */ pending?: boolean }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
-  const [retryIn, setRetryIn] = useState(0);
+  // A pending sign-up's code was just sent by the sign-up form.
+  const [retryIn, setRetryIn] = useState(pending ? 60 : 0);
   const [done, setDone] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const started = useRef(false);
@@ -32,7 +33,7 @@ export function VerifyEmailForm({ email }: { email: string }) {
     setSending(true);
     setError(null);
     try {
-      const r = await api<{ sent: boolean; retryIn: number }>("/api/auth/verify-email/resend", { method: "POST", json: { auto } });
+      const r = await api<{ sent: boolean; retryIn: number }>("/api/auth/verify-email/resend", { method: "POST", json: pending ? { email } : { auto } });
       setRetryIn(r.retryIn);
       if (r.sent && !auto) toast.success(`A new code is on its way to ${email}`);
     } catch (e) {
@@ -48,7 +49,7 @@ export function VerifyEmailForm({ email }: { email: string }) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    resend(true);
+    if (!pending) resend(true);
     input.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -58,7 +59,7 @@ export function VerifyEmailForm({ email }: { email: string }) {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/auth/verify-email", { method: "POST", json: { code: value } });
+      await api("/api/auth/verify-email", { method: "POST", json: pending ? { email, code: value } : { code: value } });
       setDone(true);
       window.location.assign("/dashboard");
     } catch (e) {
@@ -68,7 +69,7 @@ export function VerifyEmailForm({ email }: { email: string }) {
   };
 
   const signOut = async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    if (!pending) await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     window.location.assign("/signup");
   };
 
@@ -136,7 +137,7 @@ export function VerifyEmailForm({ email }: { email: string }) {
           .
         </p>
         <button type="button" onClick={signOut} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground hover:underline">
-          <LogOut className="h-3.5 w-3.5" /> Wrong email? Sign out and sign up again
+          <LogOut className="h-3.5 w-3.5" /> {pending ? "Wrong email? Go back and sign up again" : "Wrong email? Sign out and sign up again"}
         </button>
       </div>
     </div>
