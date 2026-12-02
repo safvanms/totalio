@@ -38,7 +38,8 @@ export function VerifyEmailForm({ email }: { email: string }) {
     } catch (e) {
       const details = (e as { details?: { retryIn?: number } }).details;
       if (details?.retryIn) setRetryIn(details.retryIn);
-      if (!auto) setError(errorMessage(e));
+      // Show sending problems even for the automatic first send (a "please wait" on page open is expected, so not that one).
+      if (!auto || !details?.retryIn) setError(errorMessage(e));
     } finally {
       setSending(false);
     }
