@@ -31,6 +31,7 @@ import { useUser } from "@/components/auth/user-context";
 import { errorMessage } from "@/lib/api-client";
 import { Paywall, PlanBanner, useLocked, usePlan } from "@/components/billing/billing";
 import { exitDemo } from "./demo";
+import { WelcomeDemoPrompt } from "./welcome-demo";
 
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
 
@@ -416,6 +417,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <BottomBar />
       {!locked && <AddFab />}
       <GlobalDialogs />
+      {!locked && <WelcomeDemoPrompt />}
     </div>
   );
 }

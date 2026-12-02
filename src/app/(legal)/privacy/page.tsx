@@ -11,7 +11,7 @@ export default function PrivacyPage() {
       title="Privacy Policy"
       intro={
         <p>
-          This policy explains what information {SITE.name} ({SITE.url}), operated by {SITE.owner}, {SITE.country}, collects, why, and the choices you have. We collect
+          This policy explains what information {SITE.name} ({SITE.url}), based in {SITE.country}, collects, why, and the choices you have. We collect
           only what is needed to run the app, and we never sell your data or show ads.
         </p>
       }

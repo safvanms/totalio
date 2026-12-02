@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { LogOut, ShieldCheck, Wallet } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { LogOut, Mail, ShieldCheck, Users, Wallet } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, Field, Input } from "@/components/ui/primitives";
 import { PasswordInput } from "@/components/auth/auth-forms";
@@ -43,6 +45,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
         <div className="mx-auto flex h-16 w-full max-w-[1400px] items-center gap-2 px-4 sm:px-6 lg:px-8">
           <Brand />
+          <AdminNav />
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
             <Button variant="outline" size="sm" onClick={signOut} loading={leaving} aria-label="Sign out of admin">
@@ -53,6 +56,32 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </header>
       <main className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pb-16 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">{children}</main>
     </div>
+  );
+}
+
+function AdminNav() {
+  const path = usePathname();
+  const items = [
+    { href: "/admin", label: "Users", icon: Users, active: path === "/admin" || path.startsWith("/admin/users") },
+    { href: "/admin/emails", label: "Email users", icon: Mail, active: path.startsWith("/admin/emails") },
+  ];
+  return (
+    <nav aria-label="Admin" className="ml-2 flex items-center gap-1 sm:ml-4">
+      {items.map((i) => (
+        <Link
+          key={i.href}
+          href={i.href}
+          aria-current={i.active ? "page" : undefined}
+          aria-label={i.label}
+          className={cn(
+            "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            i.active && "bg-accent text-foreground",
+          )}
+        >
+          <i.icon className="h-4 w-4" /> <span className="hidden md:inline">{i.label}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }
 

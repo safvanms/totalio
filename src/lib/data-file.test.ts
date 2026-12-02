@@ -14,7 +14,7 @@ const backup: Backup = {
       defaultRange: "year",
       weekStartsOn: 0,
       showCalculatedOnDashboard: false,
-      visibleCharts: { donut: true, monthly: false, trend: true, top: true, cumulative: false },
+      visibleCharts: { bars: true, donut: true, monthly: false, trend: true, top: true, cumulative: false },
     },
   },
   categories: [

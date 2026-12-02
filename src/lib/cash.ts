@@ -2,6 +2,7 @@ import { format, parseISO } from "date-fns";
 import { daysInRange, eachDayKey } from "./dates";
 import { fromMinor, toMinor } from "./money";
 import type { CashEntry, ExpensePoint } from "./types";
+import { distinctSources, toOption, type MoneySource, type SourceOption } from "./sources";
 
 /*
  * "Cash in hand"
@@ -15,7 +16,7 @@ import type { CashEntry, ExpensePoint } from "./types";
  * nothing carries over to the next period.
  */
 
-type Entry = Pick<CashEntry, "id" | "title" | "amount" | "startDate" | "endDate">;
+type Entry = Pick<CashEntry, "id" | "title" | "amount" | "startDate" | "endDate"> & Partial<Pick<CashEntry, "sourceType" | "bankName">>;
 
 export interface CashWindow {
   from: string;
@@ -125,5 +126,51 @@ export function cashBalanceSeries(
     const added = position.entries.filter((e) => e.startDate <= day).reduce((s, e) => s + toMinor(e.amount), 0);
     const left = fromMinor(Math.max(0, added - spent));
     return { key: day, label: format(parseISO(day), "d MMM"), total: left, cumulative: left, count: spentByDay.has(day) ? 1 : 0 };
+  });
+}
+
+export interface SourceBalance {
+  key: string;
+  label: string;
+  sourceType: "CASH" | "BANK";
+  bankName: string | null;
+  added: number;
+  spent: number;
+  /** added − spent; negative when more was spent from it than added */
+  balance: number;
+}
+
+/**
+ * The active period's money split by where it is kept (cash in hand, each
+ * bank). Expenses count against the source they were paid from; rows from
+ * before sources existed are cash in hand. The sum of the balances equals
+ * the combined balance of the period.
+ */
+export function balancesBySource(
+  position: CashPosition,
+  points: (Pick<ExpensePoint, "amount" | "expenseDate"> & Partial<MoneySource>)[],
+): SourceBalance[] {
+  if (position.state !== "active") return [];
+  const rows = new Map<string, { opt: SourceOption; added: number; spent: number }>();
+  const row = (s: Partial<MoneySource>) => {
+    const opt = toOption(s);
+    let r = rows.get(opt.key);
+    if (!r) rows.set(opt.key, (r = { opt, added: 0, spent: 0 }));
+    return r;
+  };
+  for (const e of position.entries as (Entry & Partial<MoneySource>)[]) row(e).added += toMinor(e.amount);
+  for (const p of points) if (p.expenseDate >= position.from && p.expenseDate <= position.to) row(p).spent += toMinor(p.amount);
+  const order = distinctSources([...rows.values()].map((r) => r.opt)).map((o) => o.key);
+  return order.map((k) => {
+    const r = rows.get(k)!;
+    return {
+      key: k,
+      label: r.opt.label,
+      sourceType: r.opt.sourceType,
+      bankName: r.opt.bankName,
+      added: fromMinor(r.added),
+      spent: fromMinor(r.spent),
+      balance: fromMinor(r.added - r.spent),
+    };
   });
 }

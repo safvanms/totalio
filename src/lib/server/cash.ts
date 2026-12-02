@@ -8,9 +8,11 @@ import { roundMoney } from "@/lib/money";
 import type { CashEntry } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote } from "./audit";
 import { assertNotFuture, assertWithinRetention } from "./retention";
+import { normalizeSource, sourceLabel } from "@/lib/sources";
 
-const snap = (c: CashEntry) => ({ title: c.title, amount: c.amount, startDate: c.startDate, endDate: c.endDate, note: c.note });
-const line = (c: CashEntry, cur: string) => `${quote(c.title)} · ${fmtMoney(c.amount, cur)} · ${fmtDay(c.startDate)} – ${fmtDay(c.endDate)}`;
+const snap = (c: CashEntry) => ({ title: c.title, amount: c.amount, startDate: c.startDate, endDate: c.endDate, note: c.note, source: sourceLabel(c) });
+const line = (c: CashEntry, cur: string) =>
+  `${quote(c.title)} · ${fmtMoney(c.amount, cur)} · ${sourceLabel(c)} · ${fmtDay(c.startDate)} – ${fmtDay(c.endDate)}`;
 
 const toDto = (r: Row): CashEntry => ({
   id: r.id,
@@ -19,6 +21,7 @@ const toDto = (r: Row): CashEntry => ({
   startDate: utcToDateKey(r.startDate),
   endDate: utcToDateKey(r.endDate),
   note: r.note,
+  ...normalizeSource(r.sourceType, r.bankName),
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
 });
@@ -39,6 +42,7 @@ function data(input: unknown) {
     startDate: dateKeyToUTC(v.startDate),
     endDate: dateKeyToUTC(v.endDate),
     note: v.note ?? null,
+    ...normalizeSource(v.sourceType, v.bankName),
   };
 }
 

@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  // New email sign-ups confirm their address before using the app.
+  if (user.emailPending && !user.viaAdmin) redirect("/verify-email");
   const billing = await getBilling(user);
   return (
     <UserProvider user={user}>

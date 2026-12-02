@@ -1,0 +1,261 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import {
+  ArrowRight,
+  BarChart3,
+  Banknote,
+  Calculator,
+  Check,
+  FileSpreadsheet,
+  HandCoins,
+  Landmark,
+  Gamepad2,
+  LogIn,
+  MoreHorizontal,
+  Plane,
+  ShoppingBag,
+  Smartphone,
+  UtensilsCrossed,
+  Wallet,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { LegalLinks } from "@/components/legal/legal";
+import { getCurrentUser } from "@/lib/server/auth";
+import { plans as getPlans } from "@/lib/server/billing";
+import { startingPrice } from "@/lib/plans";
+import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
+import { SITE } from "@/lib/site";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: { absolute: "Totalio · Personal expense tracker" },
+  description: "Track every expense, see what's left in cash and in each bank, and understand where your money goes with simple charts and reports.",
+};
+
+const FEATURES = [
+  { icon: Banknote, title: "Know what's left", text: "Add your salary for the month and see what's left to spend, day by day." },
+  { icon: Landmark, title: "Cash and banks", text: "Keep cash in hand and each bank (SBI, HDFC…) apart, and pick where each expense was paid from." },
+  { icon: BarChart3, title: "Clear charts", text: "Top categories, monthly totals and trends, built from your own entries." },
+  { icon: Calculator, title: "Your own totals", text: "Combine categories with simple formulas, like Train + Bus + Flight = Travel." },
+  { icon: HandCoins, title: "Borrowing & lending", text: "Remember who owes you and whom you owe, with due dates." },
+  { icon: FileSpreadsheet, title: "Export any time", text: "Download everything as CSV, Excel or JSON whenever you like." },
+];
+
+const STEPS = [
+  { n: 1, title: "Create your account", text: "Sign up with email or Google in under a minute." },
+  { n: 2, title: "Add money and expenses", text: "Add your income, then log expenses as they happen." },
+  { n: 3, title: "See the picture", text: "Your dashboard shows balances, top categories and trends." },
+];
+
+function Logo() {
+  return (
+    <Link href="/" className="flex items-center gap-2.5" aria-label={`${SITE.name} home`}>
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow">
+        <Wallet className="h-[18px] w-[18px]" />
+      </span>
+      <span className="text-lg font-semibold tracking-tight">
+        Total<span className="text-primary">io</span>
+      </span>
+    </Link>
+  );
+}
+
+/** Small illustration of the app: balance card and category bars. */
+function Preview() {
+  const bars = [
+    { h: 100, c: "#8b5cf6", p: "42%", name: "Fun", icon: Gamepad2 },
+    { h: 67, c: "#6366f1", p: "28%", name: "Food", icon: UtensilsCrossed },
+    { h: 36, c: "#0ea5e9", p: "15%", name: "Travel", icon: Plane },
+    { h: 24, c: "#10b981", p: "10%", name: "Shopping", icon: ShoppingBag },
+    { h: 12, c: "#94a3b8", p: "5%", name: "Others", icon: MoreHorizontal },
+  ];
+  return (
+    <div className="relative mx-auto w-full max-w-md" aria-hidden>
+      <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-violet-500/20 via-indigo-500/10 to-transparent blur-2xl" />
+      <div className="rounded-3xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 p-5 text-white shadow-xl shadow-violet-600/25">
+        <p className="text-sm text-white/80">Total Balance</p>
+        <p className="mt-1 text-3xl font-bold tracking-tight">₹18,420</p>
+        <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+          <div className="rounded-xl bg-white/15 px-3 py-2">
+            <p className="text-white/75">Cash in hand</p>
+            <p className="font-semibold">₹4,120</p>
+          </div>
+          <div className="rounded-xl bg-white/15 px-3 py-2">
+            <p className="text-white/75">SBI</p>
+            <p className="font-semibold">₹14,300</p>
+          </div>
+        </div>
+      </div>
+      <div className="-mt-3 ml-6 rounded-2xl border bg-card p-4 shadow-elevated">
+        <p className="text-sm font-semibold">Expenses by Category</p>
+        <div className="mt-3 flex gap-2 sm:gap-3">
+          {bars.map((b, i) => (
+            <div key={b.name} className="flex min-w-0 flex-1 flex-col items-center">
+              {/* Fixed-height track so the bar's % height has something to measure against */}
+              <div className="flex h-28 w-full flex-col items-center justify-end">
+                <span className={`mb-1 text-[10px] font-semibold ${i === 0 ? "text-foreground" : "text-muted-foreground"}`}>{b.p}</span>
+                <div
+                  className="w-full max-w-[44px] rounded-t-md rounded-b-sm"
+                  style={{
+                    height: `${b.h * 0.8}%`,
+                    background: `linear-gradient(180deg, ${b.c}, ${b.c}b3)`,
+                    boxShadow: i === 0 ? `0 8px 20px -6px ${b.c}99` : undefined,
+                  }}
+                />
+              </div>
+              <span
+                className="mt-2 flex h-7 w-7 items-center justify-center rounded-lg"
+                style={{ backgroundColor: `${b.c}1f`, color: b.c, boxShadow: `inset 0 0 0 1px ${b.c}2e` }}
+              >
+                <b.icon className="h-3.5 w-3.5" strokeWidth={2.2} />
+              </span>
+              <span className="mt-1 w-full truncate text-center text-[10px] text-muted-foreground">{b.name}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default async function LandingPage() {
+  if (await getCurrentUser()) redirect("/dashboard");
+  const offers = getPlans();
+  const priceLine = startingPrice(offers); // "₹199 a year", or "from ₹29 a month" with several plans
+  const hasFree = FREE_DAYS > 0 || FREE_ENTRIES > 0;
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:h-16 sm:px-6">
+          <Logo />
+          <nav className="ml-auto flex items-center gap-1 sm:gap-2">
+            <Button asChild size="sm">
+              <Link href="/login">
+                <LogIn /> Log in
+              </Link>
+            </Button>
+          </nav>
+        </div>
+      </header>
+
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="relative overflow-hidden">
+          <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-violet-500/15 blur-3xl" aria-hidden />
+          <div className="pointer-events-none absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl" aria-hidden />
+          <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:py-24">
+            <div className="text-center lg:text-left">
+              <h1 className="text-balance text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
+                Every expense, <span className="bg-gradient-to-r from-indigo-500 to-violet-600 bg-clip-text text-transparent">totalled</span> the way you think.
+              </h1>
+              <p className="mx-auto mt-5 max-w-xl text-balance text-base text-muted-foreground sm:text-lg lg:mx-0">
+                {SITE.name} is a simple personal expense tracker. Add your income, log what you spend, and always know what&apos;s left in cash and in each bank.
+              </p>
+              <div className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center lg:justify-start">
+                <Button asChild size="lg" className="w-full px-3 sm:w-auto sm:px-8">
+                  <Link href="/signup">
+                    <span className="sm:hidden">Get started</span>
+                    <span className="hidden sm:inline">Get started free</span> <ArrowRight />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="outline" className="w-full px-3 sm:w-auto sm:px-8">
+                  <Link href="/login">
+                    <span className="sm:hidden">Log in</span>
+                    <span className="hidden sm:inline">I already have an account</span>
+                  </Link>
+                </Button>
+              </div>
+              {hasFree && (
+                <p className="mt-4 text-xs text-muted-foreground">
+                  Free for your first {FREE_DAYS} days and {FREE_ENTRIES} entries. Then {priceLine}.
+                </p>
+              )}
+            </div>
+            <Preview />
+          </div>
+        </section>
+
+        {/* Features */}
+        <section className="border-t bg-muted/30">
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+            <h2 className="text-balance text-center text-2xl font-semibold tracking-tight sm:text-3xl">Everything you need, nothing you don&apos;t</h2>
+            <p className="mx-auto mt-3 max-w-xl text-balance text-center text-muted-foreground">Built for everyday use on your phone, tablet and computer.</p>
+            <ul className="mt-8 grid grid-cols-2 gap-3 sm:mt-10 sm:gap-4 lg:grid-cols-3">
+              {FEATURES.map((f) => (
+                <li key={f.title} className="min-w-0 rounded-2xl border bg-card p-3.5 shadow-elevated sm:p-5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl sm:h-10 sm:w-10 bg-primary/10 text-primary">
+                    <f.icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
+                  </span>
+                  <p className="mt-3 text-sm font-semibold leading-snug sm:mt-4 sm:text-base">{f.title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{f.text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* How it works */}
+        <section className="border-t">
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+            <h2 className="text-center text-2xl font-semibold tracking-tight sm:text-3xl">Start in three steps</h2>
+            <ol className="mt-10 grid gap-4 md:grid-cols-3">
+              {STEPS.map((s) => (
+                <li key={s.n} className="flex gap-4 rounded-2xl border bg-card p-5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-semibold text-white">
+                    {s.n}
+                  </span>
+                  <span>
+                    <span className="block font-semibold">{s.title}</span>
+                    <span className="mt-1 block text-sm text-muted-foreground">{s.text}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Pricing teaser + CTA */}
+        <section className="border-t bg-muted/30">
+          <div className="mx-auto max-w-3xl px-4 py-14 text-center sm:px-6 sm:py-20">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <Smartphone className="h-6 w-6" />
+            </span>
+            <h2 className="mt-5 text-balance text-2xl font-semibold tracking-tight sm:text-3xl">{offers.length > 1 ? `Simple plans, ${priceLine}` : `One simple plan: ${priceLine}`}</h2>
+            <ul className="mx-auto mt-6 grid max-w-lg gap-2 text-left text-sm sm:grid-cols-2">
+              {["Unlimited expenses & categories", "Cash and bank balances", "Charts and reports", "No auto-renewal"].map((x) => (
+                <li key={x} className="flex gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> {x}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center">
+              <Button asChild size="lg" className="w-full px-3 sm:w-auto sm:px-8">
+                <Link href="/signup">
+                  <span className="sm:hidden">Sign up free</span>
+                  <span className="hidden sm:inline">Create your free account</span> <ArrowRight />
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="w-full px-3 sm:w-auto sm:px-8">
+                <Link href="/pricing">See pricing</Link>
+              </Button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-8 text-center sm:px-6">
+          <LegalLinks />
+          <p className="text-xs text-muted-foreground">
+            © {new Date().getFullYear()} {SITE.name} ·{" "}
+            <a href={`mailto:${SITE.email}`} className="hover:text-foreground hover:underline">
+              {SITE.email}
+            </a>
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

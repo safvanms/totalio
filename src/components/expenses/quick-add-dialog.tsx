@@ -14,6 +14,8 @@ import { sumMoney } from "@/lib/money";
 import { cn, uid } from "@/lib/utils";
 import { expenseInputSchema } from "@/lib/validation";
 import { useDialogs } from "@/stores/dialog-store";
+import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
+import type { MoneySource } from "@/lib/sources";
 
 interface Row {
   key: string;
@@ -37,6 +39,9 @@ export function QuickAddDialog() {
   const { currency, money } = useFormat();
 
   const [categoryId, setCategoryId] = useState<string>("");
+  const sources = useMoneySources();
+  const showSource = useShowSourceSelect();
+  const [source, setSource] = useState<MoneySource>(sources.fallback);
   const [rows, setRows] = useState<Row[]>([blank()]);
   const [errors, setErrors] = useState<Record<string, RowErrors>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -44,6 +49,7 @@ export function QuickAddDialog() {
   useEffect(() => {
     if (!quickAdd.open) return;
     setCategoryId(quickAdd.categoryId ?? normal[0]?.id ?? "");
+    setSource({ sourceType: sources.fallback.sourceType, bankName: sources.fallback.bankName });
     setRows([blank(), blank(), blank()]);
     setErrors({});
     setFormError(null);
@@ -82,7 +88,7 @@ export function QuickAddDialog() {
     const nextErrors: Record<string, RowErrors> = {};
     const payload = [];
     for (const r of filled) {
-      const parsed = expenseInputSchema.safeParse({ categoryId, particular: r.particular, amount: r.amount, expenseDate: r.expenseDate });
+      const parsed = expenseInputSchema.safeParse({ categoryId, particular: r.particular, amount: r.amount, expenseDate: r.expenseDate, ...source });
       if (!parsed.success) {
         const fe = parsed.error.flatten().fieldErrors;
         nextErrors[r.key] = { particular: fe.particular?.[0], amount: fe.amount?.[0], expenseDate: fe.expenseDate?.[0] };
@@ -108,9 +114,16 @@ export function QuickAddDialog() {
           <DialogDescription>Enter several expenses at once. Press Enter to jump to a new row.</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4 pb-4">
-          <Field label="Category" required className="max-w-sm">
-            <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} />
-          </Field>
+          <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
+            <Field label="Category" required>
+              <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} />
+            </Field>
+            {showSource && (
+              <Field label="Paid from" htmlFor="qa-source">
+                <SourceSelect id="qa-source" value={source} onChange={setSource} />
+              </Field>
+            )}
+          </div>
 
           <div className="rounded-xl border">
             <div className="hidden grid-cols-[minmax(0,1fr)_9rem_10rem_2.5rem] gap-2 border-b bg-muted/50 px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground md:grid">

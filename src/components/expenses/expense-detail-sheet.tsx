@@ -11,6 +11,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useCategories, useDeleteExpenses, useExpense } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { useDialogs } from "@/stores/dialog-store";
+import { SourceIcon } from "@/components/cash/source-fields";
+import { sourceLabel } from "@/lib/sources";
 
 export function ExpenseDetailSheet() {
   const { expenseDetail, showExpense, openExpense } = useDialogs();
@@ -61,6 +63,13 @@ export function ExpenseDetailSheet() {
                   <dd className="flex items-center gap-2">
                     <CalendarDays className="h-4 w-4 text-muted-foreground" />
                     {date(expense.expenseDate)}
+                  </dd>
+                </div>
+                <div className="grid gap-1.5">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Paid from</dt>
+                  <dd className="flex items-center gap-2">
+                    <SourceIcon source={expense} className="h-4 w-4 text-muted-foreground" />
+                    {sourceLabel(expense)}
                   </dd>
                 </div>
                 <div className="grid gap-1.5">

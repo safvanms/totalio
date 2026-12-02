@@ -38,6 +38,9 @@ export const amountSchema = z.coerce
   .max(MAX_AMOUNT, "Amount is too large")
   .refine((v) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6, "Use at most 2 decimal places");
 
+export const sourceTypeSchema = z.enum(["CASH", "BANK"]);
+const bankNameSchema = optionalText(40);
+
 export const expenseInputSchema = z.object({
   categoryId: z.string().min(1, "Choose a category"),
   particular: z.string().trim().min(1, "Particular is required").max(120, "Keep it under 120 characters"),
@@ -45,6 +48,9 @@ export const expenseInputSchema = z.object({
   expenseDate: dateKeySchema,
   description: optionalText(500),
   notes: optionalText(1000),
+  /** Where the money came from; left out = cash in hand */
+  sourceType: sourceTypeSchema.optional(),
+  bankName: bankNameSchema,
 });
 export type ExpenseInput = z.input<typeof expenseInputSchema>;
 export type ExpenseValues = z.output<typeof expenseInputSchema>;
@@ -56,10 +62,40 @@ export const cashInputSchema = z
     startDate: dateKeySchema,
     endDate: dateKeySchema,
     note: optionalText(500),
+    /** Where the money is kept; cash in hand unless a bank is chosen */
+    sourceType: sourceTypeSchema.optional().default("CASH"),
+    bankName: bankNameSchema,
   })
   .refine((v) => v.endDate >= v.startDate, { message: "The end date can't be before the start date", path: ["endDate"] });
 export type CashInput = z.input<typeof cashInputSchema>;
 export type CashValues = z.output<typeof cashInputSchema>;
+
+const optionalDateKey = z
+  .union([dateKeySchema, z.literal(""), z.null()])
+  .optional()
+  .transform((v) => (v ? v : null));
+
+export const loanInputSchema = z
+  .object({
+    type: z.enum(["BORROWED", "LENT"], { required_error: "Choose borrowed or lent" }),
+    person: z.string().trim().min(1, "Who is it with?").max(60, "Keep it under 60 characters"),
+    amount: amountSchema,
+    loanDate: dateKeySchema,
+    dueDate: optionalDateKey,
+    /** Paid back so far */
+    repaid: z.coerce
+      .number({ invalid_type_error: "Enter a number" })
+      .finite()
+      .min(0, "Can't be negative")
+      .max(MAX_AMOUNT, "Amount is too large")
+      .optional()
+      .default(0),
+    note: optionalText(500),
+  })
+  .refine((v) => v.repaid <= v.amount, { message: "Can't be more than the amount", path: ["repaid"] })
+  .refine((v) => !v.dueDate || v.dueDate >= v.loanDate, { message: "The due date can't be before the date", path: ["dueDate"] });
+export type LoanInput = z.input<typeof loanInputSchema>;
+export type LoanValues = z.output<typeof loanInputSchema>;
 
 export const expenseBatchSchema = z.object({
   expenses: z.array(expenseInputSchema).min(1, "Add at least one expense").max(200, "Up to 200 rows at a time"),
@@ -69,15 +105,21 @@ export const dashboardPrefsSchema = z.object({
   defaultRange: z.enum(["prev_month", "today", "week", "month", "year", "all", "custom"]).default("month"),
   weekStartsOn: z.union([z.literal(0), z.literal(1)]).default(1),
   showCalculatedOnDashboard: z.boolean().default(true),
-  visibleCharts: z
+  visibleCharts: z.preprocess(
+    // Saved before the "top 4 + Others" bars existed (no "bars" key): the donut and the
+    // top-categories chart show the same data, so they start hidden; Settings can turn them on.
+    (v) => (v && typeof v === "object" && !("bars" in v) ? { ...v, donut: false, top: false } : v),
+    z
     .object({
-      donut: z.boolean().default(true),
+      bars: z.boolean().default(true),
+      donut: z.boolean().default(false),
       monthly: z.boolean().default(true),
       trend: z.boolean().default(true),
-      top: z.boolean().default(true),
+      top: z.boolean().default(false),
       cumulative: z.boolean().default(true),
     })
     .default({}),
+  ),
 });
 
 export const settingsSchema = z.object({
@@ -153,6 +195,9 @@ export const backupSchema = z.object({
         expenseDate: z.string(),
         description: z.string().nullable().optional(),
         notes: z.string().nullable().optional(),
+        /** Optional: files from before money sources have none (= cash in hand) */
+        sourceType: z.string().nullable().optional(),
+        bankName: z.string().max(40).nullable().optional(),
         createdAt: z.string().optional(),
       }),
     )
@@ -166,6 +211,24 @@ export const backupSchema = z.object({
         startDate: z.string(),
         endDate: z.string(),
         note: z.string().nullable().optional(),
+        sourceType: z.string().nullable().optional(),
+        bankName: z.string().max(40).nullable().optional(),
+        createdAt: z.string().optional(),
+      }),
+    )
+    .max(50000)
+    .optional(),
+  /** Borrowing & lending. Optional: older files have none (and then existing ones are left alone). */
+  loans: z
+    .array(
+      z.object({
+        type: z.enum(["BORROWED", "LENT"]),
+        person: z.string(),
+        amount: z.number(),
+        repaid: z.number().optional(),
+        loanDate: z.string(),
+        dueDate: z.string().nullable().optional(),
+        note: z.string().nullable().optional(),
         createdAt: z.string().optional(),
       }),
     )
@@ -178,7 +241,10 @@ export type Backup = z.infer<typeof backupSchema>;
 
 export const adminListQuerySchema = z.object({
   q: z.string().trim().max(120).optional().default(""),
-  filter: z.enum(["all", "suspended", "locked", "active", "inactive"]).optional().default("all"),
+  filter: z
+    .enum(["all", "suspended", "locked", "active", "inactive", "subscribed", "limit", "expired", "free", "frequent", "sleeping", "dormant", "new"])
+    .optional()
+    .default("all"),
   sort: z.enum(["newest", "oldest", "name", "lastLogin", "expenses"]).optional().default("newest"),
   page: z.coerce.number().int().min(1).max(10_000).optional().default(1),
   pageSize: z.coerce.number().int().min(5).max(100).optional().default(20),

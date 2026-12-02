@@ -16,6 +16,8 @@ import { daysInRange, toDateKey, todayKey, retentionCutoffKey } from "@/lib/date
 import { cashInputSchema, type CashInput, type CashValues } from "@/lib/validation";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
+import { SourcePicker } from "./source-fields";
+import { sourceLabel } from "@/lib/sources";
 
 const TITLES = ["Salary", "Bonus", "Commission", "Increment", "Gift", "Other income"];
 
@@ -38,7 +40,7 @@ export function CashDialog() {
 
   const form = useForm<CashInput, unknown, CashValues>({
     resolver: zodResolver(cashInputSchema),
-    defaultValues: { title: "", amount: "" as unknown as number, startDate: todayKey(), endDate: todayKey(), note: "" },
+    defaultValues: { title: "", amount: "" as unknown as number, startDate: todayKey(), endDate: todayKey(), note: "", sourceType: "CASH", bankName: "" },
   });
   const err = form.formState.errors;
 
@@ -47,20 +49,28 @@ export function CashDialog() {
     const month = periods()[0];
     form.reset(
       editing
-        ? { title: editing.title, amount: editing.amount, startDate: editing.startDate, endDate: editing.endDate, note: editing.note ?? "" }
-        : { title: "", amount: "" as unknown as number, startDate: month.from, endDate: month.to, note: "" },
+        ? {
+            title: editing.title,
+            amount: editing.amount,
+            startDate: editing.startDate,
+            endDate: editing.endDate,
+            note: editing.note ?? "",
+            sourceType: editing.sourceType ?? "CASH",
+            bankName: editing.bankName ?? "",
+          }
+        : { title: "", amount: "" as unknown as number, startDate: month.from, endDate: month.to, note: "", sourceType: "CASH", bankName: "" },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.open, editing]);
 
-  const [title, startDate, endDate, amount] = form.watch(["title", "startDate", "endDate", "amount"]);
+  const [title, startDate, endDate, amount, sourceType, bankName] = form.watch(["title", "startDate", "endDate", "amount", "sourceType", "bankName"]);
   const validRange = !!startDate && !!endDate && endDate >= startDate;
   const days = validRange ? daysInRange(startDate, endDate) : 0;
 
   const onSubmit = form.handleSubmit(async (v) => {
     try {
       await save.mutateAsync({ ...v, id: editing?.id });
-      toast.success(editing ? "Saved" : `${money(v.amount)} added to cash in hand`);
+      toast.success(editing ? "Saved" : `${money(v.amount)} added to ${sourceLabel(v)}`);
       closeCash();
     } catch (e) {
       toast.error(errorMessage(e));
@@ -108,6 +118,18 @@ export function CashDialog() {
             <Field label="Amount" htmlFor="cash-amount" error={err.amount?.message} required className="sm:col-span-2">
               <MoneyInput id="cash-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
             </Field>
+            <div className="space-y-2 sm:col-span-2">
+              <p className="text-sm font-medium">Where is it?</p>
+              <SourcePicker
+                idPrefix="cash"
+                value={{ sourceType: sourceType === "BANK" ? "BANK" : "CASH", bankName: bankName ?? null }}
+                onChange={(v) => {
+                  form.setValue("sourceType", v.sourceType, { shouldDirty: true });
+                  form.setValue("bankName", v.bankName ?? "", { shouldDirty: true, shouldValidate: true });
+                }}
+              />
+              {err.bankName && <p className="text-xs text-destructive">{err.bankName.message}</p>}
+            </div>
             <div className="space-y-2 sm:col-span-2">
               <p className="text-sm font-medium">Period</p>
               <div className="flex flex-wrap gap-1.5">

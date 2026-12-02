@@ -15,6 +15,10 @@ import { daysInRange, todayKey } from "@/lib/dates";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import type { CashEntry } from "@/lib/types";
+import { SourceBalancesCard } from "./source-balances";
+import { SourceIcon } from "./source-fields";
+import { LoansSection } from "./loans";
+import { sourceLabel } from "@/lib/sources";
 
 type Status = "active" | "upcoming" | "ended";
 
@@ -30,7 +34,7 @@ const GROUPS: { status: Status; title: string; description: string }[] = [
 ];
 
 export function CashView() {
-  const { position, entries, loading, error } = useCashPosition();
+  const { position, entries, points, loading, error } = useCashPosition();
   const { money, date } = useFormat();
   const openCash = useDialogs((s) => s.openCash);
   const del = useDeleteCash();
@@ -69,6 +73,8 @@ export function CashView() {
             <OverspentCard position={position} className="col-span-2" />
           </div>
 
+          {!loading && <SourceBalancesCard position={position} points={points} className="mt-5" />}
+
           {loading ? (
             <div className="mt-5 space-y-3">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -102,7 +108,7 @@ export function CashView() {
                       return (
                         <li key={e.id} className={cn("flex items-center gap-3 px-4 py-3 sm:px-6", g.status === "ended" && "opacity-75")}>
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                            <Banknote className="h-4 w-4" />
+                            <SourceIcon source={e} className="h-4 w-4" />
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
@@ -111,7 +117,7 @@ export function CashView() {
                               {g.status === "upcoming" && <Badge variant="secondary">Upcoming</Badge>}
                             </p>
                             <p className="truncate text-xs text-muted-foreground">
-                              {e.startDate === e.endDate ? date(e.startDate) : `${date(e.startDate)} – ${date(e.endDate)}`} · {pluralize(days, "day")}
+                              {sourceLabel(e)} · {e.startDate === e.endDate ? date(e.startDate) : `${date(e.startDate)} – ${date(e.endDate)}`} · {pluralize(days, "day")}
                               {e.note ? ` · ${e.note}` : ""}
                             </p>
                           </div>
@@ -142,11 +148,13 @@ export function CashView() {
         </>
       )}
 
+      <LoansSection />
+
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Delete "${deleting?.title ?? ""}"?`}
-        description={deleting ? `${money(deleting.amount)} will no longer count towards your cash in hand. Your expenses are not affected.` : ""}
+        description={deleting ? `${money(deleting.amount)} will no longer count towards your balance (${sourceLabel(deleting)}). Your expenses are not affected.` : ""}
         loading={del.isPending}
         onConfirm={async () => {
           if (!deleting) return;

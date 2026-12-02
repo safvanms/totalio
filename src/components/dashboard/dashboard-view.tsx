@@ -22,6 +22,7 @@ import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader, StatCar
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import {
   CategoryDonut,
+  CategoryShareBars,
   CumulativeAreaChart,
   PeriodBarChart,
   TopCategoriesChart,
@@ -38,6 +39,7 @@ import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import { CountUp } from "@/components/shared/count-up";
 import { CashInHandCard, OverspentCard, useCashPosition } from "@/components/cash/cash-summary";
+import { LoanSummaryCards } from "@/components/cash/loans";
 
 function ChartCard({
   title,
@@ -45,12 +47,15 @@ function ChartCard({
   action,
   className,
   children,
+  top = false,
 }: {
   title: string;
   description?: string;
   action?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
+  /** Keep the content at the top (lists). Charts are centred so a taller neighbour never leaves a gap under them. */
+  top?: boolean;
 }) {
   return (
     <Card className={cn("flex min-w-0 flex-col animate-fade-in", className)}>
@@ -61,7 +66,7 @@ function ChartCard({
         </div>
         {action}
       </CardHeader>
-      <CardContent className="min-w-0 flex-1">{children}</CardContent>
+      <CardContent className={cn("flex min-w-0 flex-1 flex-col", !top && "justify-center")}>{children}</CardContent>
     </Card>
   );
 }
@@ -90,9 +95,11 @@ export function DashboardView() {
     () =>
       stats
         .filter((s) => s.category.type === "NORMAL")
-        .map((s) => ({ id: s.category.id, name: s.category.name, color: s.category.color, total: s.total })),
+        .map((s) => ({ id: s.category.id, name: s.category.name, color: s.category.color, icon: s.category.icon, total: s.total })),
     [stats],
   );
+  // The top-5 bar chart needs at least 5 categories (and spending in 2+ of them, so it's never one 100% bar).
+  const showBars = slices.length >= 5 && slices.filter((s) => s.total > 0).length >= 2;
   const bounds = effectiveBounds(range, points);
   const spanDays = bounds ? daysInRange(bounds.from, bounds.to) : 0;
   const autoTrend = autoInterval(spanDays);
@@ -106,6 +113,8 @@ export function DashboardView() {
   const calculated = stats.filter((s) => s.category.type === "CALCULATED");
   const recent = useMemo(() => [...points].sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : -1)).slice(0, 6), [points]);
   const vis = settings.dashboard.visibleCharts;
+  /** Visible half-width chart cards before "Recent Expenses". */
+  const halfCards = [vis.bars && showBars, vis.donut, vis.top, vis.cumulative].filter(Boolean).length;
   const rangeLabel = describeRange(range, dateFormat);
 
   const header = (
@@ -230,7 +239,7 @@ export function DashboardView() {
 
       {/* One card per calculated category: its name, its total for the period, and the formula behind it. */}
       {settings.dashboard.showCalculatedOnDashboard && !loading && calculated.length > 0 && (
-        <section aria-label="Calculated categories" className="mt-3 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+        <section aria-label="Calculated categories" className="mt-3 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 [&>*:last-child:nth-child(odd)]:col-span-2">
           {calculated.map((s) => (
             <Link
               key={s.category.id}
@@ -267,6 +276,9 @@ export function DashboardView() {
         </section>
       )}
 
+      {/* Borrowing & lending: combined amounts still open (details on the Account page) */}
+      {!loading && <LoanSummaryCards className="mt-3 sm:mt-5" />}
+
       {!loading && points.length === 0 && (
         <Card className="mt-4 sm:mt-5 lg:mt-6">
           <EmptyState
@@ -288,34 +300,40 @@ export function DashboardView() {
         </Card>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-5 sm:gap-5 lg:mt-6 lg:grid-cols-2 lg:gap-6 xl:grid-cols-3">
+      {/* Two columns on large screens; "dense" lets half-width cards pair up so no gaps are left. */}
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-5 sm:gap-5 lg:mt-6 lg:grid-flow-row-dense lg:grid-cols-2 lg:gap-6">
         {loading ? (
           <>
             <CardSkeleton className="h-[340px]" />
-            <CardSkeleton className="h-[340px] xl:col-span-2" />
-            <CardSkeleton className="h-[340px] lg:col-span-2 xl:col-span-3" />
+            <CardSkeleton className="h-[340px]" />
+            <CardSkeleton className="h-[340px] lg:col-span-2" />
           </>
         ) : (
           <>
+            {vis.bars && showBars && (
+              <ChartCard title="Expenses by Category" description="Top 4 categories and the rest as Others">
+                <CategoryShareBars slices={slices} total={summary.totalExpenses} />
+              </ChartCard>
+            )}
+            {vis.donut && (
+              <ChartCard title="Category Share" description="Share of spending per category">
+                <CategoryDonut slices={slices} total={summary.totalExpenses} />
+              </ChartCard>
+            )}
             {cashPos.state === "active" && cash.series.length > 1 && (
               <ChartCard
                 title="Cash Balance"
                 description={`Money left each day · ${describeRange({ from: cashPos.from, to: cashPos.to }, dateFormat)}`}
-                className="lg:col-span-2 xl:col-span-3"
+                className="lg:col-span-2"
               >
                 <CumulativeAreaChart data={cash.series} dataKey="total" name="Cash left" />
-              </ChartCard>
-            )}
-            {vis.donut && (
-              <ChartCard title="Expenses by Category" description="Share of spending per category">
-                <CategoryDonut slices={slices} total={summary.totalExpenses} />
               </ChartCard>
             )}
             {vis.monthly && (
               <ChartCard
                 title={barInterval === "month" ? "Monthly Expenses" : "Yearly Expenses"}
                 description={barInterval === "month" ? "Total spent each month" : "Total spent each year"}
-                className="xl:col-span-2"
+                className="lg:col-span-2"
                 action={
                   <Segmented
                     ariaLabel="Bar interval"
@@ -363,7 +381,6 @@ export function DashboardView() {
               <ChartCard
                 title="Cumulative Expenses"
                 description="Running total across the selected period"
-                className="xl:col-span-2"
               >
                 <CumulativeAreaChart data={cumulative} />
               </ChartCard>
@@ -373,7 +390,9 @@ export function DashboardView() {
             <ChartCard
               title="Recent Expenses"
               description="Latest entries in this period"
-              className="lg:col-span-2 xl:col-span-1"
+              top
+              // Half-width cards pair up; if Recent would be left alone in its row, it takes the full row.
+              className={cn(halfCards % 2 === 0 && "lg:col-span-2")}
               action={
                 <Button variant="ghost" size="sm" asChild>
                   <Link href="/expenses/history">

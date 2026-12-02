@@ -13,6 +13,7 @@ import { DataExportMenu, ImportDataButton } from "@/components/data/data-transfe
 import { AccountSection, DeleteAccountButton } from "@/components/settings/account-section";
 import { PlanSection } from "@/components/billing/billing";
 import { LegalLinks } from "@/components/legal/legal";
+import { SITE } from "@/lib/site";
 import { useUser } from "@/components/auth/user-context";
 import { startDemo } from "@/components/layout/demo";
 import { errorMessage } from "@/lib/api-client";
@@ -24,10 +25,11 @@ import { cn, pluralize } from "@/lib/utils";
 import type { RangePreset, Settings } from "@/lib/types";
 
 const CHARTS: { key: keyof Settings["dashboard"]["visibleCharts"]; label: string }[] = [
-  { key: "donut", label: "Expenses by category (donut)" },
+  { key: "bars", label: "Expenses by category (top 4 + Others)" },
+  { key: "donut", label: "Category share (donut) · similar to the bars above" },
   { key: "monthly", label: "Monthly expenses (bar)" },
   { key: "trend", label: "Spending trend (line)" },
-  { key: "top", label: "Top spending categories" },
+  { key: "top", label: "Top spending categories · similar to the bars above" },
   { key: "cumulative", label: "Cumulative expenses (area)" },
 ];
 
@@ -78,6 +80,18 @@ export default function SettingsPage() {
   const user = useUser();
   const [demoBusy, setDemoBusy] = useState(false);
   const isEmpty = categories.length === 0;
+  // Arriving from the welcome prompt ("Take a demo"): spotlight the demo box for a while.
+  const [spotlight, setSpotlight] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("highlight") !== "demo") return;
+    setSpotlight(true);
+    const scroll = window.setTimeout(() => document.getElementById("demo")?.scrollIntoView({ behavior: "smooth", block: "center" }), 350);
+    const off = window.setTimeout(() => setSpotlight(false), 12_000);
+    return () => {
+      window.clearTimeout(scroll);
+      window.clearTimeout(off);
+    };
+  }, [isLoading]);
 
   useEffect(() => setMounted(true), []);
   useEffect(() => {
@@ -102,12 +116,8 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Settings"
-        // Phones/tablets: these buttons sit at the bottom of the Dashboard card instead.
-        actionsClassName="hidden md:flex"
-        actions={saveButtons}
-      />
+      {/* Save / Reset sit at the bottom of the Dashboard card (the settings they apply to). */}
+      <PageHeader title="Settings" />
 
       {isLoading ? (
         <div className="grid gap-5 lg:grid-cols-2">
@@ -186,7 +196,7 @@ export default function SettingsPage() {
               title="Dashboard"
               description="Choose what the dashboard shows by default."
               footer={
-                <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-5 py-4 md:hidden [&>*]:flex-1">{saveButtons}</div>
+                <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-5 py-4 max-md:[&>*]:flex-1">{saveButtons}</div>
               }
             >
               <div className="grid gap-4 sm:grid-cols-2">
@@ -262,7 +272,22 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
-              <div className="rounded-xl border p-4">
+              <div
+                id="demo"
+                className={cn(
+                  "relative scroll-mt-24 rounded-xl border p-4 transition-[box-shadow,background-color,border-color] duration-500",
+                  spotlight && "border-violet-500 bg-violet-500/[0.06] shadow-[0_0_0_4px_rgba(139,92,246,0.18),0_12px_32px_-8px_rgba(139,92,246,0.45)]",
+                )}
+              >
+                {spotlight && (
+                  <span className="absolute -top-2.5 right-3 flex items-center gap-1 rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-semibold text-white shadow">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
+                    </span>
+                    Start here
+                  </span>
+                )}
                 <div className="flex gap-3">
                   <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-violet-600 dark:text-violet-400" />
                   <div className="min-w-0 flex-1">
@@ -275,7 +300,7 @@ export default function SettingsPage() {
                     {!user.isDemo && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         <Button
-                          variant="outline"
+                          variant={spotlight ? "default" : "outline"}
                           size="sm"
                           loading={demoBusy}
                           onClick={async () => {
@@ -372,7 +397,7 @@ export default function SettingsPage() {
   );
 }
 
-const FEEDBACK_EMAIL = "muhammedsafvan1ms@gmail.com";
+const FEEDBACK_EMAIL = SITE.email;
 
 function SettingsFooter() {
   const [copied, setCopied] = useState(false);

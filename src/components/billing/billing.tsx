@@ -7,10 +7,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { BadgeCheck, CalendarClock, Check, Crown, Download, Lock, ReceiptText, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, Skeleton } from "@/components/ui/primitives";
 import { useUser } from "@/components/auth/user-context";
 import { api, errorMessage } from "@/lib/api-client";
 import { endingMessage, FREE_DAYS, FREE_ENTRIES, priceLabel, type BillingStatus, type PaymentRow } from "@/lib/billing";
+import { durationLabel, startingPrice } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 /* Data ---------------------------------------------------------------- */
@@ -77,11 +78,14 @@ function loadCheckout(): Promise<RazorpayCtor> {
   });
 }
 
-/** Opens Razorpay Checkout for one year; resolves when the payment is verified, null if closed. */
-async function payWithRazorpay(): Promise<BillingStatus | null> {
+/** Opens Razorpay Checkout for a plan; resolves when the payment is verified, null if closed. */
+async function payWithRazorpay(planId?: string): Promise<BillingStatus | null> {
   const [Razorpay, order] = await Promise.all([
     loadCheckout(),
-    api<{ keyId: string; orderId: string; amount: number; currency: string; name: string; email: string }>("/api/billing/order", { method: "POST" }),
+    api<{ keyId: string; orderId: string; amount: number; currency: string; name: string; email: string; description?: string }>("/api/billing/order", {
+      method: "POST",
+      json: { plan: planId },
+    }),
   ]);
   return new Promise((resolve, reject) => {
     const rzp = new Razorpay({
@@ -90,7 +94,7 @@ async function payWithRazorpay(): Promise<BillingStatus | null> {
       amount: order.amount,
       currency: order.currency,
       name: "Totalio",
-      description: "1 year of Totalio",
+      description: order.description ?? "Totalio plan",
       prefill: { name: order.name, email: order.email },
       theme: { color: "#6d28d9" },
       handler: async (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
@@ -115,20 +119,25 @@ export function PayButton({
   size = "lg",
   children,
   onPaid,
+  disabled,
+  planId,
 }: {
   plan: BillingStatus;
+  /** Which plan to buy (default: the recommended one) */
+  planId?: string;
   className?: string;
   size?: "default" | "lg" | "sm";
   children?: React.ReactNode;
   /** Called after a verified payment (e.g. to refresh a server-rendered page). */
   onPaid?: () => void;
+  disabled?: boolean;
 }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const pay = async () => {
     setBusy(true);
     try {
-      const billing = await payWithRazorpay();
+      const billing = await payWithRazorpay(planId ?? plan.plans[0]?.id);
       if (billing) {
         await qc.invalidateQueries({ queryKey: BILLING_KEY });
         await qc.invalidateQueries();
@@ -142,9 +151,9 @@ export function PayButton({
     }
   };
   return (
-    <Button size={size} onClick={pay} loading={busy} className={className}>
+    <Button size={size} onClick={pay} loading={busy} disabled={disabled} className={className}>
       {!busy && <Crown />}
-      {children ?? `Pay ${plan.price.label} for 1 year`}
+      {children ?? (plan.plans[0] ? `Pay ${plan.plans[0].label} for ${durationLabel(plan.plans[0].months)}` : `Pay ${plan.price.label}`)}
     </Button>
   );
 }
@@ -167,20 +176,13 @@ export function Paywall({ plan }: { plan: BillingStatus }) {
       </h1>
       <p className="mt-2 max-w-md text-balance text-sm text-muted-foreground sm:text-base">
         {plan.expired
-          ? `Your year of access ended on ${fmtDate(plan.paidUntil)}. Renew to pick up right where you left off.`
+          ? `Your access ended on ${fmtDate(plan.paidUntil)}. Renew to pick up right where you left off.`
           : `You've added ${plan.entries} entries over ${plan.daysUsed} days. Upgrade to keep going. Your data is safe and waiting.`}
       </p>
 
       <Card className="mt-6 w-full text-left">
         <CardContent className="p-5 sm:p-6">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="font-semibold">Totalio · 1 year</p>
-            <p>
-              <span className="text-3xl font-semibold tracking-tight">{plan.price.label}</span>
-              <span className="text-sm text-muted-foreground"> / year</span>
-            </p>
-          </div>
-          <ul className="mt-4 space-y-2.5">
+          <ul className="space-y-2.5">
             {PERKS.map((p) => (
               <li key={p} className="flex items-center gap-2.5 text-sm">
                 <Check className="h-4 w-4 shrink-0 text-success" />
@@ -188,12 +190,12 @@ export function Paywall({ plan }: { plan: BillingStatus }) {
               </li>
             ))}
           </ul>
-          <PayButton plan={plan} className="mt-6 w-full" />
+          <ChoosePlanAndPay plan={plan} className="mt-6" />
           <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck className="h-3.5 w-3.5" /> Secure payment by Razorpay · UPI, cards, net banking and wallets
           </p>
           <p className="mt-1 text-center text-xs text-muted-foreground">
-            One-time payment, no auto-renewal. Access runs for 1 year from the day you pay. Full refund within 7 days ·{" "}
+            One-time payment, no auto-renewal. Access starts the day you pay. Non-refundable ·{" "}
             <Link href="/refunds" className="underline underline-offset-2 hover:text-foreground">
               Refund policy
             </Link>{" "}
@@ -246,9 +248,9 @@ export function PlanBanner() {
       <CalendarClock className="hidden h-4 w-4 shrink-0 sm:block" />
       <p className="min-w-0 flex-1 text-center sm:text-left">{msg}</p>
       {plan.canPay ? (
-        <PayButton plan={plan} size="sm" className="h-7 shrink-0 bg-white px-2.5 text-xs text-violet-700 hover:bg-violet-50">
+        <Link href="/pricing" className="shrink-0 rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50">
           {plan.state === "paid" ? "Renew" : "Upgrade"}
-        </PayButton>
+        </Link>
       ) : (
         <Link href="/settings#plan" className="shrink-0 rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50">
           Details
@@ -294,7 +296,7 @@ export function PlanSection() {
         <CardDescription>
           {plan?.state === "paid"
             ? "Thanks for supporting Totalio."
-            : `Free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries, then ${plan?.price.label ?? ""} a year.`}
+            : `Free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries, then ${plan ? startingPrice(plan.plans) || `${plan.price.label} a year` : ""}.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -304,7 +306,7 @@ export function PlanSection() {
           <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success/5 p-3.5">
             <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-success" />
             <div className="min-w-0 text-sm">
-              <p className="font-medium">Yearly plan · active</p>
+              <p className="font-medium">Paid plan · active</p>
               <p className="text-muted-foreground">
                 Until {fmtDate(plan.paidUntil)} ({plan.paidDaysLeft} day{plan.paidDaysLeft === 1 ? "" : "s"} left)
               </p>
@@ -323,7 +325,7 @@ export function PlanSection() {
           <p className="text-sm text-muted-foreground">{plan.expired ? "Your plan has ended." : "Your free plan has ended."}</p>
         )}
 
-        {plan?.canPay && <PayButton plan={plan} size="default">{plan.state === "paid" ? `Renew for ${plan.price.label}` : undefined}</PayButton>}
+        {plan?.canPay && <ChoosePlanAndPay plan={plan} renew={plan.state === "paid"} />}
 
         {!!data?.payments.length && (
           <div>
@@ -349,11 +351,97 @@ export function PlanSection() {
 }
 
 /** Pricing page: pay (early) for the yearly plan, then re-render the page as "subscribed". */
-export function PricingPayButton({ plan, label }: { plan: BillingStatus; label: string }) {
+export function PricingPayButton({ plan, label, planId }: { plan: BillingStatus; label: string; planId?: string }) {
   const router = useRouter();
+  const [agreed, setAgreed] = useState(false);
   return (
-    <PayButton plan={plan} size="default" className="w-full" onPaid={() => router.refresh()}>
-      {label}
-    </PayButton>
+    <div className="space-y-3">
+      <PayButton plan={plan} planId={planId} size="default" className="w-full" onPaid={() => router.refresh()} disabled={!agreed}>
+        {label}
+      </PayButton>
+      <TermsAgreement checked={agreed} onChange={setAgreed} />
+    </div>
+  );
+}
+
+/**
+ * Plan choice (only when more than one plan is on sale), the terms checkbox
+ * and the pay button. Used by the payment screen and Settings → Plan.
+ */
+function ChoosePlanAndPay({ plan, renew = false, className }: { plan: BillingStatus; renew?: boolean; className?: string }) {
+  const [agreed, setAgreed] = useState(false);
+  const [chosen, setChosen] = useState(plan.plans[0]?.id);
+  const p = plan.plans.find((x) => x.id === chosen) ?? plan.plans[0];
+  return (
+    <div className={cn("space-y-3", className)}>
+      {plan.plans.length > 1 ? (
+        <div className="grid gap-2" role="radiogroup" aria-label="Choose a plan">
+          {plan.plans.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={o.id === p?.id}
+              onClick={() => setChosen(o.id)}
+              className={cn(
+                "flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent",
+                o.id === p?.id && "border-primary bg-primary/5 ring-1 ring-primary",
+              )}
+            >
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  {o.name}
+                  {o.badge && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{o.badge}</span>}
+                </span>
+                <span className="block text-xs text-muted-foreground">{o.tagline}</span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="text-lg font-semibold">{o.label}</span>
+                <span className="text-xs text-muted-foreground"> / {o.period}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : p ? (
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-semibold">
+            Totalio · {p.name} <span className="font-normal text-muted-foreground">({durationLabel(p.months)})</span>
+          </p>
+          <p>
+            <span className="text-2xl font-semibold tracking-tight">{p.label}</span>
+            <span className="text-sm text-muted-foreground"> / {p.period}</span>
+          </p>
+        </div>
+      ) : null}
+      <PayButton plan={plan} planId={p?.id} size="default" className="w-full" disabled={!agreed}>
+        {p ? `${renew ? "Renew" : "Pay"} ${p.label} for ${durationLabel(p.months)}` : undefined}
+      </PayButton>
+      <TermsAgreement checked={agreed} onChange={setAgreed} />
+    </div>
+  );
+}
+
+/** "I have read and agree to…" checkbox shown with the pay button. */
+export function TermsAgreement({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start gap-2.5 text-left">
+      <Checkbox id="agree-terms" checked={checked} onCheckedChange={(v) => onChange(v === true)} className="mt-0.5" aria-describedby="agree-terms-help" />
+      <label htmlFor="agree-terms" className="text-xs leading-5 text-muted-foreground">
+        I have read and agree to the{" "}
+        <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">
+          Terms &amp; Conditions
+        </Link>{" "}
+        and the{" "}
+        <Link href="/refunds" target="_blank" className="font-medium text-primary hover:underline">
+          Refund &amp; Cancellation Policy
+        </Link>
+        , including that the plan is valid for the period shown and payments are non-refundable.
+        {!checked && (
+          <span id="agree-terms-help" className="mt-0.5 block text-[11px] text-muted-foreground/80">
+            Tick the box to continue to payment.
+          </span>
+        )}
+      </label>
+    </div>
   );
 }

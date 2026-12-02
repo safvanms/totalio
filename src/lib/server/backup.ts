@@ -8,6 +8,7 @@ import { ICON_NAMES } from "@/lib/constants";
 import { backupSchema, dashboardPrefsSchema, type Backup } from "@/lib/validation";
 import { badRequest } from "./http";
 import { getSettings, saveSettings } from "./settings";
+import { normalizeSource } from "@/lib/sources";
 
 /*
  * Export / import of one user's data. Everything here is scoped to `userId`:
@@ -17,11 +18,12 @@ import { getSettings, saveSettings } from "./settings";
 export const BACKUP_VERSION = 1;
 
 export async function createBackup(db: PrismaClient, userId: string): Promise<Backup> {
-  const [categories, expenses, settings, cash] = await Promise.all([
+  const [categories, expenses, settings, cash, loans] = await Promise.all([
     db.category.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
     db.expense.findMany({ where: { userId }, orderBy: [{ expenseDate: "asc" }, { createdAt: "asc" }] }),
     getSettings(userId),
     db.cashEntry.findMany({ where: { userId }, orderBy: [{ startDate: "asc" }, { createdAt: "asc" }] }),
+    db.loanEntry.findMany({ where: { userId }, orderBy: [{ loanDate: "asc" }, { createdAt: "asc" }] }),
   ]);
   return {
     app: "totalio",
@@ -47,6 +49,7 @@ export async function createBackup(db: PrismaClient, userId: string): Promise<Ba
       expenseDate: utcToDateKey(e.expenseDate),
       description: e.description,
       notes: e.notes,
+      ...normalizeSource(e.sourceType, e.bankName),
       createdAt: e.createdAt.toISOString(),
     })),
     cash: cash.map((c) => ({
@@ -55,7 +58,18 @@ export async function createBackup(db: PrismaClient, userId: string): Promise<Ba
       startDate: utcToDateKey(c.startDate),
       endDate: utcToDateKey(c.endDate),
       note: c.note,
+      ...normalizeSource(c.sourceType, c.bankName),
       createdAt: c.createdAt.toISOString(),
+    })),
+    loans: loans.map((l) => ({
+      type: l.type === "LENT" ? ("LENT" as const) : ("BORROWED" as const),
+      person: l.person,
+      amount: l.amount,
+      repaid: l.repaid,
+      loanDate: utcToDateKey(l.loanDate),
+      dueDate: l.dueDate ? utcToDateKey(l.dueDate) : null,
+      note: l.note,
+      createdAt: l.createdAt.toISOString(),
     })),
   };
 }
@@ -138,8 +152,41 @@ async function insertCash(tx: Prisma.TransactionClient, userId: string, rows: No
       startDate: dateKeyToUTC(c.startDate),
       endDate: dateKeyToUTC(c.endDate),
       note: c.note ?? null,
+      ...normalizeSource(c.sourceType, c.bankName),
       createdAt: c.createdAt ? new Date(c.createdAt) : undefined,
     })),
+  });
+}
+
+function checkLoans(b: Backup) {
+  for (const l of b.loans ?? []) {
+    const name = l.person.slice(0, 30);
+    if (!l.person.trim() || l.person.length > 60) throw badRequest(`Borrow/lend entry "${name}" has an invalid name.`);
+    if (!(l.amount > 0) || l.amount > MAX_AMOUNT) throw badRequest(`Borrow/lend entry "${name}" has an invalid amount.`);
+    if ((l.repaid ?? 0) < 0 || (l.repaid ?? 0) > l.amount) throw badRequest(`Borrow/lend entry "${name}" has an invalid amount paid back.`);
+    if (!isValidDateKey(l.loanDate) || (l.dueDate && !isValidDateKey(l.dueDate))) throw badRequest(`Borrow/lend entry "${name}" has an invalid date.`);
+  }
+}
+
+async function insertLoans(tx: Prisma.TransactionClient, userId: string, rows: NonNullable<Backup["loans"]>) {
+  if (!rows.length) return;
+  await tx.loanEntry.createMany({
+    data: rows.map((l) => {
+      const amount = roundMoney(l.amount);
+      const repaid = roundMoney(l.repaid ?? 0);
+      return {
+        userId,
+        type: l.type,
+        person: l.person.trim(),
+        amount,
+        repaid,
+        settled: repaid >= amount,
+        loanDate: dateKeyToUTC(l.loanDate),
+        dueDate: l.dueDate ? dateKeyToUTC(l.dueDate) : null,
+        note: l.note ?? null,
+        createdAt: l.createdAt ? new Date(l.createdAt) : undefined,
+      };
+    }),
   });
 }
 
@@ -183,17 +230,19 @@ async function insertExpenses(tx: Prisma.TransactionClient, userId: string, rows
         expenseDate: dateKeyToUTC(e.expenseDate),
         description: e.description ?? null,
         notes: e.notes ?? null,
+        ...normalizeSource(e.sourceType, e.bankName),
         createdAt: e.createdAt ? new Date(e.createdAt) : undefined,
       })),
     });
   }
 }
 
-async function deleteUserData(tx: Prisma.TransactionClient, userId: string) {
+async function deleteUserData(tx: Prisma.TransactionClient, userId: string, opts: { loans: boolean }) {
   await tx.categoryDependency.deleteMany({ where: { category: { userId } } });
   await tx.expense.deleteMany({ where: { userId } });
   await tx.category.deleteMany({ where: { userId } });
   await tx.cashEntry.deleteMany({ where: { userId } });
+  if (opts.loans) await tx.loanEntry.deleteMany({ where: { userId } });
 }
 
 /**
@@ -216,10 +265,12 @@ export async function restoreBackup(db: PrismaClient, userId: string, input: unk
   validateSelfContained(parsed);
   const { b, olderLeftOut } = keepRecent(parsed);
   checkCash(b);
+  checkLoans(b);
 
   await db.$transaction(
     async (tx) => {
-      await deleteUserData(tx, userId);
+      // Files without borrow/lend entries (CSV, Excel, older backups) leave the existing ones alone.
+      await deleteUserData(tx, userId, { loans: !!b.loans });
       // Keep the file's IDs unless another account already uses them.
       const takenCats = await takenIds(tx, "category", b.categories.map((c) => c.id));
       const idMap = new Map(b.categories.map((c) => [c.id, takenCats.has(c.id) || c.id.startsWith("imp_") ? newId() : c.id]));
@@ -254,6 +305,7 @@ export async function restoreBackup(db: PrismaClient, userId: string, input: unk
         b.expenses.map((e) => ({ ...e, id: e.id && !takenExp.has(e.id) ? e.id : undefined, categoryId: idMap.get(e.categoryId)! })),
       );
       await insertCash(tx, userId, b.cash ?? []);
+      await insertLoans(tx, userId, b.loans ?? []);
     },
     { timeout: 120_000 },
   );
@@ -274,6 +326,7 @@ export async function mergeBackup(db: PrismaClient, userId: string, input: unkno
   validateSelfContained(parsed);
   const { b, olderLeftOut } = keepRecent(parsed);
   checkCash(b);
+  checkLoans(b);
 
   return db.$transaction(
     async (tx) => {
@@ -384,6 +437,25 @@ export async function mergeBackup(db: PrismaClient, userId: string, input: unkno
         return true;
       });
       await insertCash(tx, userId, newCash);
+
+      // Borrow/lend: skip entries this user already has (same type, person, amount and date).
+      const loanSig = (t: string, p: string, a: number, d: string) => `${t}|${p.trim().toLowerCase()}|${Math.round(a * 100)}|${d}`;
+      const haveLoans = await tx.loanEntry.findMany({ where: { userId }, select: { type: true, person: true, amount: true, loanDate: true } });
+      const loanCounts = new Map<string, number>();
+      for (const l of haveLoans) {
+        const k = loanSig(l.type, l.person, l.amount, utcToDateKey(l.loanDate));
+        loanCounts.set(k, (loanCounts.get(k) ?? 0) + 1);
+      }
+      const newLoans = (b.loans ?? []).filter((l) => {
+        const k = loanSig(l.type, l.person, l.amount, l.loanDate);
+        const n = loanCounts.get(k) ?? 0;
+        if (n > 0) {
+          loanCounts.set(k, n - 1);
+          return false;
+        }
+        return true;
+      });
+      await insertLoans(tx, userId, newLoans);
       return {
         cash: newCash.length,
         mode: "merge" as const,
@@ -398,7 +470,7 @@ export async function mergeBackup(db: PrismaClient, userId: string, input: unkno
   );
 }
 
-/** Deletes this user's categories, expenses and cash entries (settings and account are kept). */
+/** Deletes this user's categories, expenses, cash and borrow/lend entries (settings and account are kept). */
 export async function clearAll(db: PrismaClient, userId: string) {
-  await db.$transaction((tx) => deleteUserData(tx, userId));
+  await db.$transaction((tx) => deleteUserData(tx, userId, { loans: true }));
 }

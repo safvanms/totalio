@@ -9,6 +9,8 @@
  *
  * In the last 3 days before either plan ends, the app shows a reminder.
  */
+import { startingPrice, type PlanOffer } from "./plans";
+
 export const FREE_DAYS = 20;
 export const FREE_ENTRIES = 20;
 /**
@@ -47,7 +49,10 @@ export interface BillingStatus {
   expired: boolean;
   /** A payment may be made now: during the free plan (upgrade early), when locked, or in the last days of a paid year */
   canPay: boolean;
+  /** The default plan's price (kept for existing callers) */
   price: { amount: number; currency: string; label: string };
+  /** Every plan on sale, recommended first */
+  plans: PlanOffer[];
 }
 
 export interface BillingInput {
@@ -62,6 +67,7 @@ export function computeBilling(
   input: BillingInput,
   price: BillingStatus["price"],
   limits: { days: number; entries: number } = { days: FREE_DAYS, entries: FREE_ENTRIES },
+  plans: PlanOffer[] = [],
 ): BillingStatus {
   const now = input.now ?? new Date();
   const daysUsed = Math.max(0, Math.floor((now.getTime() - input.createdAt.getTime()) / DAY));
@@ -69,7 +75,7 @@ export function computeBilling(
   const freeEntriesLeft = Math.max(0, limits.entries - input.entries);
   const paidLeftMs = input.paidUntil ? input.paidUntil.getTime() - now.getTime() : 0;
   const paidDaysLeft = Math.max(0, Math.ceil(paidLeftMs / DAY));
-  const base = { freeDaysLeft, freeEntriesLeft, entries: input.entries, daysUsed, paidUntil: input.paidUntil?.toISOString() ?? null, paidDaysLeft, price };
+  const base = { freeDaysLeft, freeEntriesLeft, entries: input.entries, daysUsed, paidUntil: input.paidUntil?.toISOString() ?? null, paidDaysLeft, price, plans };
 
   if (input.paidUntil && paidLeftMs > 0) {
     const endingSoon = paidDaysLeft <= WARN_DAYS;
@@ -103,7 +109,7 @@ export function endingMessage(s: BillingStatus): string | null {
   const d = days === 1 ? "1 day" : `${days} days`;
   const e = entries === 1 ? "1 more entry" : `${entries} more entries`;
   const when = days && entries ? `in ${d} (after ${e})` : days ? `in ${d}` : `after ${e}`;
-  return `Your free plan ends ${when}. After that, Totalio is ${s.price.label} a year.`;
+  return `Your free plan ends ${when}. After that, Totalio is ${s.plans.length ? startingPrice(s.plans) : `${s.price.label} a year`}.`;
 }
 
 export interface PaymentRow {

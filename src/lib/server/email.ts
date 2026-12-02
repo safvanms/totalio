@@ -96,3 +96,40 @@ If you didn't ask for this, you can ignore this email; your password won't chang
 </body></html>`,
   };
 }
+
+/** The "confirm your email" code. */
+export function verificationCodeEmail(opts: { name: string; code: string; minutes: number }): Pick<Email, "subject" | "html" | "text"> {
+  const name = escapeHtml(opts.name.split(" ")[0] || "there");
+  const code = escapeHtml(opts.code);
+  return {
+    subject: `${opts.code} is your Totalio verification code`,
+    text: `Hi ${opts.name.split(" ")[0] || "there"},
+
+Welcome to Totalio! Enter this code to confirm your email address:
+
+${opts.code}
+
+It expires in ${opts.minutes} minutes. If you didn't create a Totalio account, you can ignore this email.
+
+— Totalio`,
+    html: `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f4f5fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1f2433">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e6e8f0">
+<tr><td style="padding:32px 32px 8px" align="center">
+<div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#6366f1,#7c3aed);color:#fff;font-size:22px;line-height:48px;text-align:center;font-weight:700">T</div>
+<h1 style="margin:20px 0 4px;font-size:20px;font-weight:700">Confirm your email</h1>
+</td></tr>
+<tr><td style="padding:8px 32px 0;font-size:15px;line-height:1.6" align="center">
+<p style="margin:0 0 16px">Hi ${name}, welcome to Totalio! Enter this code to confirm your email address:</p>
+<div style="display:inline-block;font-size:32px;letter-spacing:10px;font-weight:700;padding:14px 22px;border-radius:12px;background:#f1efff;color:#3b2fc9;font-family:ui-monospace,Menlo,Consolas,monospace">${code}</div>
+</td></tr>
+<tr><td style="padding:20px 32px 28px;font-size:13px;line-height:1.6;color:#5d6478" align="center">
+<p style="margin:0">The code expires in ${opts.minutes} minutes. If you didn't create a Totalio account, you can ignore this email.</p>
+</td></tr>
+</table>
+<p style="margin:16px 0 0;font-size:12px;color:#8a90a2">Totalio</p>
+</td></tr></table>
+</body></html>`,
+  };
+}

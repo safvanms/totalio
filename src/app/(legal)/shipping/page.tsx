@@ -18,7 +18,7 @@ export default function ShippingPage() {
       <Section title="1. Delivery">
         <ul>
           <li>
-            Your yearly plan is <strong>activated instantly</strong> after a successful payment. You can use it straight away at {SITE.url}, on any device, by signing in
+            Your paid plan is <strong>activated instantly</strong> after a successful payment. You can use it straight away at {SITE.url}, on any device, by signing in
             to your account.
           </li>
           <li>A confirmation appears in the app, and the payment is listed in Settings &rarr; Plan. Razorpay also sends a payment receipt.</li>

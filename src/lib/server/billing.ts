@@ -1,18 +1,20 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { addYears } from "date-fns";
+import { addMonths, addYears } from "date-fns";
 import { prisma } from "./db";
 import { HttpError, notFound } from "./http";
 import { audit } from "./audit";
 import type { SessionUser } from "./auth";
 import { computeBilling, priceLabel, TRIAL_TEST_MODE, type BillingStatus, type PaymentRow } from "@/lib/billing";
+import { DEFAULT_PLAN_ID, durationLabel, PLAN_DEFS, periodLabel, type PlanOffer } from "@/lib/plans";
 
 /*
  * Razorpay (https://razorpay.com/docs/payments/server-integration/nodejs/)
  *   RAZORPAY_KEY_ID          rzp_live_… (or rzp_test_… while testing)
  *   RAZORPAY_KEY_SECRET      its secret (server only)
  *   RAZORPAY_WEBHOOK_SECRET  optional: secret of a webhook pointing at /api/billing/webhook
- *   BILLING_PRICE_INR        yearly price in rupees (default 199)
+ *   BILLING_PRICE_INR        yearly plan price in rupees (default 199)
+ *   PLAN_<ID>_INR            price override for any other plan in src/lib/plans.ts
  *
  * Flow: the server creates an order → Razorpay Checkout takes the payment in
  * the browser → the server verifies the signature, confirms the payment with
@@ -36,10 +38,45 @@ function apiBase() {
   return (env("RAZORPAY_API_URL") || "https://api.razorpay.com").replace(/\/+$/, "");
 }
 
+function rupeesFor(id: string, fallback: number): number {
+  const raw = id === "yearly" ? env("BILLING_PRICE_INR") : env(`PLAN_${id.toUpperCase()}_INR`);
+  const n = Number(raw || fallback);
+  return Number.isFinite(n) && n >= 1 ? n : fallback;
+}
+
+/** Every plan with its price; `all` includes plans no longer on sale (for old payments). */
+export function plans(opts: { all?: boolean } = {}): PlanOffer[] {
+  return PLAN_DEFS.filter((p) => opts.all || p.active)
+    .map((p) => {
+      const amount = Math.round(rupeesFor(p.id, p.inr) * 100);
+      const label = priceLabel(amount, "INR");
+      const period = periodLabel(p.months);
+      return {
+        id: p.id,
+        name: p.name,
+        tagline: p.tagline,
+        months: p.months,
+        features: p.features,
+        highlight: !!p.highlight,
+        badge: p.badge ?? null,
+        amount,
+        currency: "INR",
+        label,
+        period,
+        perPeriod: `${label} / ${period}`,
+      };
+    })
+    .sort((a, b) => Number(b.highlight) - Number(a.highlight) || a.months - b.months);
+}
+
+export function planById(id: string | null | undefined, opts: { all?: boolean } = {}): PlanOffer | null {
+  return plans(opts).find((p) => p.id === (id || DEFAULT_PLAN_ID)) ?? null;
+}
+
+/** The default plan's price (the yearly plan). */
 export function price(): BillingStatus["price"] {
-  const rupees = Number(env("BILLING_PRICE_INR") || 199);
-  const amount = Math.round((Number.isFinite(rupees) && rupees >= 1 ? rupees : 199) * 100);
-  return { amount, currency: "INR", label: priceLabel(amount, "INR") };
+  const p = planById(DEFAULT_PLAN_ID, { all: true })!;
+  return { amount: p.amount, currency: p.currency, label: p.label };
 }
 
 async function razorpay<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -78,6 +115,7 @@ const OFF = (p: BillingStatus["price"]): BillingStatus => ({
   expired: false,
   canPay: false,
   price: p,
+  plans: plans(),
 });
 
 export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaAdmin">): Promise<BillingStatus> {
@@ -90,7 +128,7 @@ export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaA
   if (!row) return OFF(p);
   // Accounts from before this counter existed: count what they have.
   const entries = row.trialEndedAt ? row.expensesAdded : Math.max(row.expensesAdded, await prisma.expense.count({ where: { userId: user.id } }));
-  const status = computeBilling({ createdAt: row.createdAt, entries, paidUntil: row.paidUntil, trialEndedAt: row.trialEndedAt }, p);
+  const status = computeBilling({ createdAt: row.createdAt, entries, paidUntil: row.paidUntil, trialEndedAt: row.trialEndedAt }, p, undefined, plans());
   if (status.state === "locked" && !row.paidUntil && !row.trialEndedAt && !TRIAL_TEST_MODE) {
     // Remember that the free plan ended, so deleting entries can't restart it.
     await prisma.user.update({ where: { id: user.id }, data: { trialEndedAt: new Date(), expensesAdded: entries } });
@@ -144,25 +182,34 @@ interface RzpPayment {
   method?: string;
 }
 
-export async function createOrder(user: SessionUser) {
+export async function createOrder(user: SessionUser, planId?: unknown) {
   if (!billingEnabled()) throw new HttpError(404, "Payments aren't set up on this site.");
   if (user.isDemo) throw new HttpError(409, "The demo is free. Exit the demo to upgrade your own account.");
   if (user.viaAdmin) throw new HttpError(409, "Only the account owner can pay. Use “Give 1 year” in /admin instead.");
   const s = await getBilling(user);
   if (!s.canPay) throw new HttpError(409, "You're already subscribed. You can renew in the last 3 days of your plan.");
 
-  const p = price();
+  const p = planById(typeof planId === "string" ? planId : null);
+  if (!p) throw new HttpError(400, "That plan isn't available. Refresh the page and choose a plan.");
   const order = await razorpay<RzpOrder>("/orders", {
     method: "POST",
-    body: { amount: p.amount, currency: p.currency, receipt: `totalio_${Date.now()}`, notes: { userId: user.id, plan: "yearly" } },
+    body: { amount: p.amount, currency: p.currency, receipt: `totalio_${Date.now()}`, notes: { userId: user.id, plan: p.id } },
   });
-  await prisma.payment.create({ data: { userId: user.id, orderId: order.id, amount: order.amount, currency: order.currency, status: "created" } });
-  await audit({ userId: user.id, action: "billing.checkout", entityId: order.id, summary: `Started a payment of ${p.label} for 1 year` });
+  await prisma.payment.create({ data: { userId: user.id, orderId: order.id, amount: order.amount, currency: order.currency, status: "created", plan: p.id } });
+  await audit({ userId: user.id, action: "billing.checkout", entityId: order.id, summary: `Started a payment of ${p.label} for the ${p.name} plan (${durationLabel(p.months)})` });
   const u = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { name: true, email: true } });
-  return { keyId: env("RAZORPAY_KEY_ID"), orderId: order.id, amount: order.amount, currency: order.currency, name: u.name, email: u.email };
+  return {
+    keyId: env("RAZORPAY_KEY_ID"),
+    orderId: order.id,
+    amount: order.amount,
+    currency: order.currency,
+    name: u.name,
+    email: u.email,
+    description: `${p.name} plan · ${durationLabel(p.months)} of Totalio`,
+  };
 }
 
-/** Marks an order paid and adds a year of access, once. Returns the new end date. */
+/** Marks an order paid and adds the plan's access (a year for "yearly"), once. Returns the new end date. */
 async function applyPayment(orderId: string, payment: RzpPayment, source: "checkout" | "webhook"): Promise<Date | null> {
   const row = await prisma.payment.findUnique({ where: { orderId } });
   if (!row) return null;
@@ -177,9 +224,10 @@ async function applyPayment(orderId: string, payment: RzpPayment, source: "check
     if (!claimed.count) return (await tx.payment.findUnique({ where: { id: row.id } }))?.periodEnd ?? null;
     const user = await tx.user.findUniqueOrThrow({ where: { id: row.userId }, select: { paidUntil: true } });
     const now = new Date();
-    // A year from today, or from the end of the current year when renewing early.
+    // From today, or from the end of the current access when renewing early.
     const start = user.paidUntil && user.paidUntil > now ? user.paidUntil : now;
-    const end = addYears(start, 1);
+    const months = planById(row.plan, { all: true })?.months ?? 12;
+    const end = addMonths(start, months);
     await tx.payment.update({
       where: { id: row.id },
       data: { paymentId: payment.id, method: payment.method ?? null, paidAt: now, periodStart: start, periodEnd: end },

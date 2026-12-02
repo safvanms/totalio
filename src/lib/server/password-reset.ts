@@ -92,7 +92,8 @@ export async function resetPassword(input: unknown): Promise<void> {
   if (!row) throw new HttpError(400, "This reset link is invalid or has expired. Please request a new one.");
   const passwordHash = await hashPassword(newPassword);
   await prisma.$transaction([
-    prisma.user.update({ where: { id: row.userId }, data: { passwordHash, failedLogins: 0, lockedUntil: null } }),
+    // Using a link sent to the inbox also proves the email address is real.
+    prisma.user.update({ where: { id: row.userId }, data: { passwordHash, failedLogins: 0, lockedUntil: null, emailPending: false } }),
     prisma.passwordReset.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
     prisma.passwordReset.deleteMany({ where: { userId: row.userId, usedAt: null } }),
     prisma.session.deleteMany({ where: { userId: row.userId } }),

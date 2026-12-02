@@ -20,6 +20,10 @@ export interface SessionUser {
   viaAdmin: boolean;
   /** Temporary "Try the demo" account (sample data, deleted on exit). */
   isDemo: boolean;
+  /** Account created (ISO) */
+  createdAt?: string;
+  /** Signed up with email and hasn't entered the emailed code yet */
+  emailPending?: boolean;
 }
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -68,7 +72,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!token || token.length > 100) return null;
   const session = await prisma.session.findUnique({
     where: { tokenHash: sha256(token) },
-    include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true } } },
+    include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true, createdAt: true, emailPending: true } } },
   });
   if (!session || session.user.suspended) return null;
   if (session.expiresAt.getTime() < Date.now()) {
@@ -84,8 +88,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       /* cookies are read-only while rendering a page; the API will renew it */
     }
   }
-  const { id, email, name, isDemo } = session.user;
-  return { id, email, name, viaAdmin: session.viaAdmin, isDemo };
+  const { id, email, name, isDemo, createdAt, emailPending } = session.user;
+  return { id, email, name, viaAdmin: session.viaAdmin, isDemo, createdAt: createdAt.toISOString(), emailPending };
 });
 
 /** For API routes: the signed-in user, or a 401. */
@@ -99,6 +103,10 @@ export async function requireUser(): Promise<SessionUser> {
 export function authedRoute<C = unknown>(fn: (req: Request, ctx: C, user: SessionUser) => Promise<Response>) {
   return route<C>(async (req, ctx) => {
     const user = await requireUser();
+    // New email sign-ups must confirm their address first (account/auth routes still work, e.g. to verify or sign out).
+    if (user.emailPending && !user.viaAdmin && !new URL(req.url).pathname.startsWith("/api/auth/")) {
+      throw new HttpError(403, "Please verify your email address first. We sent you a code.", { verify: "email" });
+    }
     // Deletes data older than 13 months (throttled; usually a no-op).
     await (await import("./retention")).maybePurgeOldData();
     // Free plan over and not paid: only paying, account and data download work (402 otherwise).

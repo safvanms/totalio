@@ -17,7 +17,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { MoreHorizontal } from "lucide-react";
 import { Segmented } from "@/components/ui/select";
+import { getCategoryIcon } from "@/lib/constants";
 import { useFormat } from "@/hooks/use-settings";
 import { autoInterval, calculatedHistory, effectiveBounds, type Interval, type SeriesPoint } from "@/lib/analytics";
 import { daysInRange } from "@/lib/dates";
@@ -43,6 +45,8 @@ export interface CategorySlice {
   name: string;
   color: string;
   total: number;
+  /** Category icon name (for the icon bars) */
+  icon?: string;
 }
 
 const cursorFill = { fill: "hsl(var(--muted))", opacity: 0.6 };
@@ -367,6 +371,94 @@ export function CalculatedHistoryChart({
           {errors} period{errors > 1 ? "s" : ""} could not be calculated (for example, division by zero) and {errors > 1 ? "are" : "is"} shown empty.
         </p>
       )}
+    </div>
+  );
+}
+
+/* Top categories as bars with icons (top 5 + Others) -------------------- */
+
+/**
+ * Vertical bars for the 4 biggest categories plus "Others" for the rest, each
+ * in its category colour with its icon and name underneath and the share of
+ * spending on top. The biggest bar is highlighted.
+ */
+export function CategoryShareBars({ slices, total, top = 4 }: { slices: CategorySlice[]; total: number; top?: number }) {
+  const { money } = useFormat();
+  const bars = useMemo(() => {
+    // Every category, biggest first; categories without spending fill the top slots
+    // when fewer than `top` have any, so the chart always has the same shape.
+    const sorted = [...slices].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    const head = sorted.slice(0, top);
+    const rest = sorted.slice(top);
+    const sum = sorted.reduce((s, r) => s + r.total, 0) || total || 1;
+    const rows = head.map((s) => ({ ...s, others: 0 }));
+    if (rest.length) {
+      // Always shown when there are more categories, even at 0%.
+      rows.push({ id: "__others", name: "Others", color: OTHER_COLOR, icon: "__others", total: rest.reduce((s, r) => s + r.total, 0), others: rest.length });
+    }
+    // Whole percentages that add up to 100 (largest remainder).
+    const raw = rows.map((r) => (r.total / sum) * 100);
+    const pct = raw.map(Math.floor);
+    let left = 100 - pct.reduce((a, b) => a + b, 0);
+    raw
+      .map((v, i) => ({ i, frac: v - Math.floor(v) }))
+      .sort((a, b) => b.frac - a.frac)
+      .forEach(({ i }) => {
+        if (left > 0) {
+          pct[i]++;
+          left--;
+        }
+      });
+    const max = Math.max(...rows.map((r) => r.total), 1);
+    return rows.map((r, i) => ({ ...r, pct: pct[i], height: r.total > 0 ? Math.max(6, (r.total / max) * 100) : 2 }));
+  }, [slices, total, top]);
+
+  if (!bars.length) return <ChartEmpty />;
+  return (
+    <div className="flex items-end gap-2 sm:gap-3" role="list" aria-label="Top categories by share of spending">
+      {bars.map((b, i) => {
+        const Icon = b.icon === "__others" ? MoreHorizontal : getCategoryIcon(b.icon);
+        const lead = i === 0;
+        return (
+          <div
+            key={b.id}
+            role="listitem"
+            className="group flex min-w-0 flex-1 flex-col items-center"
+            title={`${b.name}${b.others ? ` (${b.others} categories)` : ""}: ${money(b.total)} · ${b.pct}%`}
+          >
+            <div className="relative flex h-[150px] w-full flex-col items-center justify-end sm:h-[170px]">
+              <span className={cn("mb-1.5 text-xs font-semibold tabular sm:text-sm", lead ? "text-foreground" : "text-muted-foreground")}>{b.pct}%</span>
+              <div
+                className={cn(
+                  // Rounded top, flat bottom so it "stands" on its reflection.
+                  "w-full max-w-[28px] origin-bottom rounded-t-sm transition-[height,filter] duration-700 group-hover:brightness-110 animate-in fade-in slide-in-from-bottom-2 sm:max-w-[36px]",
+                )}
+                style={{
+                  height: `${b.height * 0.85}%`,
+                  background: `linear-gradient(180deg, ${b.color} 0%, ${b.color}cc 100%)`,
+                  boxShadow: lead ? `0 -6px 22px -6px ${b.color}80` : undefined,
+                }}
+              />
+            </div>
+            {/* Soft reflection under the bar: the bar's colour fading smoothly to nothing */}
+            <div
+              aria-hidden
+              className="pointer-events-none h-6 w-full max-w-[28px] sm:h-7 sm:max-w-[36px]"
+              style={{
+                background: `linear-gradient(180deg, ${b.color}${b.total > 0 ? "59" : "33"} 0%, ${b.color}1f 40%, ${b.color}08 75%, transparent 100%)`,
+              }}
+            />
+            <span
+              className="flex h-7 w-7 shrink-0 items-center justify-center sm:h-8 sm:w-8"
+              style={{ color: b.color }}
+              aria-hidden
+            >
+              <Icon className="h-4 w-4 sm:h-[22px] sm:w-[22px]" strokeWidth={2.2} />
+            </span>
+            <span className="mt-1 w-full truncate text-center text-[11px] text-muted-foreground sm:text-xs">{b.name}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

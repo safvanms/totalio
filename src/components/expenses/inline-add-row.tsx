@@ -9,6 +9,9 @@ import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
 import { todayKey, retentionCutoffKey } from "@/lib/dates";
 import { expenseInputSchema } from "@/lib/validation";
+import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
+import type { MoneySource } from "@/lib/sources";
+import { cn } from "@/lib/utils";
 
 /**
  * Always-visible entry row under a category's expense list: type, Enter,
@@ -23,10 +26,14 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
   const create = useCreateExpenses();
   const { currency } = useFormat();
   const ref = useRef<HTMLInputElement>(null);
+  const sources = useMoneySources();
+  const showSource = useShowSourceSelect();
+  const [picked, setPicked] = useState<MoneySource | null>(null);
+  const source: MoneySource = picked ?? sources.fallback;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = expenseInputSchema.safeParse({ categoryId, particular, amount, expenseDate: date });
+    const parsed = expenseInputSchema.safeParse({ categoryId, particular, amount, expenseDate: date, sourceType: source.sourceType, bankName: source.bankName });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Check the values");
       return;
@@ -44,7 +51,12 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
 
   return (
     <form onSubmit={submit} className="border-t bg-muted/30 px-4 py-3" aria-label="Quick add expense">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_9rem_10rem_auto] [&>*]:min-w-0">
+      <div
+        className={cn(
+          "grid grid-cols-2 gap-2 [&>*]:min-w-0",
+          showSource ? "md:grid-cols-[minmax(0,1fr)_8rem_9.5rem_9.5rem_auto]" : "md:grid-cols-[minmax(0,1fr)_9rem_10rem_auto]",
+        )}
+      >
         <Input
           ref={ref}
           className="col-span-2 md:col-span-1"
@@ -69,6 +81,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
           />
         </div>
         <Input type="date" min={retentionCutoffKey()} max={todayKey()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+        {showSource && <SourceSelect value={source} onChange={setPicked} className="col-span-2 md:col-span-1" />}
         <Button type="submit" loading={create.isPending} className="col-span-2 md:col-span-1">
           {!create.isPending && <Plus />} Add
         </Button>

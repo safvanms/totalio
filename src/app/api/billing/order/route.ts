@@ -4,5 +4,8 @@ import { createOrder } from "@/lib/server/billing";
 
 export const dynamic = "force-dynamic";
 
-/** Creates a Razorpay order for 1 year; the browser opens Checkout with it. */
-export const POST = authedRoute(async (_req, _ctx, user) => json(await createOrder(user)));
+/** Creates a Razorpay order for a plan ({ plan: "yearly" }, the default); the browser opens Checkout with it. */
+export const POST = authedRoute(async (req, _ctx, user) => {
+  const body = (await req.json().catch(() => null)) as { plan?: unknown } | null;
+  return json(await createOrder(user, body?.plan));
+});

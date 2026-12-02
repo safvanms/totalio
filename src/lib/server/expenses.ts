@@ -9,15 +9,24 @@ import type { Expense, ExpensePoint, Paginated } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote, type AuditEntry } from "./audit";
 import { assertNotFuture, assertWithinRetention } from "./retention";
 import { countEntries } from "./billing";
+import { normalizeSource, sourceLabel } from "@/lib/sources";
 
 /** What the audit log records about an expense (names, not ids). */
-type ExpenseSnap = { category: string; particular: string; amount: number; date: string; description: string | null; notes: string | null };
+type ExpenseSnap = { category: string; particular: string; amount: number; date: string; description: string | null; notes: string | null; source: string };
 async function snapshots(userId: string, ids: string[]): Promise<Map<string, ExpenseSnap>> {
   const rows = await prisma.expense.findMany({ where: { id: { in: ids }, userId }, include: { category: { select: { name: true } } } });
   return new Map(
     rows.map((r) => [
       r.id,
-      { category: r.category.name, particular: r.particular, amount: r.amount, date: utcToDateKey(r.expenseDate), description: r.description, notes: r.notes },
+      {
+        category: r.category.name,
+        particular: r.particular,
+        amount: r.amount,
+        date: utcToDateKey(r.expenseDate),
+        description: r.description,
+        notes: r.notes,
+        source: sourceLabel(r),
+      },
     ]),
   );
 }
@@ -34,6 +43,7 @@ export function serializeExpense(e: DbExpense): Expense {
     expenseDate: utcToDateKey(e.expenseDate),
     description: e.description,
     notes: e.notes,
+    ...normalizeSource(e.sourceType, e.bankName),
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),
   };
@@ -123,10 +133,10 @@ export async function expensePoints(userId: string, from?: string | null, to?: s
         ? { expenseDate: { ...(from ? { gte: dateKeyToUTC(from) } : {}), ...(to ? { lte: dateKeyToUTC(to) } : {}) } }
         : {}),
     },
-    select: { id: true, categoryId: true, particular: true, amount: true, expenseDate: true },
+    select: { id: true, categoryId: true, particular: true, amount: true, expenseDate: true, sourceType: true, bankName: true },
     orderBy: { expenseDate: "asc" },
   });
-  return rows.map((r) => ({ ...r, expenseDate: utcToDateKey(r.expenseDate) }));
+  return rows.map((r) => ({ ...r, ...normalizeSource(r.sourceType, r.bankName), expenseDate: utcToDateKey(r.expenseDate) }));
 }
 
 /** The categories must exist, belong to this user, and be normal (not calculated). */
@@ -168,6 +178,7 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
           expenseDate: dateKeyToUTC(e.expenseDate),
           description: e.description,
           notes: e.notes,
+          ...normalizeSource(e.sourceType, e.bankName),
         },
       }),
     ),
@@ -201,6 +212,8 @@ export async function updateExpense(userId: string, id: string, body: unknown): 
       expenseDate: data.expenseDate ? dateKeyToUTC(data.expenseDate) : undefined,
       description: data.description,
       notes: data.notes,
+      // Source and bank name always change together.
+      ...(data.sourceType !== undefined ? normalizeSource(data.sourceType, data.bankName) : {}),
     },
   });
   const after = (await snapshots(userId, [id])).get(id)!;

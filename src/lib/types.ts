@@ -1,4 +1,5 @@
 import type { FormulaToken } from "@/lib/formula/tokens";
+import type { SourceType } from "@/lib/sources";
 
 export type CategoryType = "NORMAL" | "CALCULATED";
 
@@ -31,6 +32,9 @@ export interface Expense {
   expenseDate: string;
   description: string | null;
   notes: string | null;
+  /** Where the money came from ("CASH" = cash in hand) */
+  sourceType: SourceType;
+  bankName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -42,6 +46,8 @@ export interface ExpensePoint {
   particular: string;
   amount: number;
   expenseDate: string;
+  sourceType?: SourceType;
+  bankName?: string | null;
 }
 
 export interface DateRange {
@@ -57,6 +63,8 @@ export interface DashboardPreferences {
   weekStartsOn: 0 | 1;
   showCalculatedOnDashboard: boolean;
   visibleCharts: {
+    /** Top 5 categories + Others, as bars with icons */
+    bars: boolean;
     donut: boolean;
     monthly: boolean;
     trend: boolean;
@@ -88,6 +96,30 @@ export interface CashEntry {
   amount: number;
   startDate: string;
   endDate: string;
+  note: string | null;
+  /** Where the money is kept ("CASH" = cash in hand) */
+  sourceType: SourceType;
+  bankName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type LoanType = "BORROWED" | "LENT";
+
+/** Money borrowed from (you owe) or lent to (they owe you) someone. */
+export interface LoanEntry {
+  id: string;
+  type: LoanType;
+  person: string;
+  amount: number;
+  /** Paid back so far */
+  repaid: number;
+  /** amount − repaid (never below 0) */
+  outstanding: number;
+  settled: boolean;
+  /** YYYY-MM-DD */
+  loanDate: string;
+  dueDate: string | null;
   note: string | null;
   createdAt: string;
   updatedAt: string;

@@ -5,29 +5,24 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/primitives";
 import { PricingPayButton } from "@/components/billing/billing";
 import { getCurrentUser } from "@/lib/server/auth";
-import { billingEnabled, getBilling, price } from "@/lib/server/billing";
+import { billingEnabled, getBilling, plans as getPlans } from "@/lib/server/billing";
 import { FREE_DAYS, FREE_ENTRIES, type BillingStatus } from "@/lib/billing";
+import { CORE_FEATURES, durationLabel, type PlanOffer } from "@/lib/plans";
 import { SITE } from "@/lib/site";
+import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Pricing", description: "Totalio pricing: one simple yearly plan." };
+export const metadata: Metadata = { title: "Pricing", description: "Totalio pricing: simple plans, no auto-renewal." };
 export const dynamic = "force-dynamic";
 
-const FEATURES = [
-  "Unlimited expenses and categories",
-  "Cash in hand: add income and see what's left to spend",
-  "Calculated categories with formulas",
-  "Dashboards, charts and reports",
-  "Export to CSV, Excel or JSON at any time",
-  "13 months of history",
-  "Use it on your phone, tablet and computer",
-];
+const FEATURES = CORE_FEATURES;
 
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
 
 export default async function PricingPage() {
-  const p = price();
+  const offers = getPlans();
   const hasFree = FREE_DAYS > 0 || FREE_ENTRIES > 0;
+  const cards = offers.length + (hasFree ? 1 : 0);
   const user = await getCurrentUser();
   // The signed-in person's plan (null when signed out, or when payments aren't set up / demo).
   const plan: BillingStatus | null = user && billingEnabled() ? await getBilling(user) : null;
@@ -41,11 +36,19 @@ export default async function PricingPage() {
       <div className="text-center">
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">Simple pricing</h1>
         <p className="mx-auto mt-3 max-w-xl text-balance text-muted-foreground">
-          One plan with everything in {SITE.name}. Pay once a year. No auto-renewal, no hidden charges.
+          {offers.length > 1 ? "Choose the plan that suits you." : `One plan with everything in ${SITE.name}.`} Pay once, no auto-renewal, no hidden charges.
         </p>
       </div>
 
-      <div className={`mt-10 grid gap-5 ${hasFree ? "md:grid-cols-2" : "mx-auto max-w-md"}`}>
+      {/* One card per plan; the grid grows as plans are added */}
+      <div
+        className={cn(
+          "mx-auto mt-10 grid gap-5",
+          cards <= 1 && "max-w-md",
+          cards === 2 && "max-w-3xl md:grid-cols-2",
+          cards >= 3 && "max-w-5xl md:grid-cols-2 lg:grid-cols-3",
+        )}
+      >
         {hasFree && (
           <Card className="flex flex-col">
             {/* Column layout so the button sits at the bottom, level with the yearly plan's */}
@@ -58,7 +61,7 @@ export default async function PricingPage() {
                 <span className="text-4xl font-semibold tracking-tight">₹0</span>
               </p>
               <p className="mb-6 mt-3 text-sm text-muted-foreground">
-                Try everything free for your first {FREE_DAYS} days and {FREE_ENTRIES} expense entries. When both are reached, choose the yearly plan to keep using {SITE.name}.
+                Try everything free for your first {FREE_DAYS} days and {FREE_ENTRIES} expense entries. When both are reached, choose a paid plan to keep using {SITE.name}.
               </p>
               {onFree ? (
                 <p className="mt-auto rounded-lg bg-muted/60 px-3 py-2.5 text-center text-xs text-muted-foreground">
@@ -78,56 +81,25 @@ export default async function PricingPage() {
             </CardContent>
           </Card>
         )}
-        <Card className="border-primary/40 shadow-glow">
-          <CardContent className="p-6 sm:p-7">
-            <div className="flex items-center justify-between gap-3">
-              <p className="font-semibold">Yearly</p>
-              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">Everything included</span>
-            </div>
-            <p className="mt-3">
-              <span className="text-4xl font-semibold tracking-tight">{p.label}</span>
-              <span className="text-muted-foreground"> / year</span>
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">Price in Indian Rupees (INR), inclusive of all charges.</p>
-            <ul className="mt-5 space-y-2.5">
-              {FEATURES.map((f) => (
-                <li key={f} className="flex gap-2.5 text-sm">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-6">
-              {usable?.canPay ? (
-                // Signed in: pay right here (early, or to unlock), then this page turns into "You're subscribed".
-                <PricingPayButton plan={usable} label={onFree ? `Upgrade now · ${p.label}` : `Pay ${p.label} for 1 year`} />
-              ) : user ? (
-                <Button asChild className="w-full">
-                  <Link href="/dashboard">Open {SITE.name}</Link>
-                </Button>
-              ) : (
-                <Button asChild className="w-full">
-                  <Link href="/signup">Get started</Link>
-                </Button>
-              )}
-            </div>
-            {onFree && <p className="mt-2 text-center text-xs text-muted-foreground">Starts today and runs for 1 year from the payment date.</p>}
-          </CardContent>
-        </Card>
+        {offers.map((o) => (
+          <PlanCard key={o.id} offer={o} plan={usable} onFree={onFree} signedIn={!!user} />
+        ))}
       </div>
 
       <div className="mx-auto mt-12 max-w-2xl space-y-5 text-sm leading-6 text-muted-foreground">
         <p>
           <strong className="text-foreground">How it works.</strong> Payments are processed securely by Razorpay (UPI, cards, net banking and wallets). Your plan starts
-          immediately after payment and lasts 1 year from the payment date. It does not renew automatically; you can renew in the last 3 days of your plan.
+          immediately after payment and lasts for the period shown on it (the yearly plan: a full year, {SITE.planDays} days, from the payment date). It does not renew
+          automatically; you can renew in the last 3 days of your plan, and the new period starts when the current one ends.
         </p>
-        {/* <p>
-          <strong className="text-foreground">Refunds.</strong> Not happy? Ask for a full refund within {SITE.refundDays} days of payment. See the{" "}
+        <p>
+          <strong className="text-foreground">Refunds.</strong> To keep the price this low, payments are non-refundable. Please try everything on the free plan before
+          you pay. Duplicate or failed payments are always returned. See the{" "}
           <Link href="/refunds" className="font-medium text-primary hover:underline">
             refund &amp; cancellation policy
           </Link>
           .
-        </p> */}
+        </p>
         {/* <p>
           <strong className="text-foreground">Questions?</strong>{" "}
           <Link href="/contact" className="font-medium text-primary hover:underline">
@@ -137,6 +109,54 @@ export default async function PricingPage() {
         </p> */}
       </div>
     </div>
+  );
+}
+
+/** One paid plan: price, what's included, and the way to get it. */
+function PlanCard({ offer, plan, onFree, signedIn }: { offer: PlanOffer; plan: BillingStatus | null; onFree: boolean; signedIn: boolean }) {
+  return (
+    <Card className={cn("flex flex-col", offer.highlight && "border-primary/40 shadow-glow")}>
+      <CardContent className="flex flex-1 flex-col p-6 sm:p-7">
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-semibold">{offer.name}</p>
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{offer.badge ?? offer.tagline}</span>
+        </div>
+        <p className="mt-3">
+          <span className="text-4xl font-semibold tracking-tight">{offer.label}</span>
+          <span className="text-muted-foreground"> / {offer.period}</span>
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {durationLabel(offer.months)} of access per payment. Price in Indian Rupees (INR), inclusive of all charges.
+        </p>
+        <ul className="mb-6 mt-5 space-y-2.5">
+          {offer.features.map((f) => (
+            <li key={f} className="flex gap-2.5 text-sm">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+              {f}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-auto">
+          {plan?.canPay ? (
+            // Signed in: pay right here (early, or to unlock), then this page turns into "You're subscribed".
+            <PricingPayButton
+              plan={plan}
+              planId={offer.id}
+              label={onFree ? `Upgrade now · ${offer.label}` : `Pay ${offer.label} for ${durationLabel(offer.months)}`}
+            />
+          ) : signedIn ? (
+            <Button asChild className="w-full">
+              <Link href="/dashboard">Open {SITE.name}</Link>
+            </Button>
+          ) : (
+            <Button asChild className="w-full">
+              <Link href="/signup">Get started</Link>
+            </Button>
+          )}
+          {onFree && <p className="mt-2 text-center text-xs text-muted-foreground">Starts today and runs for {durationLabel(offer.months)} from the payment date.</p>}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -161,7 +181,7 @@ function Subscribed({ plan }: { plan: BillingStatus }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <Sparkles className="h-5 w-5 text-primary" />
-              <p className="font-semibold">Yearly plan</p>
+              <p className="font-semibold">Paid plan</p>
             </div>
             <span className="rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success">Active</span>
           </div>

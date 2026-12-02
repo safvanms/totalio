@@ -148,9 +148,10 @@ export const money = (n: number, currency: string) => formatMoney(n, currency);
 
 /* Badges -------------------------------------------------------------- */
 
-export function UserBadges({ user, className }: { user: Pick<AdminUserRow, "suspended" | "locked">; className?: string }) {
+export function UserBadges({ user, className }: { user: Pick<AdminUserRow, "suspended" | "locked"> & { emailPending?: boolean }; className?: string }) {
   return (
     <span className={className ?? "flex flex-wrap items-center gap-1"}>
+      {user.emailPending && <Badge variant="secondary">Email not verified</Badge>}
       {user.suspended && (
         <Badge variant="destructive">
           <Ban /> Suspended

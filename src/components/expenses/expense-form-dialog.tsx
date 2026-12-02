@@ -15,6 +15,8 @@ import { todayKey, retentionCutoffKey } from "@/lib/dates";
 import { expenseInputSchema, type ExpenseInput, type ExpenseValues } from "@/lib/validation";
 import { useDialogs } from "@/stores/dialog-store";
 import { Shapes } from "lucide-react";
+import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
+import { normalizeSource } from "@/lib/sources";
 
 export function MoneyInput({ currencySymbol, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { currencySymbol: string }) {
   return (
@@ -33,10 +35,11 @@ export function ExpenseFormDialog() {
   const create = useCreateExpenses();
   const update = useUpdateExpense();
   const { currency } = useFormat();
+  const sources = useMoneySources();
 
   const form = useForm<ExpenseInput, unknown, ExpenseValues>({
     resolver: zodResolver(expenseInputSchema),
-    defaultValues: { categoryId: "", particular: "", amount: "" as unknown as number, expenseDate: todayKey(), description: "", notes: "" },
+    defaultValues: { categoryId: "", particular: "", amount: "" as unknown as number, expenseDate: todayKey(), description: "", notes: "", sourceType: "CASH", bankName: null },
   });
 
   useEffect(() => {
@@ -50,6 +53,7 @@ export function ExpenseFormDialog() {
             expenseDate: editing.expenseDate,
             description: editing.description ?? "",
             notes: editing.notes ?? "",
+            ...normalizeSource(editing.sourceType, editing.bankName),
           }
         : {
             categoryId: state.categoryId ?? (normal.length === 1 ? normal[0].id : ""),
@@ -58,6 +62,8 @@ export function ExpenseFormDialog() {
             expenseDate: todayKey(),
             description: "",
             notes: "",
+            sourceType: sources.fallback.sourceType,
+            bankName: sources.fallback.bankName,
           },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,6 +88,9 @@ export function ExpenseFormDialog() {
     });
 
   const err = form.formState.errors;
+  const [srcType, srcBank] = form.watch(["sourceType", "bankName"]);
+  const source = normalizeSource(srcType, srcBank);
+  const showSource = useShowSourceSelect(editing);
 
   return (
     <Dialog open={state.open} onOpenChange={(o) => !o && closeExpense()}>
@@ -140,6 +149,18 @@ export function ExpenseFormDialog() {
               <Field label="Date" htmlFor="exp-date" error={err.expenseDate?.message} required>
                 <Input id="exp-date" type="date" min={retentionCutoffKey()} max={todayKey()} aria-invalid={!!err.expenseDate} {...form.register("expenseDate")} />
               </Field>
+              {showSource && (
+                <Field label="Paid from" htmlFor="exp-source" className="sm:col-span-2">
+                  <SourceSelect
+                    id="exp-source"
+                    value={source}
+                    onChange={(v) => {
+                      form.setValue("sourceType", v.sourceType, { shouldDirty: true });
+                      form.setValue("bankName", v.bankName, { shouldDirty: true });
+                    }}
+                  />
+                </Field>
+              )}
               <Field label="Description" htmlFor="exp-desc" error={err.description?.message} className="sm:col-span-2">
                 <Input id="exp-desc" placeholder="Optional" maxLength={500} {...form.register("description")} />
               </Field>

@@ -10,6 +10,8 @@ export interface CurrentUser {
   viaAdmin: boolean;
   /** Temporary demo account with sample data. */
   isDemo: boolean;
+  /** Account created (ISO) */
+  createdAt?: string;
 }
 
 const UserContext = createContext<CurrentUser | null>(null);

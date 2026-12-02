@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, errorMessage, qs } from "@/lib/api-client";
-import type { CashInput, CategoryInput, ExpenseInput } from "@/lib/validation";
-import type { CashEntry, Category, DateRange, Expense, ExpensePoint, Paginated, Settings } from "@/lib/types";
+import type { CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
+import type { CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
 import { useUiStore } from "@/stores/ui-store";
 
 export const keys = {
@@ -16,6 +16,7 @@ export const keys = {
   expense: (id: string) => ["expense", id] as const,
   settings: ["settings"] as const,
   cash: ["cash"] as const,
+  loans: ["loans"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -221,6 +222,30 @@ export function useDataAction() {
   });
 }
 
+/* Borrowing & lending ------------------------------------------------- */
+
+export function useLoans() {
+  return hydrationSafe(useQuery({ queryKey: keys.loans, queryFn: () => api<LoanEntry[]>("/api/loans") }));
+}
+
+export function useSaveLoan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: LoanInput & { id?: string }) =>
+      id ? api<LoanEntry>(`/api/loans/${id}`, { method: "PATCH", json: input }) : api<LoanEntry>("/api/loans", { method: "POST", json: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.loans }),
+  });
+}
+
+export function useDeleteLoan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/loans/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.loans }),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
 /* Cash in hand ------------------------------------------------------- */
 
 export function useCash() {
@@ -232,7 +257,7 @@ export function useSaveCash() {
   return useMutation({
     mutationFn: ({ id, ...input }: CashInput & { id?: string }) =>
       id ? api<CashEntry>(`/api/cash/${id}`, { method: "PATCH", json: input }) : api<CashEntry>("/api/cash", { method: "POST", json: input }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.cash }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]),
   });
 }
 

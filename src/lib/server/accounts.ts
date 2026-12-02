@@ -21,7 +21,7 @@ export function signupsAllowed() {
  */
 export async function createUserTx(
   tx: Prisma.TransactionClient,
-  data: { email: string; name: string; passwordHash: string | null },
+  data: { email: string; name: string; passwordHash: string | null; emailPending?: boolean },
 ) {
   const userCount = await tx.user.count({ where: { isDemo: false } });
   if (userCount > 0 && !signupsAllowed()) throw new HttpError(403, "New sign-ups are closed on this site.");
@@ -43,12 +43,17 @@ export async function createUserTx(
 export async function signup(input: unknown): Promise<SessionUser & { claimed: number }> {
   const data = signupSchema.parse(input);
   const passwordHash = await hashPassword(data.password);
-  const result = await prisma.$transaction((tx) => createUserTx(tx, { email: data.email, name: data.name, passwordHash }));
+  // The address must be confirmed with an emailed code before the app opens (when email can be sent).
+  const { verificationRequired, sendVerificationCode } = await import("./verify-email");
+  const pending = verificationRequired();
+  const result = await prisma.$transaction((tx) => createUserTx(tx, { email: data.email, name: data.name, passwordHash, emailPending: pending }));
 
   await startSession(result.user.id);
   await audit({ userId: result.user.id, actor: "user", action: "auth.signup", summary: "Created the account with email and password" });
+  // A failed send isn't fatal: the verify page has "Send a new code".
+  if (pending) await sendVerificationCode(result.user.id).catch((e) => console.error("[signup] verification email:", (e as Error).message));
   const u = result.user;
-  return { id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed };
+  return { id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed, emailPending: pending };
 }
 
 const INVALID = "Incorrect email or password.";
@@ -173,6 +178,7 @@ export async function purgeUser(userId: string) {
     prisma.category.deleteMany({ where: { userId } }),
     prisma.setting.deleteMany({ where: { userId } }),
     prisma.cashEntry.deleteMany({ where: { userId } }),
+    prisma.loanEntry.deleteMany({ where: { userId } }),
     prisma.auditLog.deleteMany({ where: { userId } }),
     prisma.user.delete({ where: { id: userId } }),
   ]);

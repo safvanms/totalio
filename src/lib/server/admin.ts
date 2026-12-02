@@ -16,7 +16,13 @@ import {
 } from "@/lib/validation";
 import { sumMoney } from "@/lib/money";
 import { utcToDateKey } from "@/lib/dates";
-import type { AdminCategory, AdminSession, AdminUserDetail, AdminUserList, AdminUserRow } from "@/lib/admin-types";
+import type { AdminCategory, AdminPlanState, AdminSession, AdminUserDetail, AdminUserList, AdminUserRow } from "@/lib/admin-types";
+import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
+
+/** Active on at least this many different days in the last 14 = a frequent user. */
+const FREQUENT_DAYS = 4;
+/** Areas that count as using the app (not sign-ins or admin actions). */
+const USE_AREAS = ["expense", "cash", "category", "settings", "data"];
 
 const DAY = 86_400_000;
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -25,7 +31,8 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 async function aggregates(userIds?: string[]) {
   const whereUser = userIds ? { userId: { in: userIds } } : { userId: { not: null } };
   const now = new Date();
-  const [expenses, categories, sessions, settings] = await Promise.all([
+  const since14 = new Date(now.getTime() - 14 * DAY);
+  const [expenses, categories, sessions, settings, recentUse, lastUse, payments] = await Promise.all([
     prisma.expense.groupBy({ by: ["userId"], where: whereUser, _count: { _all: true }, _sum: { amount: true }, _max: { expenseDate: true } }),
     prisma.category.groupBy({ by: ["userId"], where: whereUser, _count: { _all: true } }),
     prisma.session.groupBy({
@@ -35,9 +42,38 @@ async function aggregates(userIds?: string[]) {
       _max: { createdAt: true },
     }),
     prisma.setting.findMany({ where: whereUser, select: { userId: true, currency: true } }),
+    // What people did in the app recently (one small row per change).
+    prisma.auditLog.findMany({
+      where: { createdAt: { gte: since14 }, actor: "user", area: { in: USE_AREAS }, ...(userIds ? { userId: { in: userIds } } : {}) },
+      select: { userId: true, createdAt: true },
+    }),
+    prisma.auditLog.groupBy({
+      by: ["userId"],
+      where: { actor: "user", area: { in: USE_AREAS }, ...(userIds ? { userId: { in: userIds } } : {}) },
+      _max: { createdAt: true },
+    }),
+    prisma.payment.groupBy({
+      by: ["userId"],
+      where: { status: "paid", provider: "razorpay", ...(userIds ? { userId: { in: userIds } } : {}) },
+      _sum: { amount: true },
+    }),
   ]);
   const index = <T extends { userId: string | null }>(rows: T[]) => new Map(rows.map((r) => [r.userId as string, r]));
-  return { expenses: index(expenses), categories: index(categories), sessions: index(sessions), settings: index(settings) };
+  const days = new Map<string, Set<string>>();
+  for (const r of recentUse) {
+    let set = days.get(r.userId);
+    if (!set) days.set(r.userId, (set = new Set()));
+    set.add(r.createdAt.toISOString().slice(0, 10));
+  }
+  return {
+    expenses: index(expenses),
+    categories: index(categories),
+    sessions: index(sessions),
+    settings: index(settings),
+    activeDays: new Map([...days].map(([k, v]) => [k, v.size])),
+    lastUse: index(lastUse),
+    paid: index(payments),
+  };
 }
 
 type UserBase = {
@@ -48,12 +84,35 @@ type UserBase = {
   lockedUntil: Date | null;
   createdAt: Date;
   lastLoginAt: Date | null;
+  paidUntil: Date | null;
+  trialEndedAt: Date | null;
+  expensesAdded: number;
+  emailPending: boolean;
+};
+
+function planOf(u: UserBase, expenseCount: number, now = Date.now()): AdminPlanState {
+  if (u.paidUntil) return u.paidUntil.getTime() > now ? "subscribed" : "expired";
+  const entries = Math.max(u.expensesAdded, expenseCount);
+  const daysUsed = Math.floor((now - u.createdAt.getTime()) / DAY);
+  return u.trialEndedAt || (daysUsed >= FREE_DAYS && entries >= FREE_ENTRIES) ? "limit" : "free";
+}
+
+const latest = (...ds: (Date | string | null | undefined)[]) => {
+  const t = ds.map((d) => (d ? new Date(d).getTime() : 0)).reduce((a, b) => Math.max(a, b), 0);
+  return t ? new Date(t).toISOString() : null;
 };
 
 function toRow(u: UserBase, agg: Awaited<ReturnType<typeof aggregates>>): AdminUserRow {
   const e = agg.expenses.get(u.id);
   const s = agg.sessions.get(u.id);
+  const lastLoginAt = iso(u.lastLoginAt ?? s?._max.createdAt ?? null);
   return {
+    planState: planOf(u, e?._count._all ?? 0),
+    paidUntil: iso(u.paidUntil),
+    lastActiveAt: latest(lastLoginAt, agg.lastUse.get(u.id)?._max.createdAt),
+    activeDays14: agg.activeDays.get(u.id) ?? 0,
+    paidTotal: agg.paid.get(u.id)?._sum.amount ?? 0,
+    emailPending: u.emailPending,
     id: u.id,
     email: u.email,
     name: u.name,
@@ -78,6 +137,10 @@ const USER_SELECT = {
   lockedUntil: true,
   createdAt: true,
   lastLoginAt: true,
+  paidUntil: true,
+  trialEndedAt: true,
+  expensesAdded: true,
+  emailPending: true,
 } as const;
 
 /**
@@ -86,20 +149,61 @@ const USER_SELECT = {
  * counts a personal-finance site has (thousands, not millions).
  */
 export async function listUsers(query: unknown): Promise<AdminUserList> {
+  const { totals, list, page, pageSize } = await filterUsers(query);
+  const total = list.length;
+  const lastPage = Math.max(1, Math.ceil(total / pageSize));
+  const p = Math.min(page, lastPage);
+  return { totals, users: list.slice((p - 1) * pageSize, p * pageSize), total, page: p, pageSize };
+}
+
+/** Every user matching the query (same groups as the admin cards), sorted, not paginated. */
+export async function filterUsers(query: unknown) {
   const { q, filter, sort, page, pageSize } = adminListQuerySchema.parse(query);
   // Temporary demo accounts are not real users.
-  const [users, agg] = await Promise.all([prisma.user.findMany({ where: { isDemo: false }, select: USER_SELECT }), aggregates()]);
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [users, agg, earned, earnedMonth] = await Promise.all([
+    prisma.user.findMany({ where: { isDemo: false }, select: USER_SELECT }),
+    aggregates(),
+    prisma.payment.aggregate({ where: { status: "paid", provider: "razorpay", user: { isDemo: false } }, _sum: { amount: true }, _count: { _all: true } }),
+    prisma.payment.aggregate({
+      where: { status: "paid", provider: "razorpay", user: { isDemo: false }, OR: [{ paidAt: { gte: monthStart } }, { paidAt: null, createdAt: { gte: monthStart } }] },
+      _sum: { amount: true },
+    }),
+  ]);
   const rows = users.map((u) => toRow(u, agg));
 
   const since30 = Date.now() - 30 * DAY;
+  const since7 = Date.now() - 7 * DAY;
   const active = (r: AdminUserRow) => !!r.lastLoginAt && Date.parse(r.lastLoginAt) >= since30;
+  /** Signed up (and maybe signed in) but never added anything. */
+  const sleeping = (r: AdminUserRow) => r.expenseCount === 0 && r.categoryCount === 0 && !agg.lastUse.has(r.id);
+  /** Used the app before, but nothing in the last 30 days. */
+  const dormant = (r: AdminUserRow) => !sleeping(r) && (!r.lastActiveAt || Date.parse(r.lastActiveAt) < since30);
+  const frequent = (r: AdminUserRow) => r.activeDays14 >= FREQUENT_DAYS;
+  const isNew = (r: AdminUserRow) => Date.parse(r.createdAt) >= since7;
   const totals = {
     users: rows.length,
     suspended: rows.filter((r) => r.suspended).length,
     locked: rows.filter((r) => r.locked).length,
     activeLast30: rows.filter(active).length,
     newLast30: rows.filter((r) => Date.parse(r.createdAt) >= since30).length,
+    newLast7: rows.filter(isNew).length,
     expenses: rows.reduce((n, r) => n + r.expenseCount, 0),
+    subscribed: rows.filter((r) => r.planState === "subscribed").length,
+    limit: rows.filter((r) => r.planState === "limit").length,
+    expired: rows.filter((r) => r.planState === "expired").length,
+    free: rows.filter((r) => r.planState === "free").length,
+    frequent: rows.filter(frequent).length,
+    sleeping: rows.filter(sleeping).length,
+    dormant: rows.filter(dormant).length,
+    earnings: {
+      total: earned._sum.amount ?? 0,
+      thisMonth: earnedMonth._sum.amount ?? 0,
+      payments: earned._count._all,
+      payingUsers: rows.filter((r) => r.paidTotal > 0).length,
+      currency: "INR",
+    },
   };
 
   const needle = q.toLowerCase();
@@ -114,12 +218,27 @@ export async function listUsers(query: unknown): Promise<AdminUserList> {
         return active(r);
       case "inactive":
         return !active(r);
+      case "subscribed":
+      case "limit":
+      case "expired":
+      case "free":
+        return r.planState === filter;
+      case "frequent":
+        return frequent(r);
+      case "sleeping":
+        return sleeping(r);
+      case "dormant":
+        return dormant(r);
+      case "new":
+        return isNew(r);
       default:
         return true;
     }
   });
   const time = (s: string | null) => (s ? Date.parse(s) : 0);
   list.sort((a, b) => {
+    // Frequent users: most active first, unless another order was chosen.
+    if (filter === "frequent" && sort === "newest" && b.activeDays14 !== a.activeDays14) return b.activeDays14 - a.activeDays14;
     switch (sort) {
       case "oldest":
         return time(a.createdAt) - time(b.createdAt);
@@ -134,10 +253,7 @@ export async function listUsers(query: unknown): Promise<AdminUserList> {
     }
   });
 
-  const total = list.length;
-  const lastPage = Math.max(1, Math.ceil(total / pageSize));
-  const p = Math.min(page, lastPage);
-  return { totals, users: list.slice((p - 1) * pageSize, p * pageSize), total, page: p, pageSize };
+  return { totals, list, page, pageSize };
 }
 
 export async function getUser(id: string): Promise<AdminUserDetail> {

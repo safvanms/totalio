@@ -37,6 +37,9 @@ model User {
   trialEndedAt DateTime?
   /// Expense entries ever added (deleting doesn't lower it)
   expensesAdded Int      @default(0)
+  /// Signed up with email + password and hasn't confirmed the email with a code yet.
+  /// Defaults to false so accounts from before verification existed (and Google/Apple ones) count as verified.
+  emailPending  Boolean  @default(false)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -49,6 +52,8 @@ model User {
   passwordResets PasswordReset[]
   auditLogs      AuditLog[]
   payments       Payment[]
+  loans          LoanEntry[]
+  emailCodes     EmailCode[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -122,6 +127,10 @@ model Expense {
   amount      Float
   /// Calendar date stored as UTC midnight
   expenseDate DateTime
+  /// Money source: "CASH" (cash in hand) or "BANK". Rows from before this existed are cash in hand.
+  sourceType  String   @default("CASH")
+  /// Bank name when sourceType = "BANK" (optional, e.g. "SBI")
+  bankName    String?
   description String?
   notes       String?
   createdAt   DateTime @default(now())
@@ -171,6 +180,10 @@ model CashEntry {
   title     String
   /// Major currency units, rounded to 2 decimals
   amount    Float
+  /// Where the money is kept: "CASH" (cash in hand) or "BANK". Rows from before this existed are cash in hand.
+  sourceType String  @default("CASH")
+  /// Bank name when sourceType = "BANK" (optional, e.g. "SBI", "HDFC")
+  bankName  String?
   /// Calendar dates stored as UTC midnight (inclusive)
   startDate DateTime
   endDate   DateTime
@@ -275,6 +288,8 @@ model Payment {
   currency    String    @default("INR")
   /// created | paid | failed
   status      String    @default("created")
+  /// Plan id bought (see src/lib/plans.ts). Null = "yearly" (payments from before plans existed).
+  plan        String?
   method      String?
   /// The year of access this payment bought
   periodStart DateTime?
@@ -282,6 +297,47 @@ model Payment {
   paidAt      DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+}
+
+/// Money borrowed from or lent to someone (Account page). Not deducted from cash in hand.
+model LoanEntry {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "BORROWED" (you owe them) | "LENT" (they owe you)
+  type      String
+  /// The other person
+  person    String
+  /// Major currency units, rounded to 2 decimals
+  amount    Float
+  /// Calendar date stored as UTC midnight
+  loanDate  DateTime
+  dueDate   DateTime?
+  /// Fully paid back
+  settled   Boolean   @default(false)
+  /// Paid back so far (major units)
+  repaid    Float     @default(0)
+  note      String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, type])
+  @@index([userId, loanDate])
+}
+
+/// One-time codes that confirm a new account's email address. Only a hash of the code is stored.
+model EmailCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  /// Wrong guesses for this code (it stops working after 5)
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])
 }

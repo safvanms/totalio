@@ -53,6 +53,8 @@ export function useCashPosition(asOf?: string) {
     position,
     series,
     entries,
+    /** Expenses of the active period (for the per-account balances) */
+    points,
     loading: cash.isLoading || (!!cashWindow && pts.isLoading),
     error: cash.error ?? pts.error,
   };

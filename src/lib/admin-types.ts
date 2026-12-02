@@ -14,7 +14,20 @@ export interface AdminUserRow {
   totalSpent: number;
   currency: string;
   lastExpenseAt: string | null;
+  /** subscribed = paid and active · limit = free plan used up, never paid · expired = paid year ran out · free = still on the free plan */
+  planState: AdminPlanState;
+  paidUntil: string | null;
+  /** Latest sign-in or change made in the app */
+  lastActiveAt: string | null;
+  /** Different days with changes (expenses, money, categories…) in the last 14 days */
+  activeDays14: number;
+  /** Paid in total (smallest unit, Razorpay only) */
+  paidTotal: number;
+  /** Signed up with email and hasn't confirmed it yet */
+  emailPending: boolean;
 }
+
+export type AdminPlanState = "subscribed" | "limit" | "expired" | "free";
 
 export interface AdminSession {
   id: string;
@@ -72,10 +85,39 @@ export interface AdminTotals {
   locked: number;
   activeLast30: number;
   newLast30: number;
+  newLast7: number;
   expenses: number;
+  subscribed: number;
+  limit: number;
+  expired: number;
+  free: number;
+  frequent: number;
+  sleeping: number;
+  dormant: number;
+  earnings: {
+    /** smallest unit (paise) */
+    total: number;
+    thisMonth: number;
+    payments: number;
+    payingUsers: number;
+    currency: string;
+  };
 }
 
-export type AdminFilter = "all" | "suspended" | "locked" | "active" | "inactive";
+export type AdminFilter =
+  | "all"
+  | "suspended"
+  | "locked"
+  | "active"
+  | "inactive"
+  | "subscribed"
+  | "limit"
+  | "expired"
+  | "free"
+  | "frequent"
+  | "sleeping"
+  | "dormant"
+  | "new";
 export type AdminSort = "newest" | "oldest" | "name" | "lastLogin" | "expenses";
 
 export interface AdminUserList {

@@ -107,7 +107,7 @@ function FormError({ message }: { message?: string | null }) {
 }
 
 /** Full navigation (not router.push) so every cached query starts fresh for this account. */
-const enterApp = () => window.location.assign("/dashboard");
+const enterApp = (to = "/dashboard") => window.location.assign(to);
 
 /**
  * Busy state for auth forms: true while the API call runs AND after it
@@ -118,9 +118,9 @@ function useAuthSubmit() {
   const [redirecting, setRedirecting] = useState(false);
   return {
     redirecting,
-    succeed: () => {
+    succeed: (to?: string) => {
       setRedirecting(true);
-      enterApp();
+      enterApp(to);
     },
   };
 }
@@ -217,8 +217,9 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
   const busy = form.formState.isSubmitting || redirecting;
   const onSubmit = form.handleSubmit(async (v) => {
     try {
-      await api("/api/auth/signup", { method: "POST", json: v });
-      succeed();
+      const r = await api<{ emailPending?: boolean }>("/api/auth/signup", { method: "POST", json: v });
+      // New accounts confirm their email with a code first.
+      succeed(r.emailPending ? "/verify-email" : undefined);
     } catch (e) {
       const msg = errorMessage(e);
       if (/email/i.test(msg)) form.setError("email", { message: msg });
@@ -276,7 +277,7 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
         </Field>
         <FormError message={err.root?.message} />
         <Button type="submit" size="lg" className="w-full !mt-5" loading={busy}>
-          {redirecting ? "Opening your dashboard…" : busy ? "Creating account…" : "Create account"}
+          {redirecting ? "Almost there…" : busy ? "Creating account…" : "Create account"}
         </Button>
         </fieldset>
       </form>

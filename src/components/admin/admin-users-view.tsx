@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
+  Activity,
+  BadgeCheck,
   Ban,
+  CalendarX,
   Eye,
+  Hourglass,
+  IndianRupee,
+  Moon,
+  Sparkles,
+  TimerOff,
   LogIn,
   LogOut,
   MoreHorizontal,
@@ -19,14 +27,15 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, Input, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
-import { Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge, Card, Input, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/overlays";
-import { EmptyState, ErrorState, PageHeader, StatCard } from "@/components/shared/common";
+import { EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
 import { Pagination } from "@/components/shared/pagination";
 import { LinkPendingOverlay } from "@/components/shared/link-pending";
 import { errorMessage } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
+import { priceLabel } from "@/lib/billing";
 import type { AdminFilter, AdminSort, AdminUserRow } from "@/lib/admin-types";
 import {
   Avatar,
@@ -42,13 +51,80 @@ import {
 } from "./admin-shared";
 import { openAccount } from "./open-account";
 
-const FILTERS: { value: AdminFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Inactive" },
+const FILTERS: { value: AdminFilter; label: string; hint?: string }[] = [
+  { value: "all", label: "All users" },
+  { value: "subscribed", label: "Subscribed", hint: "Paid plan active right now" },
+  { value: "limit", label: "Limit reached, not subscribed", hint: "Free plan used up and never paid" },
+  { value: "expired", label: "Plan expired", hint: "Paid before; the year has run out" },
+  { value: "free", label: "On free plan", hint: "Still within the free days or entries" },
+  { value: "frequent", label: "Frequent users", hint: "Used the app on 4+ different days in the last 14" },
+  { value: "sleeping", label: "Sleeping users", hint: "Signed up but never added anything" },
+  { value: "dormant", label: "Dormant (30 days)", hint: "Used the app before, nothing in the last 30 days" },
+  { value: "new", label: "New (7 days)", hint: "Signed up in the last 7 days" },
+  { value: "active", label: "Signed in (30 days)" },
+  { value: "inactive", label: "Not signed in (30 days)" },
   { value: "suspended", label: "Suspended" },
   { value: "locked", label: "Locked" },
 ];
+
+const PLAN_BADGE: Record<AdminUserRow["planState"], { label: string; variant: "success" | "warning" | "destructive" | "secondary" }> = {
+  subscribed: { label: "Subscribed", variant: "success" },
+  limit: { label: "Limit reached", variant: "warning" },
+  expired: { label: "Expired", variant: "destructive" },
+  free: { label: "Free", variant: "secondary" },
+};
+
+/** A summary card that, when clicked, shows the matching users in the list below. */
+function SegmentCard({
+  label,
+  value,
+  sub,
+  icon: Icon,
+  tone,
+  active,
+  loading,
+  onClick,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  icon: React.ComponentType<{ className?: string }>;
+  tone: string;
+  active?: boolean;
+  loading?: boolean;
+  onClick?: () => void;
+}) {
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-xs font-medium leading-snug text-muted-foreground sm:text-[13px]">{label}</p>
+        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 sm:rounded-xl", tone)}>
+          <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+        </span>
+      </div>
+      {loading ? (
+        <Skeleton className="mt-2 h-7 w-16" />
+      ) : (
+        <div className="mt-auto min-w-0 pt-1">
+          <div className="truncate text-xl font-semibold tracking-tight sm:text-2xl">{value}</div>
+          {sub && <div className="mt-0.5 truncate text-[11px] text-muted-foreground sm:text-xs">{sub}</div>}
+        </div>
+      )}
+    </>
+  );
+  const cls = cn(
+    "flex min-w-0 flex-col rounded-xl border bg-card p-3 text-left shadow-elevated transition-[box-shadow,border-color] xs:p-4 sm:p-5",
+    onClick && "hover:shadow-elevated-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    active && "border-primary ring-1 ring-primary",
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-pressed={active} className={cls}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
 
 const SORTS: { value: AdminSort; label: string }[] = [
   { value: "newest", label: "Newest first" },
@@ -71,19 +147,70 @@ export function AdminUsersView() {
 
   const set = (patch: Partial<AdminListQuery>) => setQuery((q) => ({ ...q, page: 1, ...patch }));
   const t = data?.totals;
+  const listRef = useRef<HTMLDivElement>(null);
+  /** Card click: show that group in the list (click again for everyone). */
+  const show = (filter: AdminFilter) => {
+    set({ filter: query.filter === filter ? "all" : filter });
+    requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+  const pct = (n: number) => (t?.users ? `${Math.round((n / t.users) * 100)}% of users` : undefined);
+  const inr = (paise: number) => priceLabel(paise, t?.earnings.currency ?? "INR");
+  const activeFilter = FILTERS.find((f) => f.value === query.filter);
 
   return (
     <>
       <PageHeader title="Users" />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        <StatCard label="Total users" value={t?.users.toLocaleString() ?? "—"} sub={t ? `+${t.newLast30} in the last 30 days` : undefined} icon={Users} loading={isLoading} />
-        <StatCard label="Active (30 days)" value={t?.activeLast30.toLocaleString() ?? "—"} sub={t ? `${t.users ? Math.round((t.activeLast30 / t.users) * 100) : 0}% of users` : undefined} icon={UserCheck} tone="success" loading={isLoading} />
-        <StatCard label="Expenses" value={t?.expenses.toLocaleString() ?? "—"} sub="Across all users" icon={Receipt} tone="violet" loading={isLoading} />
-        <StatCard label="Suspended" value={t?.suspended.toLocaleString() ?? "—"} sub={t ? `${t.locked} locked right now` : undefined} icon={Ban} tone="rose" loading={isLoading} />
+      {/* Earnings */}
+      <div className="mb-3 grid grid-cols-2 gap-3 sm:mb-5 sm:gap-5 lg:grid-cols-4">
+        <div className="col-span-2 flex flex-col justify-between gap-3 rounded-2xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 p-4 text-white shadow-lg shadow-violet-600/25 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-white/85">Total earnings</p>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
+              <IndianRupee className="h-[18px] w-[18px]" />
+            </span>
+          </div>
+          {isLoading ? (
+            <Skeleton className="h-9 w-40 bg-white/20" />
+          ) : (
+            <p className="text-3xl font-bold tracking-tight sm:text-[34px]">{t ? inr(t.earnings.total) : "—"}</p>
+          )}
+          <p className="text-xs text-white/80">
+            {t ? `${inr(t.earnings.thisMonth)} this month · ${pluralize(t.earnings.payments, "payment")} from ${pluralize(t.earnings.payingUsers, "user")}` : " "}
+          </p>
+        </div>
+        <SegmentCard label="Total users" value={t?.users.toLocaleString() ?? "—"} sub={t ? `+${t.newLast30} in the last 30 days` : undefined} icon={Users} tone="bg-primary/10 text-primary" active={query.filter === "all"} loading={isLoading} onClick={() => set({ filter: "all" })} />
+        <SegmentCard label="Expenses" value={t?.expenses.toLocaleString() ?? "—"} sub="Across all users" icon={Receipt} tone="bg-violet-500/10 text-violet-600 dark:text-violet-400" loading={isLoading} />
       </div>
 
-      <Card className="overflow-hidden">
+      {/* Plans */}
+      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Plans</h2>
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+        <SegmentCard label="Subscribed" value={t?.subscribed.toLocaleString() ?? "—"} sub={t ? pct(t.subscribed) : undefined} icon={BadgeCheck} tone="bg-success/10 text-success" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
+        <SegmentCard label="Limit reached, not subscribed" value={t?.limit.toLocaleString() ?? "—"} sub="Free plan used up, never paid" icon={Hourglass} tone="bg-amber-500/10 text-amber-600 dark:text-amber-400" active={query.filter === "limit"} loading={isLoading} onClick={() => show("limit")} />
+        <SegmentCard label="Plan expired" value={t?.expired.toLocaleString() ?? "—"} sub="Paid before, not renewed" icon={CalendarX} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "expired"} loading={isLoading} onClick={() => show("expired")} />
+        <SegmentCard label="On free plan" value={t?.free.toLocaleString() ?? "—"} sub="Still within free limits" icon={Sparkles} tone="bg-sky-500/10 text-sky-600 dark:text-sky-400" active={query.filter === "free"} loading={isLoading} onClick={() => show("free")} />
+      </div>
+
+      {/* Activity */}
+      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Activity</h2>
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-6">
+        <SegmentCard label="Frequent users" value={t?.frequent.toLocaleString() ?? "—"} sub="4+ active days in 14" icon={Activity} tone="bg-success/10 text-success" active={query.filter === "frequent"} loading={isLoading} onClick={() => show("frequent")} />
+        <SegmentCard label="Signed in (30 days)" value={t?.activeLast30.toLocaleString() ?? "—"} sub={t ? pct(t.activeLast30) : undefined} icon={UserCheck} tone="bg-primary/10 text-primary" active={query.filter === "active"} loading={isLoading} onClick={() => show("active")} />
+        <SegmentCard label="New (7 days)" value={t?.newLast7.toLocaleString() ?? "—"} sub="Recent sign-ups" icon={UserPlus} tone="bg-violet-500/10 text-violet-600 dark:text-violet-400" active={query.filter === "new"} loading={isLoading} onClick={() => show("new")} />
+        <SegmentCard label="Sleeping users" value={t?.sleeping.toLocaleString() ?? "—"} sub="Signed up, never added anything" icon={Moon} tone="bg-slate-500/10 text-slate-600 dark:text-slate-300" active={query.filter === "sleeping"} loading={isLoading} onClick={() => show("sleeping")} />
+        <SegmentCard label="Dormant (30 days)" value={t?.dormant.toLocaleString() ?? "—"} sub="Used before, quiet for 30 days" icon={TimerOff} tone="bg-amber-500/10 text-amber-600 dark:text-amber-400" active={query.filter === "dormant"} loading={isLoading} onClick={() => show("dormant")} />
+        <SegmentCard label="Suspended" value={t?.suspended.toLocaleString() ?? "—"} sub={t ? `${t.locked} locked right now` : undefined} icon={Ban} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "suspended"} loading={isLoading} onClick={() => show("suspended")} />
+      </div>
+
+      <Card ref={listRef} className="scroll-mt-20 overflow-hidden">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b px-3 pt-3 sm:px-4 sm:pt-4">
+          <p className="font-semibold">
+            {activeFilter?.label ?? "All users"}
+            {data && <span className="ml-2 text-sm font-normal text-muted-foreground">{data.total.toLocaleString()}</span>}
+          </p>
+          {activeFilter?.hint && <p className="pb-3 text-xs text-muted-foreground sm:pb-4">{activeFilter.hint}</p>}
+        </div>
         <div className="flex flex-col gap-2.5 border-b p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative min-w-0 lg:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -95,7 +222,18 @@ export function AdminUsersView() {
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center">
-            <Segmented ariaLabel="Filter users" value={query.filter} onChange={(v) => set({ filter: v })} options={FILTERS} className="grid w-full grid-cols-3 sm:inline-flex sm:w-auto" />
+            <Select value={query.filter} onValueChange={(v) => set({ filter: v as AdminFilter })}>
+              <SelectTrigger className="sm:w-60" aria-label="Show users">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FILTERS.map((f) => (
+                  <SelectItem key={f.value} value={f.value}>
+                    {f.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Select value={query.sort} onValueChange={(v) => set({ sort: v as AdminSort })}>
               <SelectTrigger className="sm:w-44" aria-label="Sort users">
                 <SelectValue />
@@ -135,8 +273,8 @@ export function AdminUsersView() {
                   <TableRow>
                     <TableHead className="min-w-[16rem]">User</TableHead>
                     <TableHead className="text-right">Expenses</TableHead>
-                    <TableHead className="text-right">Categories</TableHead>
-                    <TableHead>Last sign-in</TableHead>
+                    <TableHead>Plan</TableHead>
+                    <TableHead>Last active</TableHead>
                     <TableHead>Joined</TableHead>
                     <TableHead className="w-12">
                       <span className="sr-only">Actions</span>
@@ -167,10 +305,15 @@ export function AdminUsersView() {
                         <div className="font-medium">{u.expenseCount.toLocaleString()}</div>
                         <div className="text-xs text-muted-foreground">{money(u.totalSpent, u.currency)}</div>
                       </TableCell>
-                      <TableCell className="text-right tabular">{u.categoryCount.toLocaleString()}</TableCell>
                       <TableCell>
-                        <span title={fullDate(u.lastLoginAt, true)}>{relativeTime(u.lastLoginAt)}</span>
-                        {u.activeSessions > 0 && <div className="text-xs text-muted-foreground">{pluralize(u.activeSessions, "device")} signed in</div>}
+                        <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>
+                        {u.planState === "subscribed" && u.paidUntil && <div className="mt-1 text-xs text-muted-foreground">until {fullDate(u.paidUntil)}</div>}
+                      </TableCell>
+                      <TableCell>
+                        <span title={fullDate(u.lastActiveAt, true)}>{relativeTime(u.lastActiveAt)}</span>
+                        <div className="text-xs text-muted-foreground">
+                          {u.activeDays14 ? `${pluralize(u.activeDays14, "active day")} in 14` : `signed in ${relativeTime(u.lastLoginAt)}`}
+                        </div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-muted-foreground">{fullDate(u.createdAt)}</TableCell>
                       <TableCell>
@@ -194,7 +337,10 @@ export function AdminUsersView() {
                         <LinkPendingOverlay label="Opening…" />
                       </Link>
                       <p className="truncate text-xs text-muted-foreground">{u.email}</p>
-                      <UserBadges user={u} className="mt-1.5 flex flex-wrap items-center gap-1 empty:hidden" />
+                      <span className="mt-1.5 flex flex-wrap items-center gap-1">
+                        <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>
+                        <UserBadges user={u} className="contents" />
+                      </span>
                     </div>
                     <div className="relative z-10 -mr-2 -mt-1">
                       <UserRowActions user={u} />
@@ -210,8 +356,8 @@ export function AdminUsersView() {
                       <dd className="truncate font-medium tabular">{money(u.totalSpent, u.currency)}</dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="text-muted-foreground">Last sign-in</dt>
-                      <dd className="truncate font-medium">{relativeTime(u.lastLoginAt)}</dd>
+                      <dt className="text-muted-foreground">Last active</dt>
+                      <dd className="truncate font-medium">{relativeTime(u.lastActiveAt)}</dd>
                     </div>
                   </dl>
                 </li>

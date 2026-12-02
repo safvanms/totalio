@@ -1,22 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalDoc, Mail, Section } from "@/components/legal/legal";
-import { price } from "@/lib/server/billing";
+import { plans as getPlans } from "@/lib/server/billing";
+import { durationLabel } from "@/lib/plans";
 import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
 import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Terms & Conditions" };
 
 export default function TermsPage() {
-  const p = price();
+  const offers = getPlans();
   const hasFree = FREE_DAYS > 0 || FREE_ENTRIES > 0;
   return (
     <LegalDoc
       title="Terms & Conditions"
       intro={
         <p>
-          These terms apply to your use of {SITE.name} ({SITE.url}), a personal expense tracking web application operated by {SITE.owner}, {SITE.country} (&ldquo;we&rdquo;,
-          &ldquo;us&rdquo;). By creating an account or using {SITE.name}, you agree to these terms. If you don&apos;t agree, please don&apos;t use the service.
+          These terms apply to your use of {SITE.name} ({SITE.url}), a personal expense tracking web application based in {SITE.country} (&ldquo;{SITE.owner}&rdquo;,
+          &ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or using {SITE.name}, you agree to these terms. If you don&apos;t agree, please don&apos;t use the service.
         </p>
       }
     >
@@ -44,8 +45,24 @@ export default function TermsPage() {
             </li>
           )}
           <li>
-            <strong>Yearly plan:</strong> {p.label} for 1 year of full access, starting on the date of payment. The price is in Indian Rupees and includes all charges.
-            Current pricing is always shown on the <Link href="/pricing">pricing page</Link> and before you pay.
+            <strong>Paid plans:</strong>{" "}
+            {offers.map((o, i) => (
+              <span key={o.id}>
+                {i > 0 && "; "}
+                {o.name}: {o.label} for {durationLabel(o.months)} of full access
+              </span>
+            ))}
+            , starting on the date of payment. Prices are in Indian Rupees and include all charges. We may offer more plans in future; current plans and prices are always
+            shown on the <Link href="/pricing">pricing page</Link> and before you pay.
+          </li>
+          <li>
+            <strong>Validity:</strong> each payment lets you use {SITE.name} for the period of the plan you chose, from the date of payment (the yearly plan: one year,
+            {" "}{SITE.planDays} days). Renewing early adds the new period after the current one ends, so no days are lost. Unused time can&apos;t be transferred, paused
+            or exchanged for money.
+          </li>
+          <li>
+            <strong>Agreement at payment:</strong> before paying you are asked to confirm that you have read and agree to these terms and the{" "}
+            <Link href="/refunds">Refund &amp; Cancellation Policy</Link>.
           </li>
           <li>Payments are processed by Razorpay Software Pvt. Ltd. We never see or store your card, UPI or bank details.</li>
           <li>
@@ -57,7 +74,9 @@ export default function TermsPage() {
 
       <Section title="4. Refunds and cancellation">
         <p>
-          Refunds and cancellation are covered by our <Link href="/refunds">Refund &amp; Cancellation Policy</Link>, which forms part of these terms.
+          Because our plans are priced deliberately low, <strong>all payments are final and non-refundable</strong>, including requests made within 7 days of
+          payment. Please use the free plan to try {SITE.name} fully before you pay. Duplicate charges and payments taken by mistake are always returned. The details are
+          in our <Link href="/refunds">Refund &amp; Cancellation Policy</Link>, which forms part of these terms.
         </p>
       </Section>
 
