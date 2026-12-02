@@ -15,6 +15,7 @@ import {
   MoreHorizontal,
   Plane,
   ShoppingBag,
+  Sparkles,
   Smartphone,
   UtensilsCrossed,
   Wallet,
@@ -29,8 +30,14 @@ import { SITE } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: { absolute: "Totalio · Personal expense tracker" },
-  description: "Track every expense, see what's left in cash and in each bank, and understand where your money goes with simple charts and reports.",
+  title: { absolute: "Totalio · AI-powered personal expense tracker" },
+  description: "An AI-powered expense tracker. Track every expense, see what's left in cash and in each bank, and understand where your money goes with simple charts and reports.",
+};
+
+const AI_FEATURE = {
+  icon: Sparkles,
+  title: "AI-powered insights",
+  text: "Get plain-language summaries of where your money went, spot unusual spending early, and see smart tips to help you save more each month.",
 };
 
 const FEATURES = [
@@ -147,11 +154,14 @@ export default async function LandingPage() {
           <div className="pointer-events-none absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl" aria-hidden />
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:py-24">
             <div className="text-center lg:text-left">
+              <span className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-medium text-primary">
+                <Sparkles className="h-3.5 w-3.5" /> AI Powered
+              </span>
               <h1 className="text-balance text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
                 Every expense, <span className="bg-gradient-to-r from-indigo-500 to-violet-600 bg-clip-text text-transparent">totalled</span> the way you think.
               </h1>
               <p className="mx-auto mt-5 max-w-xl text-balance text-base text-muted-foreground sm:text-lg lg:mx-0">
-                {SITE.name} is a simple personal expense tracker. Add your income, log what you spend, and always know what&apos;s left in cash and in each bank.
+                {SITE.name} is an AI-powered personal expense tracker. Add your income, log what you spend, and always know what&apos;s left in cash and in each bank, with smart insights on where your money goes.
               </p>
               <div className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center lg:justify-start">
                 <Button asChild size="lg" className="w-full px-3 sm:w-auto sm:px-8">
@@ -181,8 +191,17 @@ export default async function LandingPage() {
         <section className="border-t bg-muted/30">
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <h2 className="text-balance text-center text-2xl font-semibold tracking-tight sm:text-3xl">Everything you need, nothing you don&apos;t</h2>
-            <p className="mx-auto mt-3 max-w-xl text-balance text-center text-muted-foreground">Built for everyday use on your phone, tablet and computer.</p>
+            <p className="mx-auto mt-3 max-w-xl text-balance text-center text-muted-foreground">Powered by AI and built for everyday use on your phone, tablet and computer.</p>
             <ul className="mt-8 grid grid-cols-2 gap-3 sm:mt-10 sm:gap-4 lg:grid-cols-3">
+              <li className="col-span-2 flex min-w-0 flex-col gap-3 rounded-2xl border border-violet-500/30 bg-gradient-to-br from-indigo-500/10 via-violet-500/10 to-transparent p-4 shadow-elevated sm:flex-row sm:items-center sm:gap-5 sm:p-6 lg:col-span-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow sm:h-12 sm:w-12">
+                  <AI_FEATURE.icon className="h-5 w-5 sm:h-6 sm:w-6" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold leading-snug sm:text-base">{AI_FEATURE.title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{AI_FEATURE.text}</p>
+                </div>
+              </li>
               {FEATURES.map((f) => (
                 <li key={f.title} className="min-w-0 rounded-2xl border bg-card p-3.5 shadow-elevated sm:p-5">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl sm:h-10 sm:w-10 bg-primary/10 text-primary">
