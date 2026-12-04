@@ -209,8 +209,9 @@ export default function ExpensesByCategoryPage() {
         {/* Selected category entries */}
         {selected && (
           <Card className="min-w-0 overflow-hidden">
-            <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-center gap-3">
+            {/* Name on the left, the highlighted total on the right (on every screen size). */}
+            <div className="flex items-start justify-between gap-3 border-b p-4">
+              <div className="flex min-w-0 items-start gap-3">
                 <CategoryIcon icon={selected.icon} color={selected.color} size="md" />
                 <div className="min-w-0">
                   <p className="truncate font-semibold" title={selected.name}>
@@ -220,27 +221,24 @@ export default function ExpensesByCategoryPage() {
                   <p className="text-xs text-muted-foreground">
                     {pluralize(counts.get(selected.id) ?? 0, "entry", "entries")} · {formatPercent(grand ? ((totals.get(selected.id) ?? 0) / grand) * 100 : 0)} of spending
                   </p>
+                  <Link
+                    href={`/categories/${selected.id}`}
+                    className="mt-1.5 inline-flex items-center gap-1 rounded text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Details <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-3 sm:justify-end">
-                {/* The category total, highlighted */}
-                <div
-                  className="rounded-xl border px-3.5 py-2 text-right shadow-sm"
-                  style={{ borderColor: `${selected.color}55`, background: `linear-gradient(135deg, ${selected.color}1f, ${selected.color}0a)` }}
-                >
-                  <p className="flex items-center justify-end gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: selected.color }} aria-hidden />
-                    {t.Category} total
-                  </p>
-                  <p className="tabular text-xl font-bold leading-tight sm:text-2xl">
-                    {money(totals.get(selected.id) ?? 0)}
-                  </p>
-                </div>
-                <Button asChild variant="ghost" size="sm">
-                  <Link href={`/categories/${selected.id}`}>
-                    Details <ArrowUpRight />
-                  </Link>
-                </Button>
+              {/* The category total, highlighted */}
+              <div
+                className="shrink-0 rounded-xl border px-3 py-1.5 text-right shadow-sm sm:px-3.5 sm:py-2"
+                style={{ borderColor: `${selected.color}55`, background: `linear-gradient(135deg, ${selected.color}1f, ${selected.color}0a)` }}
+              >
+                <p className="flex items-center justify-end gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground sm:text-[11px]">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: selected.color }} aria-hidden />
+                  Total
+                </p>
+                <p className="tabular text-lg font-bold leading-tight sm:text-2xl">{money(totals.get(selected.id) ?? 0)}</p>
               </div>
             </div>
 
