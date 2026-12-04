@@ -6,7 +6,7 @@ import { enabledProviders } from "@/lib/server/oauth";
 
 export const metadata: Metadata = {
   title: "Create your free account",
-  description: "Create a free Totalio account in under a minute. Track daily expenses, income, cash and bank balances, and loans, with charts and reports.",
+  description: "Create a free Totalio account in under a minute. Track personal and business expenses, income, cash and bank balances, and loans, with charts and reports.",
   alternates: { canonical: "/signup" },
 };
 

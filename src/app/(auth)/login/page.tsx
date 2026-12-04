@@ -5,7 +5,7 @@ import { emailAvailable } from "@/lib/server/email";
 
 export const metadata: Metadata = {
   title: "Sign in",
-  description: "Sign in to Totalio to track your expenses, cash and bank balances, and see where your money goes.",
+  description: "Sign in to Totalio to manage your personal and business money: expenses, income, cash and bank balances, and reports.",
   alternates: { canonical: "/login" },
 };
 

@@ -4,7 +4,7 @@ import { ArrowRight, CheckCircle2, Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { SITE } from "@/lib/site";
-import { BrandLogo } from "@/components/shared/brand-logo";
+import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 
 export const metadata: Metadata = { title: "Account deleted", robots: { index: false } };
 
@@ -19,7 +19,7 @@ export default function GoodbyePage() {
         <div className="w-full max-w-md text-center">
           <Link href="/" className="inline-flex items-center gap-2.5" aria-label={SITE.name}>
             <BrandLogo className="h-10 w-10" />
-            <span className="text-lg font-semibold tracking-tight">{SITE.name}</span>
+            <BrandWordmark className="text-lg" />
           </Link>
 
           <div className="mt-8 rounded-3xl border bg-card/80 p-6 shadow-sm backdrop-blur sm:p-8">

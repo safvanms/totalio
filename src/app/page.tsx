@@ -10,13 +10,13 @@ import { startingPrice } from "@/lib/plans";
 import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
 import { RETENTION_MONTHS } from "@/lib/dates";
 import { SITE } from "@/lib/site";
-import { BrandLogo } from "@/components/shared/brand-logo";
+import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: { absolute: "Totalio · Personal Expense Tracker & Budget App for India" },
+  title: { absolute: "Totalio · Personal & Business Expense Tracker and Money Manager for India" },
   description:
-    "Totalio is a simple, AI-powered expense tracker for India. Track daily expenses and income, see what's left in cash and in each bank, manage loans, and understand where your money goes with charts and reports. Start free.",
+    "Totalio is a simple, AI-powered expense tracker and money manager for India, for your personal money and your business. Track daily expenses and income, cash and bank balances, borrowing and lending, with ledgers, charts and reports. Totalio Business is end-to-end encrypted. Start free.",
   alternates: { canonical: "/" },
   // Page-level openGraph replaces the root one, so the shared fields are repeated here.
   openGraph: {
@@ -24,8 +24,9 @@ export const metadata: Metadata = {
     siteName: "Totalio",
     locale: "en_IN",
     url: "/",
-    title: "Totalio · Personal Expense Tracker & Budget App for India",
-    description: "Track daily expenses, cash and bank balances and loans, and see where your money goes with simple charts and reports. Start free.",
+    title: "Totalio · Personal & Business Expense Tracker and Money Manager",
+    description:
+      "Manage personal and business money in one place: expenses, income, cash and bank balances, borrowing and lending, ledgers, charts and reports. Business plan is end-to-end encrypted. Start free.",
   },
 };
 
@@ -34,7 +35,11 @@ function faqs(priceLine: string, hasFree: boolean) {
   return [
     {
       q: "What is Totalio?",
-      a: `${SITE.name} is a personal expense tracker. You add your income and log what you spend, and it shows what's left in cash and in each bank account, your top categories, monthly totals and trends.`,
+      a: `${SITE.name} is an expense tracker and money manager for personal and business use. You add your income and log what you spend, and it shows what's left in cash and in each bank account, your top categories, monthly totals and trends.`,
+    },
+    {
+      q: "Can I use Totalio for my business?",
+      a: `Yes. Totalio Business is made for entrepreneurs, shops and small businesses: organise money into ledgers and groups, track business income and expenses, cash and bank balances, and see reports. Your business data is end-to-end encrypted, so not even ${SITE.name} can read it.`,
     },
     {
       q: "Is Totalio free?",
@@ -75,7 +80,8 @@ function structuredData(offers: ReturnType<typeof getPlans>, faq: { q: string; a
         url: SITE.url,
         applicationCategory: "FinanceApplication",
         operatingSystem: "Web, Android, iOS, Windows, macOS",
-        description: "Personal expense tracker: track daily expenses, cash and bank balances and loans, with charts and reports.",
+        description:
+          "Expense tracker and money manager for personal and business use: track expenses and income, cash and bank balances, borrowing and lending, with ledgers, charts and reports. Totalio Business is end-to-end encrypted.",
         publisher: { "@id": orgId },
         offers: offers.map((p) => ({
           "@type": "Offer",
@@ -118,9 +124,7 @@ function Logo() {
   return (
     <Link href="/" className="flex items-center gap-2.5" aria-label={`${SITE.name} home`}>
       <BrandLogo className="h-9 w-9" />
-      <span className="text-lg font-semibold tracking-tight">
-        Total<span className="text-primary">io</span>
-      </span>
+      <BrandWordmark className="text-lg" />
     </Link>
   );
 }

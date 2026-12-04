@@ -1,1 +1,1 @@
-Totalio: personal expense tracking with dashboards, formulas and reports
+Totalio: personal and business expense tracking and money management, with dashboards, ledgers and reports

@@ -72,6 +72,7 @@ import {
   UserBadges,
 } from "./admin-shared";
 import { openAccount } from "./open-account";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { AuditLogCard } from "./admin-audit-log";
 
 export function AdminUserDetailView({ id }: { id: string }) {
@@ -663,9 +664,132 @@ export function AdminUserDetailSkeleton() {
 
 /* Plan & payments ---------------------------------------------------------------- */
 
+const newSum = () => {
+  const a = 10 + Math.floor(Math.random() * 40);
+  const b = 10 + Math.floor(Math.random() * 40);
+  return { a, b };
+};
+
+/**
+ * Giving a plan is one click away, so it asks first: answer a small sum
+ * (e.g. 17 + 30), then Confirm. A wrong answer brings a new sum.
+ */
+function PlanConfirmDialog({
+  kind,
+  userName,
+  current,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  kind: "yearly" | "business" | null;
+  userName: string;
+  current: "general" | "business" | null;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [sum, setSum] = useState(newSum);
+  const [answer, setAnswer] = useState("");
+  const [solved, setSolved] = useState(false);
+  const [wrong, setWrong] = useState(false);
+  const open = kind !== null;
+
+  // A fresh sum every time the dialog opens.
+  useEffect(() => {
+    if (!open) return;
+    setSum(newSum());
+    setAnswer("");
+    setSolved(false);
+    setWrong(false);
+  }, [open]);
+
+  const name = kind === "business" ? "Totalio Business" : "General";
+  const what =
+    kind === "business"
+      ? current === "general"
+        ? "switches them to Business with a fresh 12 months from today"
+        : "gives them 12 months of Totalio Business from today"
+      : current === "business"
+        ? "switches them to General with the same end date; their end-to-end encryption is turned off the next time they unlock"
+        : "gives them 12 months of the General plan from today";
+
+  const check = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (Number(answer.trim()) === sum.a + sum.b) {
+      setSolved(true);
+      setWrong(false);
+    } else {
+      setWrong(true);
+      setSum(newSum());
+      setAnswer("");
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Give the {name} plan?</DialogTitle>
+          <DialogDescription>
+            This {what} for <span className="font-medium text-foreground">{userName}</span>.
+          </DialogDescription>
+        </DialogHeader>
+        {solved ? (
+          <>
+            <DialogBody>
+              <p className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2.5 text-sm text-success">
+                <Check className="h-4 w-4 shrink-0" /> Correct. Confirm to give the plan.
+              </p>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={() => void onConfirm()} loading={busy}>
+                Confirm
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <form onSubmit={check}>
+            <DialogBody>
+              <Field
+                label={`To continue, what is ${sum.a} + ${sum.b}?`}
+                htmlFor="plan-sum"
+                error={wrong ? "That's not right. Try this one instead." : undefined}
+              >
+                <Input
+                  id="plan-sum"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  autoFocus
+                  value={answer}
+                  onChange={(e) => setAnswer(e.target.value.replace(/[^\d]/g, "").slice(0, 4))}
+                  placeholder="Answer"
+                />
+              </Field>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onCancel}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!answer}>
+                Check answer
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function PlanCard({ user }: { user: AdminUserDetail }) {
   const act = useAdminAction();
   const [busy, setBusy] = useState<"yearly" | "business" | "end" | null>(null);
+  /** Plan waiting for the "are you sure" check */
+  const [ask, setAsk] = useState<"yearly" | "business" | null>(null);
   const plan = user.plan;
   if (plan.state === "off") return null;
   const current = plan.state === "paid" ? (plan.tier ?? "general") : null;
@@ -708,7 +832,7 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
             variant="outline"
             loading={busy === "yearly"}
             disabled={!!busy || current === "general"}
-            onClick={() => run("yearly")}
+            onClick={() => setAsk("yearly")}
             title={current === "business" ? "Switch to General: same end date, encryption turns off" : "Give 12 months of the General plan"}
           >
             {current === "general" ? <><Check /> On General</> : current ? "Switch to General" : "General plan (₹199)"}
@@ -717,13 +841,26 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
             size="sm"
             loading={busy === "business"}
             disabled={!!busy || current === "business"}
-            onClick={() => run("business")}
+            onClick={() => setAsk("business")}
             title="Give 12 months of Totalio Business from today"
           >
             {current === "business" ? <><Check /> On Business</> : <><Briefcase /> {current ? "Switch to Business" : "Business plan (₹499)"}</>}
           </Button>
         </div>
       </CardHeader>
+      <PlanConfirmDialog
+        kind={ask}
+        userName={user.name}
+        current={current}
+        busy={!!busy}
+        onCancel={() => setAsk(null)}
+        onConfirm={async () => {
+          const kind = ask;
+          if (!kind) return;
+          await run(kind);
+          setAsk(null);
+        }}
+      />
       {user.payments.length > 0 && (
         <CardContent className="pt-0">
           <ul className="divide-y rounded-lg border text-sm">

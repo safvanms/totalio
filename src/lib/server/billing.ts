@@ -264,11 +264,18 @@ async function applyPayment(orderId: string, payment: RzpPayment, source: "check
     console.error(`[billing] amount mismatch for ${orderId}: ${payment.amount} ${payment.currency}`);
     throw new HttpError(400, "The payment amount doesn't match the order.");
   }
+  const userId = row.userId;
+  if (!userId) {
+    // The account was deleted before the payment arrived: keep the record (the money was received), no access to give.
+    await prisma.payment.updateMany({ where: { id: row.id, status: { not: "paid" } }, data: { status: "paid", paymentId: payment.id, method: payment.method ?? null, paidAt: new Date() } });
+    console.error(`[billing] payment ${payment.id} for order ${orderId} belongs to a deleted account`);
+    return null;
+  }
   return prisma.$transaction(async (tx) => {
     // Only one caller (browser or webhook) gets to apply it.
     const claimed = await tx.payment.updateMany({ where: { id: row.id, status: { not: "paid" } }, data: { status: "paid" } });
     if (!claimed.count) return (await tx.payment.findUnique({ where: { id: row.id } }))?.periodEnd ?? null;
-    const user = await tx.user.findUniqueOrThrow({ where: { id: row.userId }, select: { paidUntil: true } });
+    const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { paidUntil: true } });
     const now = new Date();
     const months = planById(row.plan, { all: true })?.months ?? 12;
     const { start, end, paidUntil } = accessPeriod(user.paidUntil, now, months, row.upgrade);
@@ -276,11 +283,11 @@ async function applyPayment(orderId: string, payment: RzpPayment, source: "check
       where: { id: row.id },
       data: { paymentId: payment.id, method: payment.method ?? null, paidAt: now, periodStart: start, periodEnd: end },
     });
-    await tx.user.update({ where: { id: row.userId }, data: { paidUntil } });
+    await tx.user.update({ where: { id: userId }, data: { paidUntil } });
     return paidUntil;
   }).then(async (end) => {
     await audit({
-      userId: row.userId,
+      userId,
       actor: source === "webhook" ? "system" : "user",
       action: "billing.paid",
       entityId: payment.id,

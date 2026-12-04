@@ -13,15 +13,13 @@ import { PasswordInput } from "@/components/auth/auth-forms";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { api, errorMessage } from "@/lib/api-client";
 import { adminLoginSchema, type AdminLoginInput } from "@/lib/validation";
-import { BrandLogo } from "@/components/shared/brand-logo";
+import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 
 function Brand() {
   return (
     <Link href="/admin" className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <BrandLogo className="h-9 w-9" />
-      <span className="truncate text-[17px] font-semibold tracking-tight">
-        Total<span className="text-primary">io</span>
-      </span>
+      <BrandWordmark className="truncate text-[17px]" />
       <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
         <ShieldCheck className="h-3.5 w-3.5" /> Admin
       </span>

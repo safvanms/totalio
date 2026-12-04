@@ -6,6 +6,18 @@ import { cn } from "@/lib/utils";
  * Size it with className (e.g. "h-9 w-9"). Decorative by default; pass `label`
  * when it stands alone.
  */
+/**
+ * The name as it appears next to the logo: "Total" + "io" in the brand colour.
+ * Size and weight come from className; on a violet background pass a lighter accent.
+ */
+export function BrandWordmark({ className, accentClassName = "text-primary" }: { className?: string; accentClassName?: string }) {
+  return (
+    <span className={cn("font-semibold tracking-tight", className)}>
+      Total<span className={accentClassName}>io</span>
+    </span>
+  );
+}
+
 export function BrandLogo({ className, label }: { className?: string; label?: string }) {
   return (
     <img

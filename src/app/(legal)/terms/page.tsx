@@ -8,7 +8,7 @@ import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Terms & Conditions",
-  description: "The terms and conditions for using Totalio, the personal expense tracker, including accounts, plans, payments and data.",
+  description: "The terms and conditions for using Totalio, the personal and business expense tracker, including accounts, plans, payments and data.",
   alternates: { canonical: "/terms" },
 };
 

@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Totalio",
     short_name: "Totalio",
-    description: "Track every expense and see where your money goes.",
+    description: "Track personal and business expenses, income, cash and bank balances, and see where your money goes.",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",

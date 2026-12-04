@@ -177,9 +177,14 @@ export async function filterUsers(query: unknown) {
   const [users, agg, earned, earnedMonth] = await Promise.all([
     prisma.user.findMany({ where: { isDemo: false }, select: USER_SELECT }),
     aggregates(),
-    prisma.payment.aggregate({ where: { status: "paid", provider: "razorpay", user: { isDemo: false } }, _sum: { amount: true }, _count: { _all: true } }),
+    // Payments of deleted accounts still count (they stay, unlinked); only temporary demo accounts are left out.
+    prisma.payment.aggregate({ where: { status: "paid", provider: "razorpay", OR: [{ userId: null }, { user: { isDemo: false } }] }, _sum: { amount: true }, _count: { _all: true } }),
     prisma.payment.aggregate({
-      where: { status: "paid", provider: "razorpay", user: { isDemo: false }, OR: [{ paidAt: { gte: monthStart } }, { paidAt: null, createdAt: { gte: monthStart } }] },
+      where: {
+        status: "paid",
+        provider: "razorpay",
+        AND: [{ OR: [{ userId: null }, { user: { isDemo: false } }] }, { OR: [{ paidAt: { gte: monthStart } }, { paidAt: null, createdAt: { gte: monthStart } }] }],
+      },
       _sum: { amount: true },
     }),
   ]);

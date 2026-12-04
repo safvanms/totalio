@@ -19,7 +19,7 @@ import { errorMessage } from "@/lib/api-client";
 import { Paywall, PlanBanner, useLocked, usePlan } from "@/components/billing/billing";
 import { exitDemo } from "./demo";
 import { WelcomeDemoPrompt } from "./welcome-demo";
-import { BrandLogo } from "@/components/shared/brand-logo";
+import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { BusinessBadge } from "@/components/billing/business-badge";
 import { useTerms, type Terms } from "@/hooks/use-terms";
 import { VaultGate, VaultHeaderMark, useVaultReady } from "@/components/vault/vault-gate";
@@ -100,9 +100,7 @@ function Brand({ compact }: { compact?: boolean }) {
       <BrandLogo className="h-9 w-9" />
       {!compact && (
         <span className="min-w-0 leading-tight">
-          <span className="block truncate text-[17px] font-semibold tracking-tight">
-            Total<span className="text-primary">io</span>
-          </span>
+          <BrandWordmark className="block truncate text-[17px]" />
           {t.business && <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Business</span>}
         </span>
       )}

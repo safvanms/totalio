@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { getCurrentUser } from "@/lib/server/auth";
 import { SITE } from "@/lib/site";
-import { BrandLogo } from "@/components/shared/brand-logo";
+import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { LegalNav } from "@/components/legal/legal-nav";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export default async function LegalLayout({ children }: { children: React.ReactN
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4 sm:h-16 sm:px-6 xl:max-w-6xl">
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <BrandLogo className="h-9 w-9" />
-            <span className="text-lg font-semibold tracking-tight">{SITE.name}</span>
+            <BrandWordmark className="text-lg" />
           </Link>
           {/* Large screens: the name of the page being viewed. */}
           <LegalNav className="ml-auto" />

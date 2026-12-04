@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { BarChart3, Calculator, ShieldCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/server/auth";
 import { LegalLinks } from "@/components/legal/legal";
-import { BrandLogo } from "@/components/shared/brand-logo";
+import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-emerald-400/20 blur-3xl" aria-hidden />
         <div className="relative flex items-center gap-2.5">
           <BrandLogo className="h-10 w-10" />
-          <span className="text-xl font-semibold tracking-tight">Totalio</span>
+          <BrandWordmark className="text-xl" accentClassName="text-violet-200" />
         </div>
         <div className="relative mt-auto max-w-md">
           <h2 className="text-balance text-3xl font-semibold leading-tight tracking-tight xl:text-4xl">Every expense, totalled the way you think.</h2>

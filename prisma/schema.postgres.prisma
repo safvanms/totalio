@@ -290,8 +290,9 @@ model AuditLog {
 /// Razorpay payments for the yearly plan (and access the admin grants).
 model Payment {
   id          String    @id @default(cuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null once the account is deleted: the payment stays, so earnings and records are kept
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   /// "razorpay" or "admin" (granted from /admin)
   provider    String    @default("razorpay")
   /// Razorpay order id (order_…); unique so a payment is applied once

@@ -30,13 +30,14 @@ function siteUrl(): URL {
 }
 
 const description =
-  "Totalio is a simple personal expense tracker and budget app for India. Track daily expenses, cash and bank balances, loans, and see where your money goes with charts and reports.";
+  "Totalio is an expense tracker and money manager for India, for personal and business use. Track daily expenses and income, cash and bank balances, borrowing and lending, with ledgers, charts and reports. Totalio Business adds end-to-end encryption.";
+const title = "Totalio · Personal & Business Expense Tracker and Money Manager";
 
 const indexable = process.env.VERCEL_ENV !== "preview";
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
-  title: { default: "Totalio · Personal expense tracker", template: "%s · Totalio" },
+  title: { default: title, template: "%s · Totalio" },
   description,
   applicationName: "Totalio",
   keywords: [
@@ -52,7 +53,15 @@ export const metadata: Metadata = {
     "track expenses online",
     "cash and bank balance tracker",
     "loan and lending tracker",
+    "business expense tracker",
+    "small business accounting app",
+    "business money management",
+    "income and expense tracker for business",
+    "ledger app",
+    "shop expense tracker",
+    "encrypted finance app",
     "Totalio",
+    "Totalio Business",
   ],
   authors: [{ name: SITE.owner, url: SITE.url }],
   creator: SITE.owner,
@@ -73,14 +82,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "Totalio",
-    title: "Totalio · Personal expense tracker",
+    title,
     description,
     url: "/",
     locale: "en_IN",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Totalio · Personal expense tracker",
+    title,
     description,
   },
   appleWebApp: { title: "Totalio", capable: true, statusBarStyle: "default" },
