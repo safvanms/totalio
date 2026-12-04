@@ -4,6 +4,7 @@ import { badRequest } from "./http";
 import { audit } from "./audit";
 import { EMAIL_LOGO_URL, emailConfigured } from "./email";
 import { filterUsers } from "./admin";
+import { prisma } from "./db";
 import { SITE } from "@/lib/site";
 import { cleanAnnouncement, firstName } from "@/lib/announcement";
 
@@ -31,6 +32,10 @@ export const broadcastSchema = z.object({
     .trim()
     .max(10_000, "The message is too long")
     .refine((m) => cleanAnnouncement(m).length >= 10, "Write the message (the greeting and sign-off are added for you)"),
+  /** Addresses taken out of the chosen group by the admin */
+  exclude: z.array(z.string().trim().toLowerCase().max(254)).max(5000).optional().default([]),
+  /** Addresses the admin added by hand (users or not) */
+  extra: z.array(z.string().trim().toLowerCase().email("One of the added addresses isn't a valid email")).max(500, "Add at most 500 addresses by hand").optional().default([]),
   /** Send only to the support inbox, to check how it looks */
   test: z.boolean().optional().default(false),
 });
@@ -97,6 +102,25 @@ ${paragraphs}
   };
 }
 
+/** The group, minus the addresses the admin removed, plus the ones added by hand (matched to accounts where possible). */
+async function finalRecipients(audience: Audience, exclude: string[], extra: string[]) {
+  const removed = new Set(exclude);
+  const list: { id: string | null; name: string; email: string }[] = (await audienceRecipients(audience))
+    .filter((r) => !removed.has(r.email.toLowerCase()))
+    .map((r) => ({ ...r, id: r.id as string | null }));
+  const have = new Set(list.map((r) => r.email.toLowerCase()));
+  const add = [...new Set(extra)].filter((e) => !have.has(e) && !removed.has(e));
+  if (add.length) {
+    const users = await prisma.user.findMany({ where: { email: { in: add }, isDemo: false }, select: { id: true, name: true, email: true } });
+    const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
+    for (const e of add) {
+      const u = byEmail.get(e);
+      list.push(u ? { id: u.id, name: u.name ?? "", email: u.email } : { id: null, name: "", email: e });
+    }
+  }
+  return list;
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Sends the announcement. Returns how many were accepted by Resend and which failed. */
@@ -107,7 +131,7 @@ export async function sendBroadcast(input: unknown) {
 
   const recipients = v.test
     ? [{ id: null as string | null, name: "Totalio team", email: SITE.email }]
-    : (await audienceRecipients(v.audience)).map((r) => ({ ...r, id: r.id as string | null }));
+    : await finalRecipients(v.audience, v.exclude, v.extra);
   if (!recipients.length) throw badRequest("No users in this group.");
   if (recipients.length > 5000) throw badRequest("That's more than 5,000 people; send to a smaller group.");
 

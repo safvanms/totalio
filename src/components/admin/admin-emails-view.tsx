@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Check, Copy, Download, Eye, Mail, Send, Users } from "lucide-react";
+import { AlertTriangle, Check, Copy, Download, Eye, Mail, Plus, RotateCcw, Search, Send, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -72,8 +72,20 @@ interface AudienceData {
   canSend: boolean;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function AdminEmailsView() {
-  const [audience, setAudience] = useState<Audience>("active");
+  const [audience, setAudienceRaw] = useState<Audience>("active");
+  /** Addresses taken out of the chosen group (reset when the group changes). */
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  /** Addresses added by hand (kept when the group changes). */
+  const [added, setAdded] = useState<string[]>([]);
+  const [addInput, setAddInput] = useState("");
+  const [listQuery, setListQuery] = useState("");
+  const setAudience = (a: Audience) => {
+    setAudienceRaw(a);
+    setRemoved(new Set());
+  };
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
@@ -85,11 +97,62 @@ export function AdminEmailsView() {
     queryFn: () => api<AudienceData>(`/api/admin/broadcast?audience=${audience}`),
   });
   const send = useMutation({
-    mutationFn: (test: boolean) => api<{ sent: number; failed: string[]; test: boolean; dev: boolean }>("/api/admin/broadcast", { method: "POST", json: { audience, subject, message, test } }),
+    mutationFn: (test: boolean) =>
+      api<{ sent: number; failed: string[]; test: boolean; dev: boolean }>("/api/admin/broadcast", {
+        method: "POST",
+        json: { audience, subject, message, test, exclude: [...removed], extra: added },
+      }),
   });
 
-  const count = data.data?.count ?? 0;
-  const emails = data.data?.recipients.map((r) => r.email) ?? [];
+  // The final list: the group, minus removed addresses, plus the ones added by hand.
+  const groupList = data.data?.recipients;
+  const finalList = useMemo(() => {
+    const base = (groupList ?? []).filter((r) => !removed.has(r.email.toLowerCase())).map((r) => ({ ...r, manual: false }));
+    const have = new Set(base.map((r) => r.email.toLowerCase()));
+    return [...base, ...added.filter((e) => !have.has(e) && !removed.has(e)).map((e) => ({ name: "", email: e, manual: true }))];
+  }, [groupList, removed, added]);
+  const removedList = (groupList ?? []).filter((r) => removed.has(r.email.toLowerCase()));
+  const addedCount = finalList.filter((r) => r.manual).length;
+  const edited = removedList.length > 0 || addedCount > 0;
+  const count = finalList.length;
+  const emails = finalList.map((r) => r.email);
+  const needle = listQuery.trim().toLowerCase();
+  const shown = needle ? finalList.filter((r) => r.email.toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle)) : finalList;
+
+  const removeEmail = (email: string, manual: boolean) => {
+    const e = email.toLowerCase();
+    if (manual) setAdded((a) => a.filter((x) => x !== e));
+    else setRemoved((r) => new Set(r).add(e));
+  };
+  const restore = (email?: string) =>
+    setRemoved((r) => {
+      if (!email) return new Set();
+      const n = new Set(r);
+      n.delete(email.toLowerCase());
+      return n;
+    });
+  const addEmails = () => {
+    const parts = addInput
+      .split(/[\s,;]+/)
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean);
+    if (!parts.length) return;
+    const bad = parts.filter((p) => !EMAIL_RE.test(p));
+    const good = parts.filter((p) => EMAIL_RE.test(p));
+    if (good.length) {
+      const inGroup = new Set((groupList ?? []).map((r) => r.email.toLowerCase()));
+      // Adding an address that was removed from the group simply brings it back.
+      setRemoved((r) => {
+        const n = new Set(r);
+        good.forEach((g) => n.delete(g));
+        return n;
+      });
+      setAdded((a) => [...new Set([...a, ...good.filter((g) => !inGroup.has(g))])]);
+      toast.success(`${pluralize(good.length, "address", "addresses")} added to the list`);
+    }
+    if (bad.length) toast.error(`Not a valid email: ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? "…" : ""}`);
+    setAddInput(bad.join(", "));
+  };
   const body = cleanAnnouncement(message);
   const trimmed = body !== message.trim();
   const ready = subject.trim().length >= 3 && body.length >= 10;
@@ -106,7 +169,7 @@ export function AdminEmailsView() {
     }
   };
   const download = () => {
-    const rows = [["name", "email"], ...(data.data?.recipients ?? []).map((r) => [r.name, r.email])];
+    const rows = [["name", "email"], ...finalList.map((r) => [r.name, r.email])];
     const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: `totalio-${audience}-users.csv` });
@@ -125,6 +188,8 @@ export function AdminEmailsView() {
         setSubject("");
         setMessage("");
         setPreview(false);
+        setRemoved(new Set());
+        setAdded([]);
       }
       setConfirm(false);
     } catch (e) {
@@ -166,7 +231,17 @@ export function AdminEmailsView() {
               ) : (
                 <p className="text-3xl font-semibold tracking-tight">{count.toLocaleString()}</p>
               )}
-              <p className="text-xs text-muted-foreground">{count === 1 ? "person" : "people"} in this group</p>
+              <p className="text-xs text-muted-foreground">
+                {count === 1 ? "person" : "people"} will get the email
+                {edited && (
+                  <>
+                    {" "}
+                    · {(groupList?.length ?? 0).toLocaleString()} in the group
+                    {removedList.length > 0 && `, ${removedList.length} removed`}
+                    {addedCount > 0 && `, ${addedCount} added`}
+                  </>
+                )}
+              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -181,19 +256,90 @@ export function AdminEmailsView() {
               Sending from Zoho? Paste the copied addresses into <strong>Bcc</strong> (never To or Cc), so people don&apos;t see each other&apos;s emails.
             </p>
 
-            {!!emails.length && (
-              <details className="rounded-lg border text-xs">
-                <summary className="cursor-pointer px-3 py-2 font-medium">Show addresses</summary>
-                <ul className="max-h-56 overflow-y-auto border-t px-3 py-2">
-                  {data.data!.recipients.map((r) => (
-                    <li key={r.email} className="flex justify-between gap-3 py-1">
-                      <span className="truncate">{r.name}</span>
-                      <span className="truncate text-muted-foreground">{r.email}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
+            <details className="rounded-lg border text-xs" open={edited || undefined}>
+              <summary className="cursor-pointer px-3 py-2 font-medium">
+                Show and edit addresses <span className="text-muted-foreground">({count.toLocaleString()})</span>
+              </summary>
+              <div className="space-y-2 border-t p-3">
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addEmails();
+                  }}
+                >
+                  <Input
+                    value={addInput}
+                    onChange={(e) => setAddInput(e.target.value)}
+                    placeholder="Add email(s), separated by commas"
+                    aria-label="Add email addresses"
+                    className="h-9 text-xs"
+                  />
+                  <Button type="submit" size="sm" variant="outline" className="h-9 shrink-0" disabled={!addInput.trim()}>
+                    <Plus /> Add
+                  </Button>
+                </form>
+                {finalList.length > 8 && (
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input value={listQuery} onChange={(e) => setListQuery(e.target.value)} placeholder="Search the list" aria-label="Search the list" className="h-8 pl-8 text-xs" />
+                  </div>
+                )}
+                {finalList.length ? (
+                  <ul className="max-h-64 divide-y overflow-y-auto rounded-md border">
+                    {shown.map((r) => (
+                      <li key={r.email} className="flex items-center gap-2 py-1.5 pl-2.5 pr-1">
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate font-medium">{r.name || r.email}</span>
+                            {r.manual && <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold text-primary">Added</span>}
+                          </span>
+                          {r.name && <span className="block truncate text-muted-foreground">{r.email}</span>}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeEmail(r.email, r.manual)}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          aria-label={`Remove ${r.email}`}
+                          title="Remove from this email"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                    {!shown.length && <li className="px-2.5 py-3 text-center text-muted-foreground">No match</li>}
+                  </ul>
+                ) : (
+                  <p className="rounded-md border border-dashed px-3 py-4 text-center text-muted-foreground">
+                    {data.isLoading ? "Loading…" : "Nobody on the list yet. Add an email above."}
+                  </p>
+                )}
+                {removedList.length > 0 && (
+                  <div className="rounded-md bg-muted/50 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-medium">Removed ({removedList.length})</p>
+                      <button type="button" onClick={() => restore()} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                        <RotateCcw className="h-3 w-3" /> Restore all
+                      </button>
+                    </div>
+                    <ul className="mt-1.5 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                      {removedList.map((r) => (
+                        <li key={r.email}>
+                          <button
+                            type="button"
+                            onClick={() => restore(r.email)}
+                            className="inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-muted-foreground hover:text-foreground"
+                            title="Put back on the list"
+                          >
+                            <span className="line-through">{r.email}</span> <RotateCcw className="h-3 w-3" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </details>
           </CardContent>
         </Card>
 
@@ -285,7 +431,7 @@ export function AdminEmailsView() {
         open={confirm}
         onOpenChange={(o) => !o && setConfirm(false)}
         title={`Send to ${pluralize(count, "person", "people")}?`}
-        description={`"${subject}" will be emailed from ${SITE.email} to everyone in "${hint?.label ?? audience}". This can't be undone.`}
+        description={`"${subject}" will be emailed from ${SITE.email} to ${edited ? `your edited list of ${pluralize(count, "person", "people")} (based on "${hint?.label ?? audience}")` : `everyone in "${hint?.label ?? audience}"`}. This can't be undone.`}
         destructive={false}
         confirmLabel="Send now"
         loading={send.isPending}
