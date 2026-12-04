@@ -22,7 +22,7 @@ const AUDIENCES = [
   { value: "expired", label: "Plan expired" },
   { value: "free", label: "On free plan" },
   { value: "frequent", label: "Frequent users" },
-  { value: "sleeping", label: "Sleeping users" },
+  { value: "sleeping", label: "Not started yet (sleeping)", hint: "Signed up but never added a category or expense" },
   { value: "dormant", label: "Dormant (30 days)" },
   { value: "new", label: "New (7 days)" },
 ] as const;
@@ -32,7 +32,14 @@ type Audience = (typeof AUDIENCES)[number]["value"];
  * Templates hold only the body: every email already starts with "Hi <first name>,"
  * and ends with "— The Totalio team", an "Open Totalio" button and the website.
  */
-const TEMPLATES = [
+const TEMPLATES: { label: string; subject: string; message: string; audience?: Audience }[] = [
+  {
+    label: "Get started today",
+    audience: "sleeping",
+    subject: "Your Totalio account is ready. Let's get you started",
+    message:
+      "Thank you for signing up for Totalio. We noticed you haven't added anything yet, so we wanted to share how easy it is to begin.\n\nGetting started takes less than two minutes:\n\n1. Create your first category, such as Groceries, Rent or Travel\n2. Add an expense: just a name, an amount and a date\n3. Open the dashboard to see where your money goes, by day, month or category\n\nThat's all it takes. Every entry you add makes your reports and charts clearer, and a few minutes a week is enough to stay on top of your spending.\n\nWould you like to look around first? Try the demo, a separate sample account with realistic data, so you can see Totalio in action before adding anything of your own. Open Settings and choose \"Try the demo\":\n\nhttps://www.totalio.in/settings?highlight=demo#demo\n\nIf anything is unclear or you need a hand, simply reply to this email. We read every message and are happy to help.\n\nWe're glad to have you with us, and we look forward to helping you take control of your money, starting today.",
+  },
   {
     label: "New version live",
     subject: "A new version of Totalio is live",
@@ -219,6 +226,7 @@ export function AdminEmailsView() {
                   onClick={() => {
                     setSubject(t.subject);
                     setMessage(t.message);
+                    if (t.audience) setAudience(t.audience);
                   }}
                   className="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-accent"
                 >
