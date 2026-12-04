@@ -10,10 +10,14 @@ const TABS = [
   { href: "/expenses/history", label: "History", icon: History },
 ];
 
-export function ExpensesNav() {
+/** "By category | History" tabs: full width on phones, compact from sm up. */
+export function ExpensesNav({ className }: { className?: string }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Expense views" className="inline-flex h-10 max-w-full items-center gap-0.5 self-start rounded-lg bg-muted p-1 sm:h-9">
+    <nav
+      aria-label="Expense views"
+      className={cn("flex h-10 w-full items-center gap-0.5 rounded-lg bg-muted p-1 sm:inline-flex sm:h-9 sm:w-auto sm:max-w-full sm:self-start", className)}
+    >
       {TABS.map(({ href, label, icon: Icon }) => {
         const active = pathname === href;
         return (
@@ -22,7 +26,7 @@ export function ExpensesNav() {
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium text-muted-foreground transition-all hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "inline-flex h-full flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium text-muted-foreground transition-all hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none",
               active && "bg-card text-foreground shadow-sm",
             )}
           >

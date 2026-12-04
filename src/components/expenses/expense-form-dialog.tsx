@@ -136,7 +136,7 @@ export function ExpenseFormDialog() {
               <Field label="Particular" htmlFor="exp-particular" error={err.particular?.message} required className="sm:col-span-2">
                 <Input
                   id="exp-particular"
-                  placeholder="e.g. Train ticket to Kochi"
+                  placeholder="Add expense name"
                   maxLength={120}
                   autoFocus={!editing}
                   aria-invalid={!!err.particular}

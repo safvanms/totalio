@@ -125,33 +125,37 @@ export async function exportPDF(tables: ExportTable[], filename: string, formatM
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   const doc = new jsPDF({ orientation: tables.some((t) => t.columns.length > 5) ? "landscape" : "portrait", unit: "pt" });
-  const pageW = doc.internal.pageSize.getWidth();
+  const { applyPdfTemplate, PDF_BRAND, PDF_CONTENT_BOTTOM, PDF_CONTENT_TOP, PDF_MARGIN, PDF_TABLE_MARGIN } = await import("./pdf-template");
+  const pageH = doc.internal.pageSize.getHeight();
+  const M = PDF_MARGIN;
   // Built-in PDF fonts can't render some currency glyphs (e.g. ₹); use the ISO-safe fallback.
   const safe = (s: string) => s.replace(/₹/g, "Rs.").replace(/[^\x00-\xFF]/g, "");
 
-  doc.setFillColor(79, 70, 229);
-  doc.rect(0, 0, pageW, 56, "F");
-  doc.setTextColor(255, 255, 255);
+  // Document title under the letterhead
+  doc.setTextColor(17, 17, 24);
+  doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.text(safe(heading), 40, 34);
+  doc.text(safe(heading), M, PDF_CONTENT_TOP + 8);
+  doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.text(`Generated ${new Date().toLocaleString()}`, pageW - 40, 34, { align: "right" });
+  doc.setTextColor(110, 110, 120);
+  doc.text(`Generated ${new Date().toLocaleString()}`, M, PDF_CONTENT_TOP + 22);
   doc.setTextColor(30, 30, 40);
 
-  let y = 84;
+  let y = PDF_CONTENT_TOP + 50;
   for (const t of tables) {
-    if (y > doc.internal.pageSize.getHeight() - 120) {
+    if (y > pageH - PDF_CONTENT_BOTTOM - 80) {
       doc.addPage();
-      y = 48;
+      y = PDF_CONTENT_TOP + 8;
     }
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
-    doc.text(safe(t.title), 40, y);
+    doc.text(safe(t.title), M, y);
     doc.setFont("helvetica", "normal");
     if (t.subtitle) {
       doc.setFontSize(9);
       doc.setTextColor(110, 110, 120);
-      doc.text(safe(t.subtitle), 40, y + 14);
+      doc.text(safe(t.subtitle), M, y + 14);
       doc.setTextColor(30, 30, 40);
     }
     const cell = (c: ExportColumn, v: string | number | null | undefined) =>
@@ -163,13 +167,14 @@ export async function exportPDF(tables: ExportTable[], filename: string, formatM
       foot: t.footer ? [t.columns.map((c) => cell(c, t.footer![c.key]))] : undefined,
       theme: "striped",
       styles: { fontSize: 8.5, cellPadding: 5, overflow: "linebreak" },
-      headStyles: { fillColor: [79, 70, 229], textColor: 255 },
-      footStyles: { fillColor: [238, 240, 250], textColor: [20, 20, 30], fontStyle: "bold" },
+      headStyles: { fillColor: PDF_BRAND, textColor: 255 },
+      footStyles: { fillColor: [243, 236, 254], textColor: [20, 20, 30], fontStyle: "bold" },
       columnStyles: Object.fromEntries(t.columns.map((c, i) => [i, { halign: c.money || c.numeric ? "right" : "left" }])),
-      margin: { left: 40, right: 40 },
+      margin: PDF_TABLE_MARGIN,
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 32;
   }
+  applyPdfTemplate(doc);
   doc.save(`${filename}.pdf`);
 }
 

@@ -60,7 +60,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
         <Input
           ref={ref}
           className="col-span-2 md:col-span-1"
-          placeholder="Particular, e.g. Return ticket"
+          placeholder="Add expense name"
           value={particular}
           maxLength={120}
           onChange={(e) => setParticular(e.target.value)}

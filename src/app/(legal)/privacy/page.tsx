@@ -78,6 +78,10 @@ export default function PrivacyPage() {
       <Section title="5. How long we keep it">
         <ul>
           <li>Expenses, money additions and activity records are kept for 13 months (the current month and the 12 before it), then deleted automatically.</li>
+          <li>
+            When you import a file, entries older than these 13 months are left out and never stored on our servers. You can download everything in the file,
+            including those older entries, as a PDF from the import screen. That PDF is made in your browser and is not sent to us.
+          </li>
           <li>Your account details are kept while your account exists.</li>
           <li>Payment records may be kept longer where the law requires (for example, for tax and accounting).</li>
         </ul>
@@ -86,7 +90,8 @@ export default function PrivacyPage() {
       <Section title="6. Your choices and rights">
         <ul>
           <li>View and correct your data in the app at any time.</li>
-          <li>Export all your data from Settings (CSV, Excel or JSON).</li>
+          <li>Export all your data from Settings (CSV, Excel, JSON or a PDF report).</li>
+          <li>Download the full contents of any file you import, including entries older than 13 months, as a PDF before importing it.</li>
           <li>Delete your account from Settings; this permanently deletes your data.</li>
           <li>
             For anything else, including questions about your data, email <Mail />.

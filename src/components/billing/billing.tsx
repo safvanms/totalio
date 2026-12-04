@@ -286,6 +286,8 @@ export function PlanSection() {
   const user = useUser();
   const { data, isLoading } = useBilling();
   const plan = data?.billing;
+  // The latest Razorpay payment (newest first); free years given by admin have no slip.
+  const currentPayment = data?.payments.find((p) => p.provider !== "admin" && p.status === "paid" && p.paidAt);
   if (user.isDemo || plan?.state === "off") return null;
   return (
     <Card id="plan" className="scroll-mt-24 overflow-hidden">
@@ -325,6 +327,8 @@ export function PlanSection() {
           <p className="text-sm text-muted-foreground">{plan.expired ? "Your plan has ended." : "Your free plan has ended."}</p>
         )}
 
+        {currentPayment && <PaymentSlip payment={currentPayment} />}
+
         {plan?.canPay && <ChoosePlanAndPay plan={plan} renew={plan.state === "paid"} />}
 
         {!!data?.payments.length && (
@@ -350,10 +354,53 @@ export function PlanSection() {
   );
 }
 
+/** The latest payment, with a detailed PDF receipt to download. */
+function PaymentSlip({ payment: p }: { payment: PaymentRow }) {
+  const user = useUser();
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const { downloadPaymentSlip } = await import("@/lib/payment-slip");
+      await downloadPaymentSlip(p, { name: user.name, email: user.email });
+      toast.success("Payment slip downloaded");
+    } catch (e) {
+      toast.error(`Couldn't create the payment slip: ${errorMessage(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="rounded-xl border bg-muted/30 p-3.5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <ReceiptText className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 text-sm">
+            <p className="font-medium">
+              Current payment · {priceLabel(p.amount, p.currency)}
+              {p.planName ? <span className="font-normal text-muted-foreground"> · {p.planName} plan</span> : null}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Paid {fmtDate(p.paidAt)}
+              {p.method ? ` via ${p.method.toUpperCase()}` : ""} · covers {fmtDate(p.periodStart)} – {fmtDate(p.periodEnd)}
+            </p>
+            {p.paymentId && <p className="truncate font-mono text-[11px] text-muted-foreground">{p.paymentId}</p>}
+          </div>
+        </div>
+        <Button variant="outline" size="sm" onClick={download} loading={busy} className="shrink-0 self-start sm:self-auto">
+          {!busy && <Download />} Download payment slip
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** Pricing page: pay (early) for the yearly plan, then re-render the page as "subscribed". */
 export function PricingPayButton({ plan, label, planId }: { plan: BillingStatus; label: string; planId?: string }) {
   const router = useRouter();
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(true);
   return (
     <div className="space-y-3">
       <PayButton plan={plan} planId={planId} size="default" className="w-full" onPaid={() => router.refresh()} disabled={!agreed}>
@@ -369,7 +416,7 @@ export function PricingPayButton({ plan, label, planId }: { plan: BillingStatus;
  * and the pay button. Used by the payment screen and Settings → Plan.
  */
 function ChoosePlanAndPay({ plan, renew = false, className }: { plan: BillingStatus; renew?: boolean; className?: string }) {
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(true);
   const [chosen, setChosen] = useState(plan.plans[0]?.id);
   const p = plan.plans.find((x) => x.id === chosen) ?? plan.plans[0];
   return (

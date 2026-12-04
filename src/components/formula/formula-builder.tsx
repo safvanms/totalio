@@ -533,7 +533,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
                   id="fb-name"
                   value={meta.name}
                   maxLength={60}
-                  placeholder="e.g. All Tickets Expenses"
+                  placeholder="Add calculated category name"
                   aria-invalid={!!nameError}
                   onChange={(e) => {
                     setMeta((m) => ({ ...m, name: e.target.value }));

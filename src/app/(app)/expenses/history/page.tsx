@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Filter, Plus, Receipt, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Check, Filter, Plus, Receipt, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Field, Input, Skeleton } from "@/components/ui/primitives";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/overlays";
 import { CategoryIcon, EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ExportMenu } from "@/components/shared/export-menu";
+import { DateRangeField } from "@/components/shared/date-field";
 import { ImportDataButton } from "@/components/data/data-transfer";
 import { Pagination } from "@/components/shared/pagination";
 import { ExpensesNav } from "@/components/expenses/expenses-nav";
@@ -18,7 +19,6 @@ import { api } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import type { ExportTable } from "@/lib/export";
-import { retentionCutoffKey, todayKey } from "@/lib/dates";
 import type { Expense } from "@/lib/types";
 
 function useDebounced<T>(value: T, ms = 300) {
@@ -28,6 +28,17 @@ function useDebounced<T>(value: T, ms = 300) {
     return () => clearTimeout(t);
   }, [value, ms]);
   return v;
+}
+
+function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/25 bg-card py-0.5 pl-2.5 pr-1 text-xs font-medium">
+      <span className="truncate">{label}</span>
+      <button type="button" onClick={onRemove} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`Remove filter ${label}`}>
+        <X className="h-3 w-3" />
+      </button>
+    </span>
+  );
 }
 
 export default function ExpenseHistoryPage() {
@@ -138,19 +149,18 @@ export default function ExpenseHistoryPage() {
 
   return (
     <>
-      <PageHeader
-        title="Expense history"
-        actions={
-          <>
+      <PageHeader title="Expense history">
+        {/* Tabs first (full width on phones), then Import / Export underneath. */}
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <ExpensesNav />
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&_button]:w-full sm:[&_button]:w-auto">
             <ImportDataButton label="Import" />
             <ExportMenu getTables={exportTables} filename="totalio-expenses" heading="Expense history" disabled={!data?.total} />
             <Button onClick={() => openExpense()} className="hidden md:inline-flex">
               <Plus /> Add expense
             </Button>
-          </>
-        }
-      >
-        <ExpensesNav />
+          </div>
+        </div>
       </PageHeader>
 
       <Card className="min-w-0 overflow-hidden">
@@ -204,39 +214,99 @@ export default function ExpenseHistoryPage() {
           </div>
 
           {showFilters && (
-            <div className="grid gap-3 rounded-xl border bg-muted/30 p-3 animate-fade-in xs:grid-cols-2 lg:grid-cols-4">
-              <Field label="From date" htmlFor="f-from" error={rangeError ?? undefined}>
-                <Input id="f-from" type="date" min={retentionCutoffKey()} max={todayKey()} value={from} onChange={(e) => setFrom(e.target.value)} />
+            <div className="grid grid-cols-2 gap-x-2 gap-y-3 rounded-xl border bg-muted/30 p-3 animate-fade-in sm:gap-x-3 lg:grid-cols-4">
+              {/* One date-range field (full row), then min / max amount side by side; all in one row on large screens. */}
+              <Field label="Date range" htmlFor="f-range" className="col-span-2 min-w-0">
+                <DateRangeField
+                  id="f-range"
+                  from={from}
+                  to={to}
+                  onChange={(f, t) => {
+                    setFrom(f);
+                    setTo(t);
+                  }}
+                />
               </Field>
-              <Field label="To date" htmlFor="f-to">
-                <Input id="f-to" type="date" min={retentionCutoffKey()} max={todayKey()} value={to} onChange={(e) => setTo(e.target.value)} />
+              <Field label="Min amount" htmlFor="f-min" error={amountError ?? undefined} className="min-w-0">
+                <Input id="f-min" type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={minS} onChange={(e) => setMin(e.target.value)} className="min-w-0" />
               </Field>
-              <Field label="Min amount" htmlFor="f-min" error={amountError ?? undefined}>
-                <Input id="f-min" type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={minS} onChange={(e) => setMin(e.target.value)} />
+              <Field label="Max amount" htmlFor="f-max" className="min-w-0">
+                <Input id="f-max" type="number" inputMode="decimal" min="0" step="0.01" placeholder="Any" value={maxS} onChange={(e) => setMax(e.target.value)} className="min-w-0" />
               </Field>
-              <Field label="Max amount" htmlFor="f-max">
-                <Input id="f-max" type="number" inputMode="decimal" min="0" step="0.01" placeholder="Any" value={maxS} onChange={(e) => setMax(e.target.value)} />
-              </Field>
+              <div className="col-span-2 flex sm:hidden">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setShowFilters(false)}
+                  disabled={!!rangeError || !!amountError}
+                  className="w-full"
+                >
+                  <Check /> Apply filter
+                </Button>
+              </div>
             </div>
           )}
 
-          {(activeFilters > 0 || q) && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-muted-foreground">
-                {data ? (
-                  <>
-                    {pluralize(data.total, "result")} · <span className="tabular font-semibold text-foreground">{money(data.sum)}</span>
-                  </>
-                ) : (
-                  "Filtering…"
-                )}
-              </span>
-              <Button variant="ghost" size="xs" onClick={clearFilters}>
+        </div>
+
+        {/* Filtered results summary */}
+        {(activeFilters > 0 || q) && (
+          <div className="border-b bg-primary/[0.06] px-4 py-3 animate-fade-in" role="status" aria-live="polite">
+            {/* Row 1: count | amount badge | clear all — centred */}
+            {/* Phones: badge 50% wide × 50px (gives way first if space is short); everything on one line. sm+: badge 200px. */}
+            <div className="flex items-center justify-center gap-1.5 whitespace-nowrap sm:gap-3">
+              {data ? (
+                <>
+                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold">
+                    <Filter className="hidden h-3.5 w-3.5 text-primary sm:block" />
+                    <span className="tabular">{data.total.toLocaleString()}</span>
+                    <span className="font-medium text-muted-foreground sm:font-semibold sm:text-foreground">{data.total === 1 ? "expense" : "expenses"}</span>
+                  </span>
+                  <span className="hidden h-5 w-px shrink-0 bg-border sm:block" aria-hidden />
+                  <span className="tabular inline-flex h-[50px] w-1/2 min-w-0 shrink items-center justify-center overflow-hidden whitespace-nowrap rounded-full bg-primary px-3 text-lg font-semibold text-primary-foreground shadow-sm sm:h-10 sm:w-[200px] sm:text-base">
+                    {money(data.sum)}
+                  </span>
+                  <span className="hidden h-5 w-px shrink-0 bg-border sm:block" aria-hidden />
+                </>
+              ) : (
+                <span className="text-sm text-muted-foreground">Filtering…</span>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={clearFilters}
+                className="h-[50px] shrink-0 gap-1 whitespace-nowrap px-1.5 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground sm:h-10 sm:gap-1.5 sm:px-2 sm:text-sm"
+              >
                 <X /> Clear all
               </Button>
             </div>
-          )}
-        </div>
+            {/* Row 2: active filters — centred */}
+            <div className="mt-2.5 flex flex-wrap justify-center gap-1.5">
+              {q && <FilterChip label={`Search: “${q}”`} onRemove={() => setSearch("")} />}
+              {categoryIds.map((id) => (
+                <FilterChip key={id} label={byId.get(id)?.name ?? "Category"} onRemove={() => setCategoryIds((ids) => ids.filter((i) => i !== id))} />
+              ))}
+              {(from || to) && (
+                <FilterChip
+                  label={from && to ? `${date(from)} – ${date(to)}` : from ? `From ${date(from)}` : `Until ${date(to)}`}
+                  onRemove={() => {
+                    setFrom("");
+                    setTo("");
+                  }}
+                />
+              )}
+              {(min || max) && (
+                <FilterChip
+                  label={min && max ? `${money(Number(min))} – ${money(Number(max))}` : min ? `≥ ${money(Number(min))}` : `≤ ${money(Number(max))}`}
+                  onRemove={() => {
+                    setMin("");
+                    setMax("");
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Bulk bar */}
         {selected.size > 0 && (

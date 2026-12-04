@@ -145,7 +145,7 @@ export function QuickAddDialog() {
                         </label>
                         <Input
                           id={`qa-${r.key}-particular`}
-                          placeholder={`Particular ${idx + 1}`}
+                          placeholder={`Add expense name ${idx + 1}`}
                           value={r.particular}
                           maxLength={120}
                           aria-invalid={!!e.particular}

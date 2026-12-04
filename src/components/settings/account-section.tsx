@@ -165,7 +165,8 @@ function DeleteAccount({ hasPassword }: { hasPassword: boolean }) {
     setError(null);
     try {
       await api("/api/auth/account", { method: "DELETE", json: hasPassword ? { password } : { confirmEmail: password } });
-      window.location.assign("/login?reason=deleted");
+      // Full page load: the session cookie is gone, so nothing cached from the app survives.
+      window.location.assign("/goodbye");
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);

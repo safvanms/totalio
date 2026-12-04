@@ -123,6 +123,9 @@ export interface PaymentRow {
   currency: string;
   status: string;
   method: string | null;
+  /** Plan bought (id and display name, e.g. "Yearly") */
+  plan?: string | null;
+  planName?: string | null;
   periodStart: string | null;
   periodEnd: string | null;
   paidAt: string | null;

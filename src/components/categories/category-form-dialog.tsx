@@ -185,7 +185,7 @@ export function CategoryFormDialog() {
                       data-1p-ignore
                       data-lpignore="true"
                       data-form-type="other"
-                      placeholder="e.g. Train Tickets"
+                      placeholder="Add category name"
                       maxLength={60}
                       aria-invalid={!!form.formState.errors.name}
                     />

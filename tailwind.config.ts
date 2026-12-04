@@ -54,11 +54,13 @@ const config: Config = {
         "fade-in": { from: { opacity: "0", transform: "translateY(4px)" }, to: { opacity: "1", transform: "translateY(0)" } },
         "pop-in": { "0%": { opacity: "0", transform: "scale(0.85)" }, "100%": { opacity: "1", transform: "scale(1)" } },
         "nav-progress": { "0%": { transform: "scaleX(0.05)" }, "100%": { transform: "scaleX(0.9)" } },
+        wave: { "0%, 60%, 100%": { transform: "rotate(0deg)" }, "10%, 30%": { transform: "rotate(14deg)" }, "20%": { transform: "rotate(-8deg)" }, "40%": { transform: "rotate(-4deg)" }, "50%": { transform: "rotate(10deg)" } },
       },
       animation: {
         "fade-in": "fade-in 0.3s ease-out both",
         "pop-in": "pop-in 0.18s ease-out both",
         "nav-progress": "nav-progress 8s cubic-bezier(0.1, 0.75, 0.2, 1) forwards",
+        wave: "wave 1.8s ease-in-out 2",
       },
     },
   },

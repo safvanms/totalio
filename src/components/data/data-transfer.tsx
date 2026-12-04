@@ -9,6 +9,7 @@ import {
   Calculator,
   CheckCircle2,
   Download,
+  FileDown,
   FileJson,
   FileSpreadsheet,
   FileText,
@@ -44,7 +45,7 @@ import { exportPDF, type ExportTable } from "@/lib/export";
 import { formulaToString } from "@/lib/formula";
 import type { FormulaToken } from "@/lib/formula/tokens";
 import type { ImportResult } from "@/lib/data-file";
-import { describeRange, formatDateKey } from "@/lib/dates";
+import { describeRange, formatDateKey, RETENTION_MONTHS, retentionCutoffKey } from "@/lib/dates";
 import { cn, pluralize } from "@/lib/utils";
 import type { Backup } from "@/lib/validation";
 
@@ -85,6 +86,116 @@ function backupTables(b: Backup, dateFormat: string): ExportTable[] {
       footer: { date: "Total", amount: b.expenses.reduce((s, e) => s + Math.round(e.amount * 100), 0) / 100 },
     },
   ];
+}
+
+/**
+ * Every record in an import file (including entries older than the 13 months
+ * Totalio keeps), with all details, for a readable PDF copy.
+ */
+function fullFileTables(b: Backup, dateFormat: string, cutoff: string): ExportTable[] {
+  const byId = new Map(b.categories.map((c) => [c.id, c]));
+  const fmt = (k: string) => (k ? formatDateKey(k.slice(0, 10), dateFormat) : "");
+  const cents = (xs: number[]) => xs.reduce((s, n) => s + Math.round(n * 100), 0) / 100;
+  const expenses = [...b.expenses].sort((x, y) => x.expenseDate.localeCompare(y.expenseDate));
+  const old = expenses.filter((e) => e.expenseDate < cutoff);
+
+  // Totals per calendar year, so old periods (e.g. 2024–25) are easy to read.
+  const years = new Map<string, { n: number; amounts: number[] }>();
+  for (const e of expenses) {
+    const y = e.expenseDate.slice(0, 4);
+    const g = years.get(y) ?? { n: 0, amounts: [] };
+    g.n++;
+    g.amounts.push(e.amount);
+    years.set(y, g);
+  }
+
+  const tables: ExportTable[] = [
+    {
+      title: "Summary",
+      subtitle: `${pluralize(expenses.length, "expense")} in this file${old.length ? ` · ${old.length} dated before ${fmt(cutoff)} (not kept in Totalio)` : ""}`,
+      columns: [
+        { key: "year", header: "Year" },
+        { key: "count", header: "Entries", numeric: true },
+        { key: "amount", header: "Total", money: true },
+      ],
+      rows: [...years.entries()].map(([year, g]) => ({ year, count: g.n, amount: cents(g.amounts) })),
+      footer: { year: "Total", count: expenses.length, amount: cents(expenses.map((e) => e.amount)) },
+    },
+    {
+      title: "Expenses",
+      subtitle: "Every expense in the file, oldest first",
+      columns: [
+        { key: "date", header: "Date" },
+        { key: "category", header: "Category" },
+        { key: "particular", header: "Particular" },
+        { key: "amount", header: "Amount", money: true },
+        { key: "source", header: "Paid from" },
+        { key: "description", header: "Description" },
+        { key: "notes", header: "Notes" },
+      ],
+      rows: expenses.map((e) => {
+        const c = byId.get(e.categoryId);
+        return {
+          date: fmt(e.expenseDate),
+          category: c ? `${c.code} ${c.name}` : e.categoryId,
+          particular: e.particular,
+          amount: e.amount,
+          source: e.bankName || (e.sourceType === "BANK" ? "Bank" : "Cash"),
+          description: e.description ?? "",
+          notes: e.notes ?? "",
+        };
+      }),
+      footer: { date: "Total", amount: cents(expenses.map((e) => e.amount)) },
+    },
+    ...backupTables(b, dateFormat).filter((t) => t.title === "Categories"),
+  ];
+  if (b.cash?.length) {
+    tables.push({
+      title: "Money added",
+      columns: [
+        { key: "title", header: "Title" },
+        { key: "from", header: "From" },
+        { key: "to", header: "To" },
+        { key: "amount", header: "Amount", money: true },
+        { key: "source", header: "Kept in" },
+        { key: "note", header: "Note" },
+      ],
+      rows: [...b.cash]
+        .sort((x, y) => x.startDate.localeCompare(y.startDate))
+        .map((c) => ({ title: c.title, from: fmt(c.startDate), to: fmt(c.endDate), amount: c.amount, source: c.bankName || "Cash in hand", note: c.note ?? "" })),
+      footer: { title: "Total", amount: cents(b.cash.map((c) => c.amount)) },
+    });
+  }
+  if (b.loans?.length) {
+    tables.push({
+      title: "Borrowing & lending",
+      columns: [
+        { key: "type", header: "Type" },
+        { key: "person", header: "Person" },
+        { key: "date", header: "Date" },
+        { key: "due", header: "Due" },
+        { key: "amount", header: "Amount", money: true },
+        { key: "repaid", header: "Repaid", money: true },
+        { key: "note", header: "Note" },
+      ],
+      rows: b.loans.map((l) => ({
+        type: l.type === "BORROWED" ? "Borrowed" : "Lent",
+        person: l.person,
+        date: fmt(l.loanDate),
+        due: l.dueDate ? fmt(l.dueDate) : "",
+        amount: l.amount,
+        repaid: l.repaid ?? 0,
+        note: l.note ?? "",
+      })),
+    });
+  }
+  return tables;
+}
+
+/** Downloads everything in an import file as a PDF (nothing is uploaded). */
+async function downloadFilePdf(b: Backup, fileName: string, dateFormat: string, money: (n: number) => string) {
+  const base = fileName.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "-").slice(0, 60) || "file";
+  await exportPDF(fullFileTables(b, dateFormat, retentionCutoffKey()), `totalio-full-data-${base}`, money, `Totalio - full data (${fileName})`);
 }
 
 /** Exports everything in a format that can be imported back exactly. */
@@ -177,6 +288,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [reading, setReading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [mode, setMode] = useState<Mode>("replace");
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const reset = () => {
     setFile(null);
@@ -227,6 +339,10 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   };
 
   const s = result?.stats;
+  const cutoff = retentionCutoffKey();
+  const olderCount = result
+    ? result.backup.expenses.filter((e) => e.expenseDate < cutoff).length + (result.backup.cash ?? []).filter((c) => c.endDate < cutoff).length
+    : 0;
   const blocked = !result || result.errors.length > 0 || (result.stats.expenses === 0 && result.stats.categories === 0);
 
   return (
@@ -313,6 +429,53 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   </div>
                 ))}
               </div>
+
+              {s.expenses > 0 && (
+                <div
+                  className={cn(
+                    "flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between",
+                    olderCount ? "border-amber-500/40 bg-amber-500/[0.07]" : "bg-muted/30",
+                  )}
+                >
+                  <div className="flex min-w-0 gap-3">
+                    <span
+                      className={cn(
+                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                        olderCount ? "bg-amber-500/15 text-amber-600 dark:text-amber-400" : "bg-primary/10 text-primary",
+                      )}
+                    >
+                      <FileDown className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 text-sm">
+                      <p className="font-medium">{olderCount ? "Keep a copy of your older records" : "Keep a PDF copy of this file"}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {olderCount
+                          ? `${pluralize(olderCount, "entry", "entries")} in this file ${olderCount === 1 ? "is" : "are"} older than the ${RETENTION_MONTHS} months Totalio keeps and won't be imported. Download the full data as a PDF to keep every expense and its details.`
+                          : "Download every expense and its details from this file as a readable PDF."}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant={olderCount ? "default" : "outline"}
+                    size="sm"
+                    className="shrink-0 self-start sm:self-auto"
+                    loading={pdfBusy}
+                    onClick={async () => {
+                      setPdfBusy(true);
+                      try {
+                        await downloadFilePdf(result.backup, file?.name ?? "import", dateFormat, (n) => money(n));
+                        toast.success("Full data downloaded as PDF");
+                      } catch (e) {
+                        toast.error(`Couldn't create the PDF: ${errorMessage(e)}`);
+                      } finally {
+                        setPdfBusy(false);
+                      }
+                    }}
+                  >
+                    {!pdfBusy && <Download />} Download full data (PDF)
+                  </Button>
+                </div>
+              )}
 
               {result.errors.length > 0 && (
                 <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">

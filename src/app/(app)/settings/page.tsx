@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { AlertTriangle, Check, Copy, DatabaseBackup, FlaskConical, Heart, Mail, Laptop, Moon, RotateCcw, Save, Sparkles, Sun, Trash2 } from "lucide-react";
@@ -72,6 +73,7 @@ export default function SettingsPage() {
   const { data, isLoading } = useSettingsQuery();
   const save = useSaveSettings();
   const action = useDataAction();
+  const router = useRouter();
   const { data: categories = [] } = useCategories();
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -389,8 +391,8 @@ export default function SettingsPage() {
         loading={action.isPending}
         onConfirm={async () => {
           await action.mutateAsync({ action: "clear" });
-          toast.success("All data deleted");
           setConfirm(null);
+          router.push("/data-deleted");
         }}
       />
     </>

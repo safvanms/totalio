@@ -96,6 +96,11 @@ export default function TermsPage() {
             {SITE.name} keeps the current month and the 12 months before it (13 months). Older entries are deleted automatically. Export your data regularly if you
             need a longer record.
           </li>
+          <li>
+            When you import a file, entries dated before those 13 months (for example, from an earlier financial year such as 2024–25) are not imported or shown
+            in {SITE.name}. Before importing, the import screen lets you download the full contents of the file, including those older entries and all their
+            details, as a PDF for your own records. The PDF is created on your device; older entries are not stored by {SITE.name}.
+          </li>
           <li>You can export your data at any time, and delete your account (and all its data) from Settings.</li>
         </ul>
       </Section>

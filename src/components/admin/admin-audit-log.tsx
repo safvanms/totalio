@@ -279,21 +279,21 @@ function ActorBadge({ actor }: { actor: AdminAuditEntry["actor"] }) {
   return <Badge variant="outline">User</Badge>;
 }
 
-function show(field: string, v: unknown, currency: string): string {
+function show(field: string, v: unknown, currency: string, minor = false): string {
   if (v === null || v === undefined || v === "") return "—";
-  if (field === "amount" && typeof v === "number") return formatMoney(v, currency);
+  if (field === "amount" && typeof v === "number") return formatMoney(minor ? v / 100 : v, currency);
   if (Array.isArray(v)) return v.join(", ") || "—";
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }
 
-function KeyValues({ data, currency }: { data: Record<string, unknown>; currency: string }) {
+function KeyValues({ data, currency, minor = false }: { data: Record<string, unknown>; currency: string; minor?: boolean }) {
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
       {Object.entries(data).map(([k, v]) => (
         <Fragment key={k}>
           <dt className="text-muted-foreground">{label(k)}</dt>
-          <dd className="break-words">{show(k, v, currency)}</dd>
+          <dd className="break-words">{show(k, v, currency, minor)}</dd>
         </Fragment>
       ))}
     </dl>
@@ -306,6 +306,9 @@ function Details({ details, currency }: { details: Record<string, unknown>; curr
   const before = details.before as Record<string, unknown> | null | undefined;
   const after = details.after as Record<string, unknown> | null | undefined;
   const rest = Object.fromEntries(Object.entries(details).filter(([k]) => !["changes", "items", "before", "after"].includes(k)));
+  // Payment events (billing.paid) record the Razorpay amount in the smallest unit (paise), in the payment's own currency.
+  const isPayment = typeof details.orderId === "string" || typeof details.paymentId === "string";
+  const restCurrency = isPayment && typeof details.currency === "string" ? details.currency : currency;
 
   return (
     <div className="mt-2 space-y-3 rounded-lg bg-muted/50 p-3 text-xs">
@@ -344,7 +347,7 @@ function Details({ details, currency }: { details: Record<string, unknown>; curr
           ))}
         </ul>
       ) : null}
-      {Object.keys(rest).length > 0 && <KeyValues data={rest} currency={currency} />}
+      {Object.keys(rest).length > 0 && <KeyValues data={rest} currency={restCurrency} minor={isPayment} />}
     </div>
   );
 }

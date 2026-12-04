@@ -317,6 +317,8 @@ export async function listPayments(userId: string, onlySettled = true): Promise<
     currency: r.currency,
     status: r.status,
     method: r.method,
+    plan: r.plan ?? (r.provider === "admin" ? null : DEFAULT_PLAN_ID),
+    planName: r.provider === "admin" ? null : (planById(r.plan, { all: true })?.name ?? null),
     periodStart: iso(r.periodStart),
     periodEnd: iso(r.periodEnd),
     paidAt: iso(r.paidAt),
