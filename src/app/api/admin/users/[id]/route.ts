@@ -28,7 +28,7 @@ const action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("end-session"), sessionId: z.string().min(1).max(64) }),
   z.object({ action: z.literal("suspend"), suspended: z.boolean() }),
   z.object({ action: z.literal("impersonate") }),
-  z.object({ action: z.literal("plan-grant") }),
+  z.object({ action: z.literal("plan-grant"), plan: z.enum(["yearly", "business"]).optional() }),
   z.object({ action: z.literal("plan-end") }),
 ]);
 
@@ -52,7 +52,7 @@ export const PATCH = adminRoute<Ctx>(async (req, { params }) => {
       await impersonate(id);
       return json({ ok: true });
     case "plan-grant":
-      await adminGrantYear(id);
+      await adminGrantYear(id, body.plan);
       return json(await getUser(id));
     case "plan-end":
       await adminEndPlan(id);

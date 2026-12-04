@@ -1,12 +1,29 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api, errorMessage, qs } from "@/lib/api-client";
+import { api, ApiRequestError, errorMessage, qs } from "@/lib/api-client";
 import type { CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
 import type { CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
 import { useUiStore } from "@/stores/ui-store";
+import { requireKey, vaultOn } from "@/stores/vault-store";
+import { loadPlainData, VAULT_DATA_KEY } from "@/lib/vault/client";
+import * as local from "@/lib/vault/local";
+import * as sealed from "@/lib/vault/ops";
+import { importIntoVault } from "@/lib/vault/import";
+import type { PlainData } from "@/lib/vault/records";
+import type { Backup } from "@/lib/validation";
+
+/*
+ * Encrypted accounts (Totalio Business): the server only holds sealed values,
+ * so every query is answered from the decrypted rows in the browser (fetched
+ * once and shared), and every write is sealed first (src/lib/vault/ops.ts).
+ * Plain accounts use the API exactly as before.
+ */
+const plainData = (qc: QueryClient) => qc.fetchQuery({ queryKey: VAULT_DATA_KEY, queryFn: loadPlainData, staleTime: 2_000 });
+/** After any write: the decrypted copy is out of date (marking it is enough; queries refetch it). */
+const staleVault = (qc: QueryClient) => qc.invalidateQueries({ queryKey: VAULT_DATA_KEY, refetchType: "none" });
 
 export const keys = {
   categories: ["categories"] as const,
@@ -41,13 +58,19 @@ function hydrationSafe<T>(q: UseQueryResult<T>): UseQueryResult<T> {
 }
 
 export function useCategories() {
-  return hydrationSafe(useQuery({ queryKey: keys.categories, queryFn: () => api<Category[]>("/api/categories") }));
+  const qc = useQueryClient();
+  return hydrationSafe(useQuery({
+    queryKey: keys.categories,
+    queryFn: async () => (vaultOn() ? local.categoriesWithTotals(await plainData(qc)) : api<Category[]>("/api/categories")),
+  }));
 }
 
 export function useExpensePoints(range: DateRange, opts: { enabled?: boolean } = {}) {
+  const qc = useQueryClient();
   return hydrationSafe(useQuery({
     queryKey: keys.points(range),
-    queryFn: () => api<ExpensePoint[]>(`/api/data${qs({ from: range.from, to: range.to })}`),
+    queryFn: async () =>
+      vaultOn() ? local.expensePoints(await plainData(qc), range) : api<ExpensePoint[]>(`/api/data${qs({ from: range.from, to: range.to })}`),
     placeholderData: keepPreviousData,
     enabled: opts.enabled ?? true,
   }));
@@ -82,17 +105,24 @@ export function expenseQueryString(q: ExpenseQuery) {
 }
 
 export function useExpenses(q: ExpenseQuery) {
+  const qc = useQueryClient();
   return hydrationSafe(useQuery({
     queryKey: keys.expenses(q),
-    queryFn: () => api<Paginated<Expense>>(`/api/expenses${expenseQueryString(q)}`),
+    queryFn: async () => (vaultOn() ? local.listExpenses(await plainData(qc), q) : api<Paginated<Expense>>(`/api/expenses${expenseQueryString(q)}`)),
     placeholderData: keepPreviousData,
   }));
 }
 
 export function useExpense(id: string | null) {
+  const qc = useQueryClient();
   return hydrationSafe(useQuery({
     queryKey: keys.expense(id ?? ""),
-    queryFn: () => api<Expense>(`/api/expenses/${id}`),
+    queryFn: async () => {
+      if (!vaultOn()) return api<Expense>(`/api/expenses/${id}`);
+      const e = (await plainData(qc)).expenses.find((x) => x.id === id);
+      if (!e) throw new ApiRequestError(404, "Expense not found");
+      return e;
+    },
     enabled: !!id,
   }));
 }
@@ -108,6 +138,7 @@ function useInvalidateAll() {
   const qc = useQueryClient();
   return () =>
     Promise.all([
+      staleVault(qc),
       qc.invalidateQueries({ queryKey: ["categories"] }),
       qc.invalidateQueries({ queryKey: ["points"] }),
       qc.invalidateQueries({ queryKey: ["expenses"] }),
@@ -119,8 +150,10 @@ function useInvalidateAll() {
 
 export function useCreateCategory() {
   const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CategoryInput) => api<Category>("/api/categories", { method: "POST", json: input }),
+    mutationFn: async (input: CategoryInput) =>
+      vaultOn() ? sealed.createCategory(await plainData(qc), input) : api<Category>("/api/categories", { method: "POST", json: input }),
     onSuccess: (c) => {
       toast.success(`Category "${c.name}" created`);
       return invalidate();
@@ -130,9 +163,10 @@ export function useCreateCategory() {
 
 export function useUpdateCategory() {
   const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Partial<CategoryInput> }) =>
-      api<Category>(`/api/categories/${id}`, { method: "PATCH", json: input }),
+    mutationFn: async ({ id, input }: { id: string; input: Partial<CategoryInput> }) =>
+      vaultOn() ? sealed.updateCategory(await plainData(qc), id, input) : api<Category>(`/api/categories/${id}`, { method: "PATCH", json: input }),
     onSuccess: (c) => {
       toast.success(`Category "${c.name}" saved`);
       return invalidate();
@@ -156,7 +190,7 @@ export function useCreateExpenses() {
   const invalidate = useInvalidateAll();
   return useMutation({
     mutationFn: (rows: ExpenseInput[]) =>
-      api<Expense[]>("/api/expenses", { method: "POST", json: rows.length === 1 ? rows[0] : { expenses: rows } }),
+      vaultOn() ? sealed.createExpenses(rows) : api<Expense[]>("/api/expenses", { method: "POST", json: rows.length === 1 ? rows[0] : { expenses: rows } }),
     onSuccess: (rows) => {
       toast.success(rows.length === 1 ? `Added "${rows[0].particular}"` : `Added ${rows.length} expenses`);
       return invalidate();
@@ -166,9 +200,10 @@ export function useCreateExpenses() {
 
 export function useUpdateExpense() {
   const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Partial<ExpenseInput> }) =>
-      api<Expense>(`/api/expenses/${id}`, { method: "PATCH", json: input }),
+    mutationFn: async ({ id, input }: { id: string; input: Partial<ExpenseInput> }) =>
+      vaultOn() ? sealed.updateExpense(await plainData(qc), id, input) : api<Expense>(`/api/expenses/${id}`, { method: "PATCH", json: input }),
     onSuccess: () => {
       toast.success("Expense updated");
       return invalidate();
@@ -202,11 +237,30 @@ export function useSaveSettings() {
   });
 }
 
+type DataActionResult = {
+  mode?: "replace" | "merge";
+  categories?: number;
+  expenses?: number;
+  settings?: boolean;
+  categoriesCreated?: number;
+  categoriesMatched?: number;
+  expensesSkipped?: number;
+  /** rows dated before the kept 13 months, not imported */
+  olderLeftOut?: number;
+};
+
+/** Import / sample / clear on an encrypted account (the file is matched and sealed in the browser). */
+async function sealedDataAction(qc: QueryClient, body: { action: "restore" | "merge"; backup: unknown } | { action: "sample" } | { action: "clear" }): Promise<DataActionResult> {
+  if (body.action === "clear") return api("/api/backup", { method: "POST", json: body });
+  if (body.action === "sample") throw new Error("Sample data isn't available on end-to-end encrypted accounts.");
+  return importIntoVault(requireKey(), body.backup as Backup, body.action === "restore" ? "replace" : "merge", await plainData(qc));
+}
+
 export function useDataAction() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: { action: "restore" | "merge"; backup: unknown } | { action: "sample" } | { action: "clear" }) =>
-      api<{
+      vaultOn() ? sealedDataAction(qc, body) : api<{
         mode?: "replace" | "merge";
         categories?: number;
         expenses?: number;
@@ -225,15 +279,23 @@ export function useDataAction() {
 /* Borrowing & lending ------------------------------------------------- */
 
 export function useLoans() {
-  return hydrationSafe(useQuery({ queryKey: keys.loans, queryFn: () => api<LoanEntry[]>("/api/loans") }));
+  const qc = useQueryClient();
+  return hydrationSafe(useQuery({
+    queryKey: keys.loans,
+    queryFn: async () => (vaultOn() ? local.sortLoans(await plainData(qc)) : api<LoanEntry[]>("/api/loans")),
+  }));
 }
 
 export function useSaveLoan() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...input }: LoanInput & { id?: string }) =>
-      id ? api<LoanEntry>(`/api/loans/${id}`, { method: "PATCH", json: input }) : api<LoanEntry>("/api/loans", { method: "POST", json: input }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.loans }),
+      vaultOn()
+        ? sealed.saveLoan({ id, ...input })
+        : id
+          ? api<LoanEntry>(`/api/loans/${id}`, { method: "PATCH", json: input })
+          : api<LoanEntry>("/api/loans", { method: "POST", json: input }),
+    onSuccess: () => Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.loans })]),
   });
 }
 
@@ -241,7 +303,7 @@ export function useDeleteLoan() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api(`/api/loans/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.loans }),
+    onSuccess: () => Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.loans })]),
     onError: (e) => toast.error(errorMessage(e)),
   });
 }
@@ -249,15 +311,23 @@ export function useDeleteLoan() {
 /* Cash in hand ------------------------------------------------------- */
 
 export function useCash() {
-  return hydrationSafe(useQuery({ queryKey: keys.cash, queryFn: () => api<CashEntry[]>("/api/cash") }));
+  const qc = useQueryClient();
+  return hydrationSafe(useQuery({
+    queryKey: keys.cash,
+    queryFn: async () => (vaultOn() ? local.sortCash(await plainData(qc)) : api<CashEntry[]>("/api/cash")),
+  }));
 }
 
 export function useSaveCash() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...input }: CashInput & { id?: string }) =>
-      id ? api<CashEntry>(`/api/cash/${id}`, { method: "PATCH", json: input }) : api<CashEntry>("/api/cash", { method: "POST", json: input }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]),
+      vaultOn()
+        ? sealed.saveCash({ id, ...input })
+        : id
+          ? api<CashEntry>(`/api/cash/${id}`, { method: "PATCH", json: input })
+          : api<CashEntry>("/api/cash", { method: "POST", json: input }),
+    onSuccess: () => Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]),
   });
 }
 
@@ -265,7 +335,24 @@ export function useDeleteCash() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api(`/api/cash/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.cash }),
+    onSuccess: () => Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash })]),
     onError: (e) => toast.error(errorMessage(e)),
   });
 }
+
+/* Exports ------------------------------------------------------------- */
+
+/** Everything, as a re-importable backup. Encrypted accounts build it from the decrypted data. */
+export async function fetchBackup(): Promise<Backup> {
+  if (!vaultOn()) return api<Backup>("/api/backup");
+  const [data, settings] = await Promise.all([loadPlainData(), api<Settings>("/api/settings")]);
+  return local.buildBackup(data, settings);
+}
+
+/** Every expense matching the filters (no pages), for CSV/Excel/PDF exports. */
+export async function fetchExpenseRows(q: ExpenseQuery): Promise<Expense[]> {
+  if (!vaultOn()) return api<Expense[]>(`/api/expenses/export${expenseQueryString(q)}`);
+  return local.exportExpenses(await loadPlainData(), q);
+}
+
+export type { PlainData };

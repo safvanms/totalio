@@ -2,12 +2,31 @@ import "server-only";
 import type { LoanEntry as Row } from "@prisma/client";
 import { prisma } from "./db";
 import { badRequest, notFound } from "./http";
-import { loanInputSchema } from "@/lib/validation";
+import { z } from "zod";
+import { dateKeySchema, loanInputSchema } from "@/lib/validation";
 import { dateKeyToUTC, utcToDateKey } from "@/lib/dates";
 import { fromMinor, roundMoney, toMinor } from "@/lib/money";
 import type { LoanEntry } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote } from "./audit";
 import { assertNotFuture } from "./retention";
+import { isEncrypted, needsEncryptedWrite, rowIdSchema, sealedSchema, sealedSummary, WIPED_LOAN } from "./vault-mode";
+
+/* Encrypted accounts: person, amounts and note arrive sealed; type and dates stay readable. */
+const sealedLoanSchema = z.object({
+  id: rowIdSchema,
+  enc: sealedSchema,
+  type: z.enum(["BORROWED", "LENT"]),
+  loanDate: dateKeySchema,
+  dueDate: z.union([dateKeySchema, z.literal(""), z.null()]).optional(),
+});
+const hasEnc = (v: unknown) => !!v && typeof v === "object" && "enc" in v;
+
+function sealedData(input: unknown) {
+  if (!hasEnc(input)) throw needsEncryptedWrite();
+  const v = sealedLoanSchema.parse(input);
+  assertNotFuture(v.loanDate, "The date");
+  return { id: v.id, enc: v.enc, type: v.type, loanDate: dateKeyToUTC(v.loanDate), dueDate: v.dueDate ? dateKeyToUTC(v.dueDate) : null, ...WIPED_LOAN };
+}
 
 /*
  * Borrowing & lending (Account page). Each row is money borrowed from someone
@@ -78,6 +97,11 @@ async function owned(userId: string, id: string): Promise<LoanEntry> {
 }
 
 export async function createLoan(userId: string, input: unknown): Promise<LoanEntry> {
+  if (await isEncrypted(userId)) {
+    const row = toLoanDto(await prisma.loanEntry.create({ data: { ...sealedData(input), userId } }));
+    await audit({ userId, action: "cash.loan-create", entityId: row.id, summary: sealedSummary("cash.loan-create", fmtDay(row.loanDate)) });
+    return row;
+  }
   const l = toLoanDto(await prisma.loanEntry.create({ data: { ...data(input), userId } }));
   await audit({ userId, action: "cash.loan-create", entityId: l.id, summary: `Added ${line(l, await currencyOf(userId))}`, details: { after: snap(l) } });
   return l;
@@ -85,6 +109,12 @@ export async function createLoan(userId: string, input: unknown): Promise<LoanEn
 
 export async function updateLoan(userId: string, id: string, input: unknown): Promise<LoanEntry> {
   const before = await owned(userId, id);
+  if (await isEncrypted(userId)) {
+    const { id: _ignored, ...rest } = sealedData({ ...(input as object), id });
+    const row = toLoanDto(await prisma.loanEntry.update({ where: { id }, data: rest }));
+    await audit({ userId, action: "cash.loan-update", entityId: id, summary: sealedSummary("cash.loan-update", fmtDay(row.loanDate)) });
+    return row;
+  }
   const after = toLoanDto(await prisma.loanEntry.update({ where: { id }, data: data(input) }));
   const changes = diff(snap(before), snap(after));
   if (changes.length) {
@@ -102,5 +132,9 @@ export async function updateLoan(userId: string, id: string, input: unknown): Pr
 export async function deleteLoan(userId: string, id: string) {
   const before = await owned(userId, id);
   await prisma.loanEntry.delete({ where: { id } });
+  if (await isEncrypted(userId)) {
+    await audit({ userId, action: "cash.loan-delete", entityId: id, summary: sealedSummary("cash.loan-delete") });
+    return;
+  }
   await audit({ userId, action: "cash.loan-delete", entityId: id, summary: `Deleted ${line(before, await currencyOf(userId))}`, details: { before: snap(before) } });
 }

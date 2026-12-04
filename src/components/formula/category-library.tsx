@@ -8,6 +8,7 @@ import { Hint } from "@/components/ui/overlays";
 import { CategoryIcon } from "@/components/shared/common";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/lib/types";
+import { useTerms } from "@/hooks/use-terms";
 
 function LibraryItem({
   category,
@@ -106,9 +107,10 @@ export function CategoryLibrary({
   }, [categories, q]);
   const normal = filtered.filter((c) => c.type === "NORMAL");
   const calc = filtered.filter((c) => c.type === "CALCULATED");
+  const terms = useTerms();
 
   return (
-    <section aria-label="Category library" className="flex min-h-0 flex-col rounded-2xl border bg-card shadow-elevated">
+    <section aria-label={`${terms.Category} library`} className="flex min-h-0 flex-col rounded-2xl border bg-card shadow-elevated">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -116,7 +118,7 @@ export function CategoryLibrary({
         aria-expanded={open}
       >
         <span>
-          <span className="block text-[15px] font-semibold">Categories</span>
+          <span className="block text-[15px] font-semibold">{terms.Categories}</span>
           <span className="block text-xs text-muted-foreground">
             <span className="hidden md:inline">Drag into the workspace</span>
             <span className="md:hidden">Tap + to add</span>, or use the + button
@@ -128,14 +130,14 @@ export function CategoryLibrary({
         <div className="px-4 pb-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search categories" className="pl-9" aria-label="Search categories" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${terms.categories}`} className="pl-9" aria-label={`Search ${terms.categories}`} />
           </div>
         </div>
         <div className="max-h-[22rem] min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4 scrollbar-thin lg:max-h-[calc(100dvh-16rem)]">
-          {filtered.length === 0 && <p className="px-2 py-6 text-center text-sm text-muted-foreground">No categories match &ldquo;{q}&rdquo;.</p>}
+          {filtered.length === 0 && <p className="px-2 py-6 text-center text-sm text-muted-foreground">No {terms.categories} match &ldquo;{q}&rdquo;.</p>}
           {normal.length > 0 && (
             <div>
-              <p className="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Expense categories</p>
+              <p className="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{terms.business ? "Ledgers" : "Expense categories"}</p>
               <ul className="space-y-1.5">
                 {normal.map((c) => (
                   <LibraryItem key={c.id} category={c} value={values.get(c.id)} formatValue={formatValue} blocked={blockedIds.has(c.id)} onAdd={() => onAdd(c.id)} />
@@ -145,7 +147,7 @@ export function CategoryLibrary({
           )}
           {calc.length > 0 && (
             <div>
-              <p className="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Calculated categories</p>
+              <p className="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{terms.CalculatedPlural}</p>
               <ul className="space-y-1.5">
                 {calc.map((c) => (
                   <LibraryItem key={c.id} category={c} value={values.get(c.id)} formatValue={formatValue} blocked={blockedIds.has(c.id)} onAdd={() => onAdd(c.id)} />

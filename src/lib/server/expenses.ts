@@ -4,12 +4,13 @@ import { prisma } from "./db";
 import { badRequest, notFound } from "./http";
 import { dateKeyToUTC, isValidDateKey, utcToDateKey } from "@/lib/dates";
 import { fromMinor, roundMoney, toMinor } from "@/lib/money";
-import { expenseBatchSchema, expenseInputSchema } from "@/lib/validation";
+import { dateKeySchema, expenseBatchSchema, expenseInputSchema } from "@/lib/validation";
 import type { Expense, ExpensePoint, Paginated } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote, type AuditEntry } from "./audit";
 import { assertNotFuture, assertWithinRetention } from "./retention";
 import { countEntries } from "./billing";
 import { normalizeSource, sourceLabel } from "@/lib/sources";
+import { isEncrypted, needsEncryptedWrite, rowIdSchema, sealedSchema, sealedSummary, WIPED_EXPENSE } from "./vault-mode";
 
 /** What the audit log records about an expense (names, not ids). */
 type ExpenseSnap = { category: string; particular: string; amount: number; date: string; description: string | null; notes: string | null; source: string };
@@ -142,11 +143,11 @@ export async function expensePoints(userId: string, from?: string | null, to?: s
 /** The categories must exist, belong to this user, and be normal (not calculated). */
 async function assertNormalCategories(userId: string, ids: string[]) {
   const unique = [...new Set(ids)];
-  const cats = await prisma.category.findMany({ where: { id: { in: unique }, userId }, select: { id: true, name: true, type: true } });
+  const cats = await prisma.category.findMany({ where: { id: { in: unique }, userId }, select: { id: true, name: true, code: true, type: true } });
   if (cats.length !== unique.length) throw badRequest("The selected category does not exist.");
   const calc = cats.find((c) => c.type === "CALCULATED");
   if (calc) {
-    throw badRequest(`"${calc.name}" is a calculated category. Its total comes from its formula, so expenses can't be added to it directly.`);
+    throw badRequest(`"${calc.name || calc.code}" is a calculated category. Its total comes from its formula, so expenses can't be added to it directly.`);
   }
 }
 
@@ -158,6 +159,7 @@ export async function getExpense(userId: string, id: string): Promise<Expense> {
 
 /** Accepts a single expense object or `{ expenses: [...] }` for quick multi-add. */
 export async function createExpenses(userId: string, body: unknown): Promise<Expense[]> {
+  if (await isEncrypted(userId)) return createSealedExpenses(userId, body);
   const list =
     body && typeof body === "object" && "expenses" in body
       ? expenseBatchSchema.parse(body).expenses
@@ -195,6 +197,7 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
 }
 
 export async function updateExpense(userId: string, id: string, body: unknown): Promise<Expense> {
+  if (await isEncrypted(userId)) return updateSealedExpense(userId, id, body);
   const data = expenseInputSchema.partial().parse(body);
   await getExpense(userId, id); // ownership check (404 otherwise)
   if (data.categoryId) await assertNormalCategories(userId, [data.categoryId]);
@@ -233,6 +236,19 @@ export async function updateExpense(userId: string, id: string, body: unknown): 
 
 export async function deleteExpenses(userId: string, ids: string[]): Promise<number> {
   if (!ids.length) throw badRequest("No expenses selected");
+  if (await isEncrypted(userId)) {
+    const res = await prisma.expense.deleteMany({ where: { id: { in: ids }, userId } });
+    if (res.count) {
+      await audit({
+        userId,
+        action: "expense.delete",
+        entityId: ids.length === 1 ? ids[0] : null,
+        summary: sealedSummary("expense.delete", `${res.count} entr${res.count === 1 ? "y" : "ies"}`),
+        details: { ids },
+      });
+    }
+    return res.count;
+  }
   const [snaps, cur] = await Promise.all([snapshots(userId, ids), currencyOf(userId)]);
   const res = await prisma.expense.deleteMany({ where: { id: { in: ids }, userId } });
   const gone = [...snaps];
@@ -249,4 +265,57 @@ export async function deleteExpenses(userId: string, ids: string[]): Promise<num
     });
   }
   return res.count;
+}
+
+/* End-to-end encrypted accounts (Totalio Business) ---------------------------------
+ * The browser sends the row id it chose, the ledger, the date and the sealed
+ * details. The server checks what it can (ownership, ledger type, dates) and
+ * never sees the particular, amount, notes or money source. */
+
+const sealedExpenseSchema = z.object({ id: rowIdSchema, categoryId: z.string().min(1, "Choose a category"), expenseDate: dateKeySchema, enc: sealedSchema });
+const sealedUpdateSchema = z.object({ categoryId: z.string().min(1).optional(), expenseDate: dateKeySchema.optional(), enc: sealedSchema });
+const hasEnc = (v: unknown) => !!v && typeof v === "object" && "enc" in v;
+
+async function createSealedExpenses(userId: string, body: unknown): Promise<Expense[]> {
+  const batch = body && typeof body === "object" && "expenses" in body;
+  const raw = batch ? (body as { expenses: unknown }).expenses : [body];
+  if (!Array.isArray(raw) || !raw.every(hasEnc)) throw needsEncryptedWrite();
+  const list = z.array(sealedExpenseSchema).min(1).max(500).parse(raw);
+  await assertNormalCategories(userId, list.map((e) => e.categoryId));
+  for (const e of list) {
+    assertWithinRetention(e.expenseDate, "The expense date");
+    assertNotFuture(e.expenseDate, "The expense date");
+  }
+  const created = await prisma.$transaction(
+    list.map((e) =>
+      prisma.expense.create({ data: { id: e.id, userId, categoryId: e.categoryId, expenseDate: dateKeyToUTC(e.expenseDate), enc: e.enc, ...WIPED_EXPENSE } }),
+    ),
+  );
+  await countEntries(userId, created.length);
+  await audit(
+    created.map((c): AuditEntry => ({
+      userId,
+      action: "expense.create",
+      entityId: c.id,
+      summary: sealedSummary("expense.create", fmtDay(utcToDateKey(c.expenseDate))),
+    })),
+  );
+  return created.map(serializeExpense);
+}
+
+async function updateSealedExpense(userId: string, id: string, body: unknown): Promise<Expense> {
+  if (!hasEnc(body)) throw needsEncryptedWrite();
+  const data = sealedUpdateSchema.parse(body);
+  await getExpense(userId, id); // ownership check (404 otherwise)
+  if (data.categoryId) await assertNormalCategories(userId, [data.categoryId]);
+  if (data.expenseDate) {
+    assertWithinRetention(data.expenseDate, "The expense date");
+    assertNotFuture(data.expenseDate, "The expense date");
+  }
+  const updated = await prisma.expense.update({
+    where: { id },
+    data: { categoryId: data.categoryId, expenseDate: data.expenseDate ? dateKeyToUTC(data.expenseDate) : undefined, enc: data.enc, ...WIPED_EXPENSE },
+  });
+  await audit({ userId, action: "expense.update", entityId: id, summary: sealedSummary("expense.update", fmtDay(utcToDateKey(updated.expenseDate))) });
+  return serializeExpense(updated);
 }

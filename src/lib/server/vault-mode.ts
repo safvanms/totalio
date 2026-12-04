@@ -1,0 +1,63 @@
+import "server-only";
+import { cache } from "react";
+import { z } from "zod";
+import { prisma } from "./db";
+import { HttpError } from "./http";
+
+/*
+ * Shared by every data module: is this account end-to-end encrypted, the
+ * shapes encrypted writes arrive in, and the placeholders kept in the plain
+ * columns of encrypted rows. Kept apart from vault.ts so data modules can
+ * import it without import cycles.
+ */
+
+/** True once the account owner has set up encryption (Totalio Business). One lookup per request. */
+export const isEncrypted = cache(async (userId: string): Promise<boolean> => {
+  const v = await prisma.vault.findUnique({ where: { userId }, select: { id: true } });
+  return !!v;
+});
+
+/** "v1.<iv>.<ciphertext>" as made by src/lib/vault/crypto.ts */
+export const sealedSchema = z
+  .string()
+  .max(20_000, "Encrypted value is too large")
+  .regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/, "Invalid encrypted value");
+
+/** Row ids chosen by the browser for encrypted rows (or existing cuid ids). */
+export const rowIdSchema = z.string().regex(/^[a-z0-9]{20,40}$/, "Invalid id");
+
+/* What stays in the plain columns once a row is encrypted. */
+export const WIPED_EXPENSE = { particular: "", amount: 0, description: null, notes: null, sourceType: "CASH", bankName: null } as const;
+export const WIPED_CATEGORY = { name: "", description: null } as const;
+export const WIPED_CASH = { title: "", amount: 0, note: null, sourceType: "CASH", bankName: null } as const;
+export const WIPED_LOAN = { person: "", amount: 0, repaid: 0, note: null, settled: false } as const;
+
+/** Old browser tabs (from before encryption was turned on) still send plain values. */
+export const needsEncryptedWrite = () =>
+  new HttpError(409, "This account is now end-to-end encrypted. Please reload the page and try again.", { vault: "reload" });
+
+const LABELS: Record<string, string> = {
+  "expense.create": "Added an expense",
+  "expense.update": "Edited an expense",
+  "expense.delete": "Deleted expenses",
+  "category.create": "Created a category",
+  "category.update": "Edited a category",
+  "category.delete": "Deleted a category",
+  "cash.create": "Added money",
+  "cash.update": "Edited a money entry",
+  "cash.delete": "Deleted a money entry",
+  "cash.loan-create": "Added a borrow/lend entry",
+  "cash.loan-update": "Edited a borrow/lend entry",
+  "cash.loan-delete": "Deleted a borrow/lend entry",
+  "data.export": "Exported expenses",
+  "data.restore": "Restored a data file (replaced all data)",
+  "data.merge": "Imported a data file",
+};
+
+/** Audit-log line for an encrypted account: what happened and when, never names or amounts. */
+export function sealedSummary(action: string, extra?: string) {
+  return `${LABELS[action] ?? action}${extra ? ` · ${extra}` : ""} · details end-to-end encrypted`;
+}
+
+/** Areas whose old audit lines held names and amounts (scrubbed when encryption is turned on). */
+export const SEALED_AUDIT_AREAS = ["expense", "category", "cash"];

@@ -17,6 +17,7 @@ import { useDialogs } from "@/stores/dialog-store";
 import { Shapes } from "lucide-react";
 import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
 import { normalizeSource } from "@/lib/sources";
+import { useTerms } from "@/hooks/use-terms";
 
 export function MoneyInput({ currencySymbol, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { currencySymbol: string }) {
   return (
@@ -32,6 +33,7 @@ export function ExpenseFormDialog() {
   const editing = state.expense ?? null;
   const { data: categories = [] } = useCategories();
   const normal = useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
+  const t = useTerms();
   const create = useCreateExpenses();
   const update = useUpdateExpense();
   const { currency } = useFormat();
@@ -99,12 +101,12 @@ export function ExpenseFormDialog() {
           <>
             <DialogHeader>
               <DialogTitle>Add expense</DialogTitle>
-              <DialogDescription className="sr-only">No categories</DialogDescription>
+              <DialogDescription className="sr-only">No {t.categories}</DialogDescription>
             </DialogHeader>
             <EmptyState
               icon={Shapes}
-              title="Create a category first"
-              description="Expenses live inside normal categories such as Train Tickets or Food."
+              title={`Create a ${t.category} first`}
+              description={t.business ? "Entries are recorded in ledgers such as Rent, Electricity or Staff salaries." : "Expenses live inside normal categories such as Train Tickets or Food."}
               action={
                 <Button
                   onClick={() => {
@@ -124,7 +126,7 @@ export function ExpenseFormDialog() {
               <DialogDescription>{editing ? "Changes update every total, chart and formula instantly." : "Record a single expense entry."}</DialogDescription>
             </DialogHeader>
             <DialogBody className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-2 [&>*]:min-w-0">
-              <Field label="Category" error={err.categoryId?.message} required className="sm:col-span-2">
+              <Field label={t.Category} error={err.categoryId?.message} required className="sm:col-span-2">
                 <Controller
                   control={form.control}
                   name="categoryId"

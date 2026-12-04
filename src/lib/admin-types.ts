@@ -23,6 +23,10 @@ export interface AdminUserRow {
   activeDays14: number;
   /** Paid in total (smallest unit, Razorpay only) */
   paidTotal: number;
+  /** Current access is Totalio Business */
+  business: boolean;
+  /** Data is end-to-end encrypted: names and amounts are unreadable here (totals are 0) */
+  encrypted: boolean;
   /** Signed up with email and hasn't confirmed it yet */
   emailPending: boolean;
 }

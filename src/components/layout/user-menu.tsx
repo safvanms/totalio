@@ -14,15 +14,21 @@ import {
 import { initials, useUser } from "@/components/auth/user-context";
 import { api, errorMessage } from "@/lib/api-client";
 import { exitDemo } from "./demo";
+import { BusinessBadge } from "@/components/billing/business-badge";
+import { useTerms } from "@/hooks/use-terms";
+import { forgetKey } from "@/lib/vault/key-store";
 
 export async function signOut(reason = "signedout") {
   await api("/api/auth/logout", { method: "POST" });
+  // Encrypted accounts: the unlocked key leaves this device with the session.
+  await forgetKey();
   // Full navigation clears every cached query from this account.
   window.location.assign(`/login?reason=${reason}`);
 }
 
 export function UserMenu() {
   const user = useUser();
+  const t = useTerms();
   const [busy, setBusy] = useState(false);
   return (
     <DropdownMenu>
@@ -47,6 +53,7 @@ export function UserMenu() {
                 <span className="block truncate text-xs text-muted-foreground" title={user.email}>
                   {user.email}
                 </span>
+                {t.business && <BusinessBadge className="mt-1.5" label="Totalio Business" />}
               </span>
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             </span>
@@ -78,7 +85,7 @@ export function UserMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="md:hidden">
           <Link href="/formula-builder">
-            <Sigma /> Formula Builder
+            <Sigma /> {t.builder}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

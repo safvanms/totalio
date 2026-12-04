@@ -29,6 +29,7 @@ import { errorMessage } from "@/lib/api-client";
 import { hexColor } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
+import { useTerms } from "@/hooks/use-terms";
 
 const formSchema = z.object({
   name: z
@@ -49,6 +50,7 @@ type FormValues = z.infer<typeof formSchema>;
 export function CategoryFormDialog() {
   const router = useRouter();
   const { category: state, closeCategory } = useDialogs();
+  const t = useTerms();
   const editing = state.category ?? null;
   const { data: categories = [] } = useCategories();
   const create = useCreateCategory();
@@ -135,12 +137,14 @@ export function CategoryFormDialog() {
         >
           <DialogHeader>
             <DialogTitle>
-              {editing ? "Edit category" : "New category"}
+              {editing ? `Edit ${t.category}` : `New ${t.category}`}
             </DialogTitle>
             <DialogDescription>
               {editing
-                ? `${editing.code} · Update how this category looks and behaves.`
-                : "Group related expenses, or combine categories with a formula."}
+                ? `${editing.code} · Update how this ${t.category} looks and behaves.`
+                : t.business
+                  ? "A ledger records one kind of income or expense; a group adds ledgers together with a formula."
+                  : "Group related expenses, or combine categories with a formula."}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-5 pb-5">
@@ -148,7 +152,7 @@ export function CategoryFormDialog() {
               <CategoryIcon icon={values.icon} color={values.color} size="lg" />
               <div className="min-w-0">
                 <p className="truncate font-semibold">
-                  {values.name || "Category name"}
+                  {values.name || `${t.Category} name`}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
                   {values.type === "CALCULATED"
@@ -185,7 +189,7 @@ export function CategoryFormDialog() {
                       data-1p-ignore
                       data-lpignore="true"
                       data-form-type="other"
-                      placeholder="Add category name"
+                      placeholder={`Add ${t.category} name`}
                       maxLength={60}
                       aria-invalid={!!form.formState.errors.name}
                     />
@@ -210,10 +214,10 @@ export function CategoryFormDialog() {
 
             {!firstCategory && (
               <Field
-                label="Category type"
+                label={`${t.Category} type`}
                 hint={
                   typeLocked
-                    ? "This category already has expenses, so it can't become calculated."
+                    ? `This ${t.category} already has entries, so it can't become ${t.business ? "a group" : "calculated"}.`
                     : undefined
                 }
               >
@@ -229,14 +233,14 @@ export function CategoryFormDialog() {
                         [
                           {
                             v: "NORMAL",
-                            title: "Normal",
-                            desc: "Add expense entries manually",
+                            title: t.business ? "Ledger" : "Normal",
+                            desc: t.business ? "Record entries in it directly" : "Add expense entries manually",
                             icon: ListPlus,
                           },
                           {
                             v: "CALCULATED",
-                            title: "Calculated",
-                            desc: "Total derived from a formula",
+                            title: t.business ? "Group" : "Calculated",
+                            desc: t.business ? "Adds up other ledgers with a formula" : "Total derived from a formula",
                             icon: Calculator,
                           },
                         ] as const
@@ -319,7 +323,7 @@ export function CategoryFormDialog() {
                 ? "Save changes"
                 : values.type === "CALCULATED"
                   ? "Create & build formula"
-                  : "Create category"}
+                  : `Create ${t.category}`}
             </Button>
           </DialogFooter>
         </form>

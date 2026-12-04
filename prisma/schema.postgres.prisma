@@ -56,6 +56,7 @@ model User {
   payments       Payment[]
   loans          LoanEntry[]
   emailCodes     EmailCode[]
+  vault          Vault?
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -95,6 +96,9 @@ model Category {
   type        String   @default("NORMAL")
   /// JSON-encoded FormulaToken[] for calculated categories; null otherwise
   formula     String?
+  /// End-to-end encrypted name and description (Totalio Business). When set, the plain columns above hold placeholders
+  /// and only the account owner's browser can read the real values. Null = stored in plain text.
+  enc         String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -138,6 +142,9 @@ model Expense {
   bankName    String?
   description String?
   notes       String?
+  /// End-to-end encrypted particular, amount, description, notes and money source (Totalio Business). When set, the plain columns above hold placeholders
+  /// and only the account owner's browser can read the real values. Null = stored in plain text.
+  enc         String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -193,6 +200,9 @@ model CashEntry {
   startDate DateTime
   endDate   DateTime
   note      String?
+  /// End-to-end encrypted title, amount, note and money source (Totalio Business). When set, the plain columns above hold placeholders
+  /// and only the account owner's browser can read the real values. Null = stored in plain text.
+  enc       String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -295,6 +305,8 @@ model Payment {
   status      String    @default("created")
   /// Plan id bought (see src/lib/plans.ts). Null = "yearly" (payments from before plans existed).
   plan        String?
+  /// A General → Business upgrade: only the difference was paid, and Business runs 12 months from the payment day
+  upgrade     Boolean   @default(false)
   method      String?
   /// The year of access this payment bought
   periodStart DateTime?
@@ -325,6 +337,9 @@ model LoanEntry {
   /// Paid back so far (major units)
   repaid    Float     @default(0)
   note      String?
+  /// End-to-end encrypted person, amounts and note (Totalio Business). When set, the plain columns above hold placeholders
+  /// and only the account owner's browser can read the real values. Null = stored in plain text.
+  enc       String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -365,4 +380,28 @@ model PendingSignup {
   createdAt    DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// End-to-end encryption keys of a Totalio Business account. The data key itself is never stored:
+/// only copies of it locked ("wrapped") with the owner's passphrase and with their recovery key,
+/// both of which exist only in the owner's head / on paper. The server can't unwrap either.
+model Vault {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version         Int       @default(1)
+  /// PBKDF2-SHA256 salt (base64) and rounds for the passphrase
+  kdfSalt         String
+  kdfIterations   Int
+  /// The data key, AES-GCM encrypted with the passphrase key ("iv.ciphertext", base64)
+  passWrapped     String
+  /// Same for the recovery key
+  recoverySalt    String
+  recoveryWrapped String
+  /// SHA-256 of a value derived from the data key: proves the browser holds the key (to change the passphrase)
+  authHash        String
+  /// When every existing row had been encrypted (null while the first encryption is still running)
+  migratedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }

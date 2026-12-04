@@ -5,6 +5,8 @@ import { AppShell } from "@/components/layout/app-shell";
 import { UserProvider } from "@/components/auth/user-context";
 import { BillingProvider } from "@/components/billing/billing";
 import { getBilling } from "@/lib/server/billing";
+import { vaultStatus } from "@/lib/server/vault";
+import { VaultProvider } from "@/components/vault/vault-gate";
 
 // Every page in this group needs a signed-in user; the check runs on the server.
 export const dynamic = "force-dynamic";
@@ -16,11 +18,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!user) redirect("/login");
   // New email sign-ups confirm their address before using the app.
   if (user.emailPending && !user.viaAdmin) redirect("/verify-email");
-  const billing = await getBilling(user);
+  const [billing, vault] = await Promise.all([getBilling(user), vaultStatus(user)]);
   return (
     <UserProvider user={user}>
       <BillingProvider initial={billing}>
-        <AppShell>{children}</AppShell>
+        {/* Totalio Business: end-to-end encryption (setup, unlock, first encryption) */}
+        <VaultProvider userId={user.id} initial={vault}>
+          <AppShell>{children}</AppShell>
+        </VaultProvider>
       </BillingProvider>
     </UserProvider>
   );

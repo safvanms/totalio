@@ -9,7 +9,8 @@
  *
  * In the last 3 days before either plan ends, the app shows a reminder.
  */
-import { startingPrice, type PlanOffer } from "./plans";
+import { addMonths } from "date-fns";
+import { startingPrice, type PlanOffer, type PlanTier } from "./plans";
 
 export const FREE_DAYS = 20;
 export const FREE_ENTRIES = 20;
@@ -53,6 +54,10 @@ export interface BillingStatus {
   price: { amount: number; currency: string; label: string };
   /** Every plan on sale, recommended first */
   plans: PlanOffer[];
+  /** The plan the current paid access belongs to (null when not paid) */
+  tier: PlanTier | null;
+  /** General → Business upgrade on offer now: pay only the difference, for 12 months from today */
+  upgrade: { planId: string; amount: number; currency: string; label: string; fullLabel: string } | null;
 }
 
 export interface BillingInput {
@@ -75,7 +80,7 @@ export function computeBilling(
   const freeEntriesLeft = Math.max(0, limits.entries - input.entries);
   const paidLeftMs = input.paidUntil ? input.paidUntil.getTime() - now.getTime() : 0;
   const paidDaysLeft = Math.max(0, Math.ceil(paidLeftMs / DAY));
-  const base = { freeDaysLeft, freeEntriesLeft, entries: input.entries, daysUsed, paidUntil: input.paidUntil?.toISOString() ?? null, paidDaysLeft, price, plans };
+  const base = { freeDaysLeft, freeEntriesLeft, entries: input.entries, daysUsed, paidUntil: input.paidUntil?.toISOString() ?? null, paidDaysLeft, price, plans, tier: null, upgrade: null };
 
   if (input.paidUntil && paidLeftMs > 0) {
     const endingSoon = paidDaysLeft <= WARN_DAYS;
@@ -89,6 +94,21 @@ export function computeBilling(
   const endingSoon = freeDaysLeft <= WARN_DAYS && freeEntriesLeft <= WARN_DAYS;
   // Paying early is allowed; the year then runs from the payment date.
   return { ...base, state: "free", endingSoon, expired: false, canPay: true };
+}
+
+/**
+ * The period a payment covers, and the account's new end date.
+ *  - Normal payment: from today, or from the end of the current access when renewing early.
+ *  - Upgrade to Business: a fresh period from today; the account keeps any later end date it already had.
+ */
+export function accessPeriod(paidUntil: Date | null, now: Date, months: number, upgrade: boolean) {
+  if (upgrade) {
+    const end = addMonths(now, months);
+    return { start: now, end, paidUntil: paidUntil && paidUntil > end ? paidUntil : end };
+  }
+  const start = paidUntil && paidUntil > now ? paidUntil : now;
+  const end = addMonths(start, months);
+  return { start, end, paidUntil: end };
 }
 
 /** "₹499" style label. */
@@ -123,11 +143,13 @@ export interface PaymentRow {
   currency: string;
   status: string;
   method: string | null;
-  /** Plan bought (id and display name, e.g. "Yearly") */
+  /** Plan bought (id and display name, e.g. "General") */
   plan?: string | null;
   planName?: string | null;
   periodStart: string | null;
   periodEnd: string | null;
   paidAt: string | null;
   createdAt: string;
+  /** A General → Business upgrade (paid the difference) */
+  upgrade?: boolean;
 }

@@ -9,6 +9,7 @@ import { useFormat } from "@/hooks/use-settings";
 import { cn } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import type { Category, Expense } from "@/lib/types";
+import { useTerms } from "@/hooks/use-terms";
 
 export type SortKey = "expenseDate" | "amount" | "particular" | "category";
 export interface SortState {
@@ -90,6 +91,7 @@ export function ExpenseTable({
 }) {
   const { money, date } = useFormat();
   const showExpense = useDialogs((s) => s.showExpense);
+  const t = useTerms();
   const selectable = !!selected && !!onToggle;
   const allSelected = selectable && items.length > 0 && items.every((i) => selected!.has(i.id));
   const someSelected = selectable && items.some((i) => selected!.has(i.id));
@@ -111,7 +113,7 @@ export function ExpenseTable({
                 </TableHead>
               )}
               <SortHeader label="Particular" k="particular" state={sort} onSort={onSort} className={showCategory ? "w-[34%]" : "w-[46%]"} />
-              {showCategory && <SortHeader label="Category" k="category" state={sort} onSort={onSort} className="w-[24%]" />}
+              {showCategory && <SortHeader label={t.Category} k="category" state={sort} onSort={onSort} className="w-[24%]" />}
               <SortHeader label="Date" k="expenseDate" state={sort} onSort={onSort} className="w-36" />
               <SortHeader label="Amount" k="amount" state={sort} onSort={onSort} className="w-40 text-right" />
               <TableHead className="w-14">

@@ -16,6 +16,12 @@ import { fromMinor, toMinor } from "@/lib/money";
 import { categoryInputSchema, categoryUpdateSchema } from "@/lib/validation";
 import type { Category } from "@/lib/types";
 import { audit, diff, quote } from "./audit";
+import { isEncrypted, needsEncryptedWrite, rowIdSchema, sealedSchema, sealedSummary, WIPED_CATEGORY } from "./vault-mode";
+
+/* Encrypted accounts send the name and description sealed (see src/lib/vault). */
+const sealedCategorySchema = categoryInputSchema.omit({ name: true, description: true }).extend({ id: rowIdSchema, enc: sealedSchema });
+const sealedCategoryUpdateSchema = categoryInputSchema.omit({ name: true, description: true }).partial().extend({ enc: sealedSchema });
+const hasEnc = (v: unknown) => !!v && typeof v === "object" && "enc" in v;
 
 /** What the audit log records about a category (the formula as readable text). */
 async function categorySnap(userId: string, id: string) {
@@ -98,9 +104,9 @@ async function nextCode(tx: Prisma.TransactionClient, userId: string): Promise<s
  * structure, existing references (another user's category counts as missing),
  * no self/circular references, and no division by zero with current data.
  */
-async function validateFormula(tx: Prisma.TransactionClient, userId: string, targetId: string, tokens: FormulaToken[]) {
-  const all = await tx.category.findMany({ where: { userId }, select: { id: true, name: true, type: true, formula: true } });
-  const names = new Map(all.map((c) => [c.id, c.name]));
+async function validateFormula(tx: Prisma.TransactionClient, userId: string, targetId: string, tokens: FormulaToken[], sealed = false) {
+  const all = await tx.category.findMany({ where: { userId }, select: { id: true, name: true, code: true, type: true, formula: true } });
+  const names = new Map(all.map((c) => [c.id, c.name || c.code]));
   const parsed = parseFormula(tokens, (id) => names.get(id) ?? "Unknown category");
   if (!parsed.ok) throw badRequest(parsed.error.message, { tokenIndex: parsed.error.tokenIndex });
 
@@ -118,6 +124,8 @@ async function validateFormula(tx: Prisma.TransactionClient, userId: string, tar
     throw badRequest(`Circular dependency: ${path}. A category can't depend on itself, directly or indirectly.`);
   }
 
+  // Encrypted accounts: the server can't see amounts; the browser checks division by zero instead.
+  if (sealed) return refs;
   const sums = await tx.expense.groupBy({ by: ["categoryId"], where: { userId }, _sum: { amount: true } });
   const base = new Map(sums.map((s) => [s.categoryId, fromMinor(toMinor(s._sum.amount ?? 0))]));
   const values = resolveAll(nodes, base);
@@ -144,12 +152,17 @@ async function assertUniqueName(tx: Prisma.TransactionClient, userId: string, na
 }
 
 export async function createCategory(userId: string, input: unknown): Promise<Category> {
-  const data = categoryInputSchema.parse(input);
+  const sealed = await isEncrypted(userId);
+  if (sealed && !hasEnc(input)) throw needsEncryptedWrite();
+  const s = sealed ? sealedCategorySchema.parse(input) : null;
+  const data = s ? { ...s, ...WIPED_CATEGORY } : categoryInputSchema.parse(input);
   const id = await prisma.$transaction(async (tx) => {
-    await assertUniqueName(tx, userId, data.name);
+    // Encrypted names are checked for duplicates in the browser.
+    if (!s) await assertUniqueName(tx, userId, data.name);
     const code = await nextCode(tx, userId);
     const created = await tx.category.create({
       data: {
+        id: s?.id,
         userId,
         code,
         name: data.name,
@@ -158,15 +171,20 @@ export async function createCategory(userId: string, input: unknown): Promise<Ca
         icon: data.icon,
         type: data.type,
         formula: null,
+        enc: s?.enc ?? null,
       },
     });
     if (data.type === "CALCULATED" && data.formula?.length) {
-      const refs = await validateFormula(tx, userId, created.id, data.formula as FormulaToken[]);
+      const refs = await validateFormula(tx, userId, created.id, data.formula as FormulaToken[], sealed);
       await tx.category.update({ where: { id: created.id }, data: { formula: JSON.stringify(data.formula) } });
       await syncDependencies(tx, created.id, refs);
     }
     return created.id;
   });
+  if (sealed) {
+    await audit({ userId, action: "category.create", entityId: id, summary: sealedSummary("category.create", data.type === "CALCULATED" ? "calculated" : undefined) });
+    return getCategory(userId, id);
+  }
   const after = await categorySnap(userId, id);
   if (after) {
     await audit({
@@ -181,8 +199,11 @@ export async function createCategory(userId: string, input: unknown): Promise<Ca
 }
 
 export async function updateCategory(userId: string, id: string, input: unknown): Promise<Category> {
-  const data = categoryUpdateSchema.parse(input);
-  const before = await categorySnap(userId, id);
+  const sealed = await isEncrypted(userId);
+  if (sealed && !hasEnc(input)) throw needsEncryptedWrite();
+  const s = sealed ? sealedCategoryUpdateSchema.parse(input) : null;
+  const data = s ? { ...s, name: undefined, description: undefined } : categoryUpdateSchema.parse(input);
+  const before = sealed ? null : await categorySnap(userId, id);
   await prisma.$transaction(async (tx) => {
     const existing = await tx.category.findFirst({ where: { id, userId }, include: { _count: { select: { expenses: true } } } });
     if (!existing) throw notFound("Category");
@@ -191,7 +212,7 @@ export async function updateCategory(userId: string, id: string, input: unknown)
     const nextType = data.type ?? existing.type;
     if (existing.type === "NORMAL" && nextType === "CALCULATED" && existing._count.expenses > 0) {
       throw conflict(
-        `"${existing.name}" has ${existing._count.expenses} expense entr${existing._count.expenses === 1 ? "y" : "ies"}. Delete or move them before converting it to a calculated category.`,
+        `"${existing.name || existing.code}" has ${existing._count.expenses} expense entr${existing._count.expenses === 1 ? "y" : "ies"}. Delete or move them before converting it to a calculated category.`,
       );
     }
 
@@ -201,7 +222,7 @@ export async function updateCategory(userId: string, id: string, input: unknown)
       await syncDependencies(tx, id, []);
     } else if (data.formula !== undefined) {
       if (data.formula && data.formula.length) {
-        const refs = await validateFormula(tx, userId, id, data.formula as FormulaToken[]);
+        const refs = await validateFormula(tx, userId, id, data.formula as FormulaToken[], sealed);
         formula = JSON.stringify(data.formula);
         await syncDependencies(tx, id, refs);
       } else {
@@ -219,9 +240,14 @@ export async function updateCategory(userId: string, id: string, input: unknown)
         icon: data.icon,
         type: nextType,
         formula,
+        ...(s ? { enc: s.enc, ...WIPED_CATEGORY } : {}),
       },
     });
   });
+  if (sealed) {
+    await audit({ userId, action: "category.update", entityId: id, summary: sealedSummary("category.update") });
+    return getCategory(userId, id);
+  }
   const after = await categorySnap(userId, id);
   if (before && after) {
     const changes = diff(before, after);
@@ -241,18 +267,28 @@ export async function updateCategory(userId: string, id: string, input: unknown)
 export async function deleteCategory(userId: string, id: string) {
   const c = await prisma.category.findFirst({
     where: { id, userId },
-    include: { dependents: { include: { category: { select: { name: true } } } } },
+    include: { dependents: { include: { category: { select: { name: true, code: true } } } } },
   });
   if (!c) throw notFound("Category");
   if (c.dependents.length) {
-    const names = c.dependents.map((d) => `"${d.category.name}"`).join(", ");
-    throw conflict(`"${c.name}" is used in the formula of ${names}. Remove it from those formulas first.`, {
+    const names = c.dependents.map((d) => `"${d.category.name || d.category.code}"`).join(", ");
+    throw conflict(`"${c.name || c.code}" is used in the formula of ${names}. Remove it from those formulas first.`, {
       dependents: c.dependents.map((d) => d.categoryId),
     });
   }
   const before = await categorySnap(userId, id);
   const expenses = await prisma.expense.count({ where: { categoryId: id, userId } });
   await prisma.category.delete({ where: { id } });
+  if (await isEncrypted(userId)) {
+    await audit({
+      userId,
+      action: "category.delete",
+      entityId: id,
+      summary: sealedSummary("category.delete", expenses ? `with ${expenses} entr${expenses === 1 ? "y" : "ies"}` : undefined),
+      details: { expensesDeleted: expenses },
+    });
+    return;
+  }
   await audit({
     userId,
     action: "category.delete",

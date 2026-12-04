@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import {
+  Briefcase,
   ArrowLeft,
   Ban,
   CalendarClock,
@@ -48,6 +49,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/primitives";
+import { BusinessBadge } from "@/components/billing/business-badge";
+import { EncryptedMark } from "@/components/vault/encrypted-mark";
 import { CategoryIcon, EmptyState, ErrorState, StatCard } from "@/components/shared/common";
 import { PasswordInput } from "@/components/auth/auth-forms";
 import { CategoryStatsSkeleton } from "@/components/categories/category-detail-skeleton";
@@ -136,11 +139,13 @@ export function AdminUserDetailView({ id }: { id: string }) {
           >
             {!opening && <LogIn />} Open their account
           </Button>
-          <Button asChild variant="outline" size="sm">
-            <a href={`/api/admin/users/${user.id}/backup`} download>
-              <Download /> Download data
-            </a>
-          </Button>
+          {!user.encrypted && (
+            <Button asChild variant="outline" size="sm">
+              <a href={`/api/admin/users/${user.id}/backup`} download>
+                <Download /> Download data
+              </a>
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={() => setSuspendOpen(true)} className={cn(!user.suspended && "hover:border-destructive/40 hover:text-destructive")}>
             {user.suspended ? <UserCheck /> : <Ban />} {user.suspended ? "Reactivate" : "Suspend"}
           </Button>
@@ -157,10 +162,20 @@ export function AdminUserDetailView({ id }: { id: string }) {
         </div>
       )}
 
+      {user.encrypted && (
+        <div className="mb-5 flex gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm" role="status">
+          <EncryptedMark iconOnly className="mt-0.5 [&>svg]:h-4 [&>svg]:w-4" />
+          <p>
+            <strong>End-to-end encrypted.</strong> This Totalio Business account&apos;s names, amounts and notes are encrypted on {user.name}&apos;s
+            device. You can see counts and dates and manage the account, but not the data itself, and it can&apos;t be downloaded here.
+          </p>
+        </div>
+      )}
+
       <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
         <StatCard label="Expenses" value={user.expenseCount.toLocaleString()} sub={user.lastExpenseAt ? `Latest ${fullDate(user.lastExpenseAt)}` : "None yet"} icon={Receipt} />
-        <StatCard label="Total spent" value={money(user.totalSpent, user.currency)} sub={`All time · ${user.currency}`} icon={Wallet} tone="violet" />
-        <StatCard label="This month" value={money(user.spentThisMonth, user.currency)} sub={new Date().toLocaleString("en-GB", { month: "long", year: "numeric" })} icon={CalendarClock} tone="sky" />
+        <StatCard label="Total spent" value={user.encrypted ? <EncryptedMark /> : money(user.totalSpent, user.currency)} sub={`All time · ${user.currency}`} icon={Wallet} tone="violet" />
+        <StatCard label="This month" value={user.encrypted ? <EncryptedMark /> : money(user.spentThisMonth, user.currency)} sub={new Date().toLocaleString("en-GB", { month: "long", year: "numeric" })} icon={CalendarClock} tone="sky" />
         <StatCard label="Categories" value={user.categoryCount.toLocaleString()} sub={`${user.normalCategories} normal · ${user.calculatedCategories} calculated`} icon={Layers} tone="success" />
       </div>
 
@@ -507,7 +522,7 @@ function CategoriesCard({ user }: { user: AdminUserDetail }) {
                     <div className="flex min-w-0 items-center gap-2.5">
                       <CategoryIcon icon={c.icon} color={c.color} size="sm" />
                       <div className="min-w-0">
-                        <p className="truncate font-medium">{c.name}</p>
+                        <p className="truncate font-medium">{user.encrypted ? <EncryptedMark /> : c.name}</p>
                         <p className="font-mono text-[11px] text-muted-foreground">
                           {c.code} · {c.type === "CALCULATED" ? "Calculated" : "Normal"}
                         </p>
@@ -515,7 +530,7 @@ function CategoriesCard({ user }: { user: AdminUserDetail }) {
                     </div>
                   </TableCell>
                   <TableCell className="text-right tabular">{c.type === "CALCULATED" ? "—" : c.expenseCount.toLocaleString()}</TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-medium tabular">{c.type === "CALCULATED" ? "Formula" : money(c.total, user.currency)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-medium tabular">{c.type === "CALCULATED" ? "Formula" : user.encrypted ? <EncryptedMark iconOnly /> : money(c.total, user.currency)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -535,7 +550,11 @@ function RecentExpensesCard({ user }: { user: AdminUserDetail }) {
           The 10 most recent of {user.expenseCount.toLocaleString()}. &ldquo;Download data&rdquo; exports all of them.
         </CardDescription>
       </CardHeader>
-      {user.recentExpenses.length === 0 ? (
+      {user.encrypted ? (
+        <CardContent className="pt-0 text-sm text-muted-foreground">
+          <EncryptedMark label="End-to-end encrypted" /> · only {user.name} can see these.
+        </CardContent>
+      ) : user.recentExpenses.length === 0 ? (
         <CardContent className="pt-0 text-sm text-muted-foreground">No expenses yet.</CardContent>
       ) : (
         <ul className="divide-y border-t">
@@ -646,14 +665,14 @@ export function AdminUserDetailSkeleton() {
 
 function PlanCard({ user }: { user: AdminUserDetail }) {
   const act = useAdminAction();
-  const [busy, setBusy] = useState<"grant" | "end" | null>(null);
+  const [busy, setBusy] = useState<"yearly" | "business" | "end" | null>(null);
   const plan = user.plan;
   if (plan.state === "off") return null;
-  const run = async (kind: "grant" | "end") => {
+  const run = async (kind: "yearly" | "business" | "end") => {
     setBusy(kind);
     try {
-      await act.mutateAsync({ id: user.id, action: kind === "grant" ? "plan-grant" : "plan-end" });
-      toast.success(kind === "grant" ? "Gave 1 year of access" : "Paid plan ended");
+      await act.mutateAsync(kind === "end" ? { id: user.id, action: "plan-end" } : { id: user.id, action: "plan-grant", plan: kind });
+      toast.success(kind === "end" ? "Paid plan ended" : kind === "business" ? "Gave 1 year of Totalio Business" : "Gave 1 year of the General plan");
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -662,7 +681,7 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
   };
   const status =
     plan.state === "paid"
-      ? `Paid · until ${fullDate(plan.paidUntil)} (${plan.paidDaysLeft} days left)`
+      ? `${plan.tier === "business" ? "Business" : "General"} plan · until ${fullDate(plan.paidUntil)} (${plan.paidDaysLeft} days left)`
       : plan.state === "free"
         ? `Free plan · day ${plan.daysUsed} of 20 · ${plan.entries} of 20 entries`
         : plan.expired
@@ -672,17 +691,22 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
         <div className="min-w-0">
-          <CardIconTitle icon={Sparkles}>Plan &amp; payments</CardIconTitle>
+          <CardIconTitle icon={Sparkles}>
+            Plan &amp; payments {plan.state === "paid" && plan.tier === "business" && <BusinessBadge className="ml-1" />}
+          </CardIconTitle>
           <CardDescription className="mt-1">{status}</CardDescription>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           {plan.state === "paid" && (
             <Button variant="outline" size="sm" loading={busy === "end"} disabled={!!busy} onClick={() => run("end")}>
               End plan
             </Button>
           )}
-          <Button size="sm" loading={busy === "grant"} disabled={!!busy} onClick={() => run("grant")}>
-            Give 1 year
+          <Button size="sm" variant="outline" loading={busy === "yearly"} disabled={!!busy} onClick={() => run("yearly")} title="Give 1 year of the General plan">
+            General plan (₹199)
+          </Button>
+          <Button size="sm" loading={busy === "business"} disabled={!!busy} onClick={() => run("business")} title="Give 1 year of Totalio Business">
+            <Briefcase /> Business plan (₹499)
           </Button>
         </div>
       </CardHeader>
@@ -691,7 +715,10 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
           <ul className="divide-y rounded-lg border text-sm">
             {user.payments.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3 py-2">
-                <span className="font-medium">{p.provider === "admin" ? "Given by admin" : money(p.amount / 100, p.currency)}</span>
+                <span className="font-medium">
+                  {p.provider === "admin" ? "Given by admin" : money(p.amount / 100, p.currency)}
+                  {p.planName && <span className="font-normal text-muted-foreground"> · {p.planName}{p.upgrade ? " (upgrade)" : ""}</span>}
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {fullDate(p.paidAt, true)} · {fullDate(p.periodStart)} – {fullDate(p.periodEnd)}
                   {p.paymentId ? ` · ${p.paymentId}` : ""}

@@ -13,13 +13,13 @@ import { ImportDataButton } from "@/components/data/data-transfer";
 import { Pagination } from "@/components/shared/pagination";
 import { ExpensesNav } from "@/components/expenses/expenses-nav";
 import { ExpenseTable, type SortKey, type SortState } from "@/components/expenses/expense-table";
-import { expenseQueryString, useCategories, useDeleteExpenses, useExpenses, type ExpenseQuery } from "@/hooks/use-data";
+import { fetchExpenseRows, useCategories, useDeleteExpenses, useExpenses, type ExpenseQuery } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
-import { api } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import type { ExportTable } from "@/lib/export";
 import type { Expense } from "@/lib/types";
+import { useTerms } from "@/hooks/use-terms";
 
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
@@ -44,6 +44,7 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
 export default function ExpenseHistoryPage() {
   const { data: categories = [] } = useCategories();
   const normal = useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
+  const t = useTerms();
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const { money, date } = useFormat();
   const openExpense = useDialogs((s) => s.openExpense);
@@ -119,7 +120,7 @@ export default function ExpenseHistoryPage() {
 
   const exportTables = async (): Promise<ExportTable[]> => {
     const { page: _p, pageSize: _s, ...rest } = query;
-    const rows = await api<Expense[]>(`/api/expenses/export${expenseQueryString(rest)}`);
+    const rows: Expense[] = await fetchExpenseRows(rest);
     return [
       {
         title: "Expense history",
@@ -127,7 +128,7 @@ export default function ExpenseHistoryPage() {
         columns: [
           { key: "date", header: "Date" },
           { key: "code", header: "Code" },
-          { key: "category", header: "Category" },
+          { key: "category", header: t.Category },
           { key: "particular", header: "Particular" },
           { key: "amount", header: "Amount", money: true },
           { key: "description", header: "Description" },
@@ -180,12 +181,12 @@ export default function ExpenseHistoryPage() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" className="flex-1 sm:flex-none">
-                    <Filter /> Categories
+                    <Filter /> {t.Categories}
                     {categoryIds.length > 0 && <Badge className="ml-0.5 px-1.5">{categoryIds.length}</Badge>}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
-                  <DropdownMenuLabel>Filter by category</DropdownMenuLabel>
+                  <DropdownMenuLabel>Filter by {t.category}</DropdownMenuLabel>
                   {normal.map((c) => (
                     <DropdownMenuCheckboxItem
                       key={c.id}
@@ -284,7 +285,7 @@ export default function ExpenseHistoryPage() {
             <div className="mt-2.5 flex flex-wrap justify-center gap-1.5">
               {q && <FilterChip label={`Search: “${q}”`} onRemove={() => setSearch("")} />}
               {categoryIds.map((id) => (
-                <FilterChip key={id} label={byId.get(id)?.name ?? "Category"} onRemove={() => setCategoryIds((ids) => ids.filter((i) => i !== id))} />
+                <FilterChip key={id} label={byId.get(id)?.name ?? t.Category} onRemove={() => setCategoryIds((ids) => ids.filter((i) => i !== id))} />
               ))}
               {(from || to) && (
                 <FilterChip

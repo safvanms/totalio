@@ -50,6 +50,8 @@ import {
   type AdminListQuery,
 } from "./admin-shared";
 import { openAccount } from "./open-account";
+import { BusinessBadge } from "@/components/billing/business-badge";
+import { EncryptedMark } from "@/components/vault/encrypted-mark";
 
 const FILTERS: { value: AdminFilter; label: string; hint?: string }[] = [
   { value: "all", label: "All users" },
@@ -303,10 +305,10 @@ export function AdminUsersView() {
                       </TableCell>
                       <TableCell className="text-right tabular">
                         <div className="font-medium">{u.expenseCount.toLocaleString()}</div>
-                        <div className="text-xs text-muted-foreground">{money(u.totalSpent, u.currency)}</div>
+                        <div className="text-xs text-muted-foreground">{u.encrypted ? <EncryptedMark className="text-xs" /> : money(u.totalSpent, u.currency)}</div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>
+                        {u.planState === "subscribed" && u.business ? <BusinessBadge /> : <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>}
                         {u.planState === "subscribed" && u.paidUntil && <div className="mt-1 text-xs text-muted-foreground">until {fullDate(u.paidUntil)}</div>}
                       </TableCell>
                       <TableCell>
@@ -338,7 +340,7 @@ export function AdminUsersView() {
                       </Link>
                       <p className="truncate text-xs text-muted-foreground">{u.email}</p>
                       <span className="mt-1.5 flex flex-wrap items-center gap-1">
-                        <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>
+                        {u.planState === "subscribed" && u.business ? <BusinessBadge /> : <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>}
                         <UserBadges user={u} className="contents" />
                       </span>
                     </div>
@@ -353,7 +355,7 @@ export function AdminUsersView() {
                     </div>
                     <div className="min-w-0">
                       <dt className="text-muted-foreground">Total</dt>
-                      <dd className="truncate font-medium tabular">{money(u.totalSpent, u.currency)}</dd>
+                      <dd className="truncate font-medium tabular">{u.encrypted ? <EncryptedMark /> : money(u.totalSpent, u.currency)}</dd>
                     </div>
                     <div className="min-w-0">
                       <dt className="text-muted-foreground">Last active</dt>

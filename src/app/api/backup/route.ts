@@ -7,6 +7,7 @@ import { loadSampleData } from "@/lib/server/sample-data";
 import { assertCanLoadSample } from "@/lib/server/demo";
 import { audit } from "@/lib/server/audit";
 import { countEntries } from "@/lib/server/billing";
+import { assertPlainAccount } from "@/lib/server/vault";
 
 const count = (r: unknown) => JSON.stringify(r);
 
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export const GET = authedRoute(async (_req, _ctx, user) => {
+  // Encrypted accounts build their backup in the browser (the server can't read the data).
+  await assertPlainAccount(user.id, "Downloading a backup");
   const backup = await createBackup(prisma, user.id);
   await audit({ userId: user.id, action: "data.backup", summary: "Downloaded a backup of all data" });
   return new Response(JSON.stringify(backup, null, 2), {
@@ -35,6 +38,8 @@ const action = z.discriminatedUnion("action", [
 
 export const POST = authedRoute(async (req, _ctx, user) => {
   const body = action.parse(await readJson(req));
+  // Encrypted accounts import through /api/vault/import; clearing needs no reading, so it still works here.
+  if (body.action !== "clear") await assertPlainAccount(user.id, body.action === "sample" ? "Sample data" : "Importing on the server");
   switch (body.action) {
     case "restore": {
       const r = await restoreBackup(prisma, user.id, body.backup);

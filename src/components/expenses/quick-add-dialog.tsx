@@ -16,6 +16,7 @@ import { expenseInputSchema } from "@/lib/validation";
 import { useDialogs } from "@/stores/dialog-store";
 import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
 import type { MoneySource } from "@/lib/sources";
+import { useTerms } from "@/hooks/use-terms";
 
 interface Row {
   key: string;
@@ -35,6 +36,7 @@ export function QuickAddDialog() {
   const { quickAdd, closeQuickAdd } = useDialogs();
   const { data: categories = [] } = useCategories();
   const normal = useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
+  const t = useTerms();
   const create = useCreateExpenses();
   const { currency, money } = useFormat();
 
@@ -83,7 +85,7 @@ export function QuickAddDialog() {
 
   const save = async () => {
     setFormError(null);
-    if (!categoryId) return setFormError("Choose a category for these expenses.");
+    if (!categoryId) return setFormError(`Choose a ${t.category} for these expenses.`);
     if (!filled.length) return setFormError("Fill in at least one row.");
     const nextErrors: Record<string, RowErrors> = {};
     const payload = [];
@@ -115,7 +117,7 @@ export function QuickAddDialog() {
         </DialogHeader>
         <DialogBody className="space-y-4 pb-4">
           <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
-            <Field label="Category" required>
+            <Field label={t.Category} required>
               <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} />
             </Field>
             {showSource && (

@@ -1,12 +1,11 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { addMonths, addYears } from "date-fns";
 import { prisma } from "./db";
 import { HttpError, notFound } from "./http";
 import { audit } from "./audit";
 import type { SessionUser } from "./auth";
-import { computeBilling, priceLabel, TRIAL_TEST_MODE, type BillingStatus, type PaymentRow } from "@/lib/billing";
-import { DEFAULT_PLAN_ID, durationLabel, PLAN_DEFS, periodLabel, type PlanOffer } from "@/lib/plans";
+import { accessPeriod, computeBilling, priceLabel, TRIAL_TEST_MODE, type BillingStatus, type PaymentRow } from "@/lib/billing";
+import { BUSINESS_PLAN_ID, DEFAULT_PLAN_ID, durationLabel, GENERAL_PLAN_ID, PLAN_DEFS, periodLabel, type PlanOffer, type PlanTier } from "@/lib/plans";
 
 /*
  * Razorpay (https://razorpay.com/docs/payments/server-integration/nodejs/)
@@ -15,6 +14,7 @@ import { DEFAULT_PLAN_ID, durationLabel, PLAN_DEFS, periodLabel, type PlanOffer 
  *   RAZORPAY_WEBHOOK_SECRET  optional: secret of a webhook pointing at /api/billing/webhook
  *   BILLING_PRICE_INR        yearly plan price in rupees (default 199)
  *   PLAN_<ID>_INR            price override for any other plan in src/lib/plans.ts
+ *   BUSINESS_PLAN_ENABLED    "1" puts Totalio Business (₹499) on sale. Admin can grant it either way.
  *
  * Flow: the server creates an order → Razorpay Checkout takes the payment in
  * the browser → the server verifies the signature, confirms the payment with
@@ -44,15 +44,19 @@ function rupeesFor(id: string, fallback: number): number {
   return Number.isFinite(n) && n >= 1 ? n : fallback;
 }
 
-/** Every plan with its price; `all` includes plans no longer on sale (for old payments). */
+/** Totalio Business is sold only once BUSINESS_PLAN_ENABLED=1 (its features are released in stages). */
+export const businessOnSale = () => env("BUSINESS_PLAN_ENABLED") === "1";
+
+/** Every plan with its price; `all` includes plans no longer on sale (for old payments and admin grants). */
 export function plans(opts: { all?: boolean } = {}): PlanOffer[] {
-  return PLAN_DEFS.filter((p) => opts.all || p.active)
+  return PLAN_DEFS.filter((p) => opts.all || (p.active && (p.tier !== "business" || businessOnSale())))
     .map((p) => {
       const amount = Math.round(rupeesFor(p.id, p.inr) * 100);
       const label = priceLabel(amount, "INR");
       const period = periodLabel(p.months);
       return {
         id: p.id,
+        tier: p.tier,
         name: p.name,
         tagline: p.tagline,
         months: p.months,
@@ -66,11 +70,33 @@ export function plans(opts: { all?: boolean } = {}): PlanOffer[] {
         perPeriod: `${label} / ${period}`,
       };
     })
-    .sort((a, b) => Number(b.highlight) - Number(a.highlight) || a.months - b.months);
+    .sort((a, b) => Number(b.highlight) - Number(a.highlight) || a.months - b.months || a.amount - b.amount);
 }
 
 export function planById(id: string | null | undefined, opts: { all?: boolean } = {}): PlanOffer | null {
   return plans(opts).find((p) => p.id === (id || DEFAULT_PLAN_ID)) ?? null;
+}
+
+/**
+ * The plan of the access that covers `at`: Business when a Business payment covers it,
+ * otherwise General. Null when no paid access covers it.
+ */
+export async function tierAt(userId: string, at = new Date()): Promise<PlanTier | null> {
+  const rows = await prisma.payment.findMany({
+    where: { userId, status: "paid", periodStart: { lte: at }, periodEnd: { gt: at } },
+    select: { plan: true },
+  });
+  if (!rows.length) return null;
+  return rows.some((r) => planById(r.plan, { all: true })?.tier === "business") ? "business" : "general";
+}
+
+/** Price of the General → Business upgrade: the difference between the two plans. */
+function upgradeOffer(): BillingStatus["upgrade"] {
+  const business = planById(BUSINESS_PLAN_ID);
+  const general = planById(GENERAL_PLAN_ID, { all: true });
+  if (!business || !general) return null;
+  const amount = Math.max(100, business.amount - general.amount);
+  return { planId: business.id, amount, currency: business.currency, label: priceLabel(amount, business.currency), fullLabel: business.label };
 }
 
 /** The default plan's price (the yearly plan). */
@@ -116,6 +142,8 @@ const OFF = (p: BillingStatus["price"]): BillingStatus => ({
   canPay: false,
   price: p,
   plans: plans(),
+  tier: null,
+  upgrade: null,
 });
 
 export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaAdmin">): Promise<BillingStatus> {
@@ -129,6 +157,11 @@ export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaA
   // Accounts from before this counter existed: count what they have.
   const entries = row.trialEndedAt ? row.expensesAdded : Math.max(row.expensesAdded, await prisma.expense.count({ where: { userId: user.id } }));
   const status = computeBilling({ createdAt: row.createdAt, entries, paidUntil: row.paidUntil, trialEndedAt: row.trialEndedAt }, p, undefined, plans());
+  if (status.state === "paid") {
+    status.tier = await tierAt(user.id);
+    // General users can move to Business at any time by paying the difference.
+    if (status.tier === "general") status.upgrade = upgradeOffer();
+  }
   if (status.state === "locked" && !row.paidUntil && !row.trialEndedAt && !TRIAL_TEST_MODE) {
     // Remember that the free plan ended, so deleting entries can't restart it.
     await prisma.user.update({ where: { id: user.id }, data: { trialEndedAt: new Date(), expensesAdded: entries } });
@@ -142,6 +175,8 @@ export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaA
 function allowedWhileLocked(method: string, path: string) {
   if (path.startsWith("/api/auth/") || path.startsWith("/api/billing") || path.startsWith("/api/demo")) return true;
   if (method === "GET" && (path === "/api/backup" || path === "/api/settings")) return true;
+  // Encrypted accounts download their data by decrypting it in the browser.
+  if (method === "GET" && (path === "/api/vault" || path === "/api/vault/data")) return true;
   return false;
 }
 
@@ -185,18 +220,29 @@ interface RzpPayment {
 export async function createOrder(user: SessionUser, planId?: unknown) {
   if (!billingEnabled()) throw new HttpError(404, "Payments aren't set up on this site.");
   if (user.isDemo) throw new HttpError(409, "The demo is free. Exit the demo to upgrade your own account.");
-  if (user.viaAdmin) throw new HttpError(409, "Only the account owner can pay. Use “Give 1 year” in /admin instead.");
+  if (user.viaAdmin) throw new HttpError(409, "Only the account owner can pay. Use the plan buttons in /admin instead.");
   const s = await getBilling(user);
-  if (!s.canPay) throw new HttpError(409, "You're already subscribed. You can renew in the last 3 days of your plan.");
-
   const p = planById(typeof planId === "string" ? planId : null);
   if (!p) throw new HttpError(400, "That plan isn't available. Refresh the page and choose a plan.");
+  // General → Business: pay only the difference, at any time.
+  const upgrade = !!s.upgrade && s.upgrade.planId === p.id;
+  if (!upgrade && !s.canPay) {
+    throw new HttpError(409, s.tier === "business" ? "You're already on Totalio Business. You can renew in the last 3 days of your plan." : "You're already subscribed. You can renew in the last 3 days of your plan.");
+  }
+  const amount = upgrade ? s.upgrade!.amount : p.amount;
   const order = await razorpay<RzpOrder>("/orders", {
     method: "POST",
-    body: { amount: p.amount, currency: p.currency, receipt: `totalio_${Date.now()}`, notes: { userId: user.id, plan: p.id } },
+    body: { amount, currency: p.currency, receipt: `totalio_${Date.now()}`, notes: { userId: user.id, plan: p.id, upgrade: upgrade ? "yes" : "no" } },
   });
-  await prisma.payment.create({ data: { userId: user.id, orderId: order.id, amount: order.amount, currency: order.currency, status: "created", plan: p.id } });
-  await audit({ userId: user.id, action: "billing.checkout", entityId: order.id, summary: `Started a payment of ${p.label} for the ${p.name} plan (${durationLabel(p.months)})` });
+  await prisma.payment.create({ data: { userId: user.id, orderId: order.id, amount: order.amount, currency: order.currency, status: "created", plan: p.id, upgrade } });
+  await audit({
+    userId: user.id,
+    action: "billing.checkout",
+    entityId: order.id,
+    summary: upgrade
+      ? `Started an upgrade to Totalio Business: ${priceLabel(amount, p.currency)} for ${durationLabel(p.months)} from the payment day`
+      : `Started a payment of ${p.label} for the ${p.name} plan (${durationLabel(p.months)})`,
+  });
   const u = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { name: true, email: true } });
   return {
     keyId: env("RAZORPAY_KEY_ID"),
@@ -205,7 +251,7 @@ export async function createOrder(user: SessionUser, planId?: unknown) {
     currency: order.currency,
     name: u.name,
     email: u.email,
-    description: `${p.name} plan · ${durationLabel(p.months)} of Totalio`,
+    description: upgrade ? `Upgrade to Totalio Business · ${durationLabel(p.months)} from today` : `${p.name} plan · ${durationLabel(p.months)} of Totalio`,
   };
 }
 
@@ -224,16 +270,14 @@ async function applyPayment(orderId: string, payment: RzpPayment, source: "check
     if (!claimed.count) return (await tx.payment.findUnique({ where: { id: row.id } }))?.periodEnd ?? null;
     const user = await tx.user.findUniqueOrThrow({ where: { id: row.userId }, select: { paidUntil: true } });
     const now = new Date();
-    // From today, or from the end of the current access when renewing early.
-    const start = user.paidUntil && user.paidUntil > now ? user.paidUntil : now;
     const months = planById(row.plan, { all: true })?.months ?? 12;
-    const end = addMonths(start, months);
+    const { start, end, paidUntil } = accessPeriod(user.paidUntil, now, months, row.upgrade);
     await tx.payment.update({
       where: { id: row.id },
       data: { paymentId: payment.id, method: payment.method ?? null, paidAt: now, periodStart: start, periodEnd: end },
     });
-    await tx.user.update({ where: { id: row.userId }, data: { paidUntil: end } });
-    return end;
+    await tx.user.update({ where: { id: row.userId }, data: { paidUntil } });
+    return paidUntil;
   }).then(async (end) => {
     await audit({
       userId: row.userId,
@@ -317,8 +361,9 @@ export async function listPayments(userId: string, onlySettled = true): Promise<
     currency: r.currency,
     status: r.status,
     method: r.method,
-    plan: r.plan ?? (r.provider === "admin" ? null : DEFAULT_PLAN_ID),
-    planName: r.provider === "admin" ? null : (planById(r.plan, { all: true })?.name ?? null),
+    plan: r.plan ?? DEFAULT_PLAN_ID,
+    planName: planById(r.plan, { all: true })?.name ?? null,
+    upgrade: r.upgrade,
     periodStart: iso(r.periodStart),
     periodEnd: iso(r.periodEnd),
     paidAt: iso(r.paidAt),
@@ -326,18 +371,28 @@ export async function listPayments(userId: string, onlySettled = true): Promise<
   }));
 }
 
-/** Admin: a free year (e.g. paid another way), stacked after any current year. */
-export async function adminGrantYear(userId: string) {
+/**
+ * Admin: a free year of General or Business (e.g. paid another way). Stacked after any
+ * current year; giving Business to an active General account upgrades it from today.
+ */
+export async function adminGrantYear(userId: string, planId: string = GENERAL_PLAN_ID) {
+  const plan = planById(planId, { all: true });
+  if (!plan) throw new HttpError(400, "Unknown plan.");
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { paidUntil: true } });
   if (!u) throw notFound("User");
   const now = new Date();
-  const start = u.paidUntil && u.paidUntil > now ? u.paidUntil : now;
-  const end = addYears(start, 1);
+  const upgrade = plan.tier === "business" && (await tierAt(userId, now)) === "general";
+  const { start, end, paidUntil } = accessPeriod(u.paidUntil, now, plan.months, upgrade);
   await prisma.$transaction([
-    prisma.payment.create({ data: { userId, provider: "admin", amount: 0, status: "paid", paidAt: now, periodStart: start, periodEnd: end } }),
-    prisma.user.update({ where: { id: userId }, data: { paidUntil: end } }),
+    prisma.payment.create({ data: { userId, provider: "admin", amount: 0, status: "paid", plan: plan.id, upgrade, paidAt: now, periodStart: start, periodEnd: end } }),
+    prisma.user.update({ where: { id: userId }, data: { paidUntil } }),
   ]);
-  await audit({ userId, actor: "admin", action: "admin.plan_grant", summary: `Admin gave 1 year of access (until ${end.toISOString().slice(0, 10)})` });
+  await audit({
+    userId,
+    actor: "admin",
+    action: "admin.plan_grant",
+    summary: `Admin gave 1 year of the ${plan.name} plan${upgrade ? " (upgrade from today)" : ""}; access until ${paidUntil.toISOString().slice(0, 10)}`,
+  });
 }
 
 /** Admin: end paid access now. */

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectSeparator } from "@/components/ui/select";
 import { CategoryIcon } from "./common";
 import type { Category } from "@/lib/types";
+import { useTerms } from "@/hooks/use-terms";
 
 export function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   return (
@@ -76,7 +77,7 @@ export function CategorySelect({
   categories,
   value,
   onChange,
-  placeholder = "Select category",
+  placeholder,
   allowAll,
   invalid,
   id,
@@ -91,10 +92,11 @@ export function CategorySelect({
   id?: string;
   className?: string;
 }) {
+  const t = useTerms();
   return (
     <Select value={value ?? undefined} onValueChange={onChange}>
       <SelectTrigger id={id} aria-invalid={invalid} className={className}>
-        <SelectValue placeholder={placeholder} />
+        <SelectValue placeholder={placeholder ?? `Select ${t.category}`} />
       </SelectTrigger>
       <SelectContent>
         {allowAll && (
@@ -103,7 +105,7 @@ export function CategorySelect({
             <SelectSeparator />
           </>
         )}
-        {categories.length === 0 && <div className="px-3 py-4 text-center text-sm text-muted-foreground">No categories yet</div>}
+        {categories.length === 0 && <div className="px-3 py-4 text-center text-sm text-muted-foreground">No {t.categories} yet</div>}
         {categories.map((c) => (
           <SelectItem key={c.id} value={c.id}>
             <CategoryIcon icon={c.icon} color={c.color} size="xs" />

@@ -53,6 +53,7 @@ import { CategoryLibrary } from "./category-library";
 import { TokenChip } from "./token-chip";
 import { FormulaWorkspace, OperatorPalette, SelectionBar } from "./workspace";
 import { useFormulaEditor, type NewToken } from "./use-formula-editor";
+import { useTerms } from "@/hooks/use-terms";
 
 const NEW = "__new__";
 
@@ -115,6 +116,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
   useEffect(() => setTargetId(initialId ?? NEW), [initialId]);
 
   const all = useMemo(() => categories ?? [], [categories]);
+  const terms = useTerms();
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
   const target = targetId !== NEW ? byId.get(targetId) : undefined;
   const calculated = all.filter((c) => c.type === "CALCULATED");
@@ -261,7 +263,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
 
   const save = async () => {
     if (!nameValid) {
-      setNameError("Give the calculated category a name.");
+      setNameError(`Give the ${terms.calculated} a name.`);
       return;
     }
     if (!canSave) return;
@@ -316,9 +318,13 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
         <Card>
           <EmptyState
             icon={Sigma}
-            title="You need some categories first"
-            description="Create expense categories (e.g. Train Tickets, Bus Tickets), then combine them here."
-            action={<Button onClick={() => openCategory({ type: "NORMAL" })}>Create category</Button>}
+            title={`You need some ${terms.categories} first`}
+            description={
+              terms.business
+                ? "Create ledgers (e.g. Staff A salary, Staff B salary), then add them together here as a group."
+                : "Create expense categories (e.g. Train Tickets, Bus Tickets), then combine them here."
+            }
+            action={<Button onClick={() => openCategory({ type: "NORMAL" })}>Create {terms.category}</Button>}
           />
         </Card>
       </>
@@ -327,7 +333,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
 
   const formulaCodes = formulaToString(tokens, codeOf, { pretty: true });
   const formulaNames = formulaToString(tokens, nameOf, { pretty: true });
-  const displayName = meta.name.trim() || "New calculated category";
+  const displayName = meta.name.trim() || `New ${terms.calculated}`;
 
   const resultLabel = (
     <>
@@ -348,12 +354,12 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
         actions={
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <Select value={targetId} onValueChange={switchTarget}>
-              <SelectTrigger className="min-w-0 flex-1 sm:w-64 sm:flex-none" aria-label="Calculated category to edit">
+              <SelectTrigger className="min-w-0 flex-1 sm:w-64 sm:flex-none" aria-label={`${terms.Calculated} to edit`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
                 <SelectItem value={NEW}>
-                  <Plus className="h-4 w-4 text-primary" /> New calculated category
+                  <Plus className="h-4 w-4 text-primary" /> New {terms.calculated}
                 </SelectItem>
                 {calculated.length > 0 && <SelectSeparator />}
                 {calculated.map((c) => (
@@ -416,7 +422,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button variant="link" size="xs" className="h-auto px-0 text-muted-foreground">
-                      <Keyboard /> Prefer typing? Enter the formula with category codes
+                      <Keyboard /> Prefer typing? Enter the formula with {terms.category} codes
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-[min(26rem,calc(100vw-2rem))]">
@@ -473,12 +479,12 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
                   <Check
                     state={!tokens.length ? "idle" : parsed.ok ? "ok" : "error"}
                     label="Valid expression"
-                    detail={!tokens.length ? "Add categories and operators" : parsed.ok ? undefined : parsed.error.message}
+                    detail={!tokens.length ? `Add ${terms.categories} and operators` : parsed.ok ? undefined : parsed.error.message}
                   />
                   <Check
                     state={!tokens.length ? "idle" : missing.length ? "error" : "ok"}
-                    label="All referenced categories exist"
-                    detail={missing.length ? "Remove blocks for deleted categories." : undefined}
+                    label={`All referenced ${terms.categories} exist`}
+                    detail={missing.length ? `Remove blocks for deleted ${terms.categories}.` : undefined}
                   />
                   <Check
                     state={!tokens.length ? "idle" : cycle ? "error" : "ok"}
@@ -497,7 +503,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
             <Card className="p-4 sm:p-5">
               <p className="mb-3 text-sm font-semibold">Breakdown</p>
               {breakdown.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Referenced categories and their totals will appear here.</p>
+                <p className="text-sm text-muted-foreground">Referenced {terms.categories} and their totals will appear here.</p>
               ) : (
                 <ul className="space-y-3">
                   {breakdown.map(({ c, v }) => {
@@ -527,13 +533,13 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
             </Card>
 
             <Card className="space-y-4 p-4 sm:p-5">
-              <p className="text-sm font-semibold">{target ? "Category" : "Save as new category"}</p>
+              <p className="text-sm font-semibold">{target ? terms.Category : `Save as new ${terms.category}`}</p>
               <Field label="Name" htmlFor="fb-name" error={nameError ?? undefined} required>
                 <Input
                   id="fb-name"
                   value={meta.name}
                   maxLength={60}
-                  placeholder="Add calculated category name"
+                  placeholder={`Add ${terms.calculated} name`}
                   aria-invalid={!!nameError}
                   onChange={(e) => {
                     setMeta((m) => ({ ...m, name: e.target.value }));
@@ -558,7 +564,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
               )}
               <div className="flex flex-col gap-2 pt-1">
                 <Button onClick={save} disabled={!canSave || (!dirty && !!target)} loading={create.isPending || update.isPending} size="lg">
-                  <Save /> {target ? "Save formula" : "Create calculated category"}
+                  <Save /> {target ? "Save formula" : `Create ${terms.calculated}`}
                 </Button>
                 {target && dirty && (
                   <Button variant="ghost" onClick={() => setLoadedFor(null)}>
@@ -610,9 +616,10 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
 
 
 function FormulaTitle() {
+  const terms = useTerms();
   return (
     <span className="inline-flex items-center gap-1.5">
-      Formula Builder
+      {terms.builder}
       <FormulaHelpButton />
     </span>
   );

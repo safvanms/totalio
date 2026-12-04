@@ -21,6 +21,7 @@ import { describeRange } from "@/lib/dates";
 import { cn, formatPercent, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import type { Expense } from "@/lib/types";
+import { useTerms } from "@/hooks/use-terms";
 
 export default function ExpensesByCategoryPage() {
   const { data: categories, isLoading, error, refetch } = useCategories();
@@ -31,6 +32,7 @@ export default function ExpensesByCategoryPage() {
   const del = useDeleteExpenses();
 
   const normal = useMemo(() => (categories ?? []).filter((c) => c.type === "NORMAL"), [categories]);
+  const t = useTerms();
   const byId = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
   const totals = useMemo(() => baseTotals(points), [points]);
   const counts = useMemo(() => countByCategory(points), [points]);
@@ -102,9 +104,9 @@ export default function ExpensesByCategoryPage() {
         <Card>
           <EmptyState
             icon={Shapes}
-            title="No expense categories yet"
-            description="Create a category such as Train Tickets, then start adding expenses to it."
-            action={<Button onClick={() => openCategory({ type: "NORMAL" })}>Create category</Button>}
+            title={`No ${t.business ? "ledgers" : "expense categories"} yet`}
+            description={t.business ? "Create a ledger such as Rent or Staff salaries, then start adding entries to it." : "Create a category such as Train Tickets, then start adding expenses to it."}
+            action={<Button onClick={() => openCategory({ type: "NORMAL" })}>Create {t.category}</Button>}
           />
         </Card>
       </>
@@ -119,7 +121,7 @@ export default function ExpensesByCategoryPage() {
         <Card className="min-w-0 self-start overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
             <div className="min-w-0">
-              <p className="text-sm font-semibold">Category totals</p>
+              <p className="text-sm font-semibold">{t.Category} totals</p>
               <p className="truncate text-xs text-muted-foreground">{describeRange(range, dateFormat)}</p>
             </div>
             <p className="tabular shrink-0 text-sm font-semibold">{money(grand)}</p>
@@ -128,7 +130,7 @@ export default function ExpensesByCategoryPage() {
           <div className="p-3 lg:hidden">
             <CategorySelect categories={normal} value={selectedId} onChange={setSelectedId} />
           </div>
-          <ul className="hidden max-h-[calc(100dvh-18rem)] overflow-y-auto p-2 scrollbar-thin lg:block" role="listbox" aria-label="Categories">
+          <ul className="hidden max-h-[calc(100dvh-18rem)] overflow-y-auto p-2 scrollbar-thin lg:block" role="listbox" aria-label={t.Categories}>
             {normal.map((c) => {
               const t = totals.get(c.id) ?? 0;
               const share = grand ? (t / grand) * 100 : 0;

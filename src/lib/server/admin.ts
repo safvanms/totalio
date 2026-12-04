@@ -32,7 +32,7 @@ async function aggregates(userIds?: string[]) {
   const whereUser = userIds ? { userId: { in: userIds } } : { userId: { not: null } };
   const now = new Date();
   const since14 = new Date(now.getTime() - 14 * DAY);
-  const [expenses, categories, sessions, settings, recentUse, lastUse, payments] = await Promise.all([
+  const [expenses, categories, sessions, settings, recentUse, lastUse, payments, business, vaults] = await Promise.all([
     prisma.expense.groupBy({ by: ["userId"], where: whereUser, _count: { _all: true }, _sum: { amount: true }, _max: { expenseDate: true } }),
     prisma.category.groupBy({ by: ["userId"], where: whereUser, _count: { _all: true } }),
     prisma.session.groupBy({
@@ -57,6 +57,14 @@ async function aggregates(userIds?: string[]) {
       where: { status: "paid", provider: "razorpay", ...(userIds ? { userId: { in: userIds } } : {}) },
       _sum: { amount: true },
     }),
+    // Accounts whose current access is Totalio Business.
+    prisma.payment.findMany({
+      where: { status: "paid", plan: "business", periodStart: { lte: now }, periodEnd: { gt: now }, ...(userIds ? { userId: { in: userIds } } : {}) },
+      select: { userId: true },
+      distinct: ["userId"],
+    }),
+    // End-to-end encrypted accounts (amounts and names can't be read).
+    prisma.vault.findMany({ where: userIds ? { userId: { in: userIds } } : {}, select: { userId: true } }),
   ]);
   const index = <T extends { userId: string | null }>(rows: T[]) => new Map(rows.map((r) => [r.userId as string, r]));
   const days = new Map<string, Set<string>>();
@@ -73,6 +81,8 @@ async function aggregates(userIds?: string[]) {
     activeDays: new Map([...days].map(([k, v]) => [k, v.size])),
     lastUse: index(lastUse),
     paid: index(payments),
+    business: new Set(business.map((b) => b.userId)),
+    encrypted: new Set(vaults.map((v) => v.userId)),
   };
 }
 
@@ -112,6 +122,8 @@ function toRow(u: UserBase, agg: Awaited<ReturnType<typeof aggregates>>): AdminU
     lastActiveAt: latest(lastLoginAt, agg.lastUse.get(u.id)?._max.createdAt),
     activeDays14: agg.activeDays.get(u.id) ?? 0,
     paidTotal: agg.paid.get(u.id)?._sum.amount ?? 0,
+    business: agg.business.has(u.id),
+    encrypted: agg.encrypted.has(u.id),
     emailPending: u.emailPending,
     id: u.id,
     email: u.email,
@@ -123,7 +135,7 @@ function toRow(u: UserBase, agg: Awaited<ReturnType<typeof aggregates>>): AdminU
     activeSessions: s?._count._all ?? 0,
     categoryCount: agg.categories.get(u.id)?._count._all ?? 0,
     expenseCount: e?._count._all ?? 0,
-    totalSpent: sumMoney([e?._sum.amount ?? 0]),
+    totalSpent: agg.encrypted.has(u.id) ? 0 : sumMoney([e?._sum.amount ?? 0]),
     currency: agg.settings.get(u.id)?.currency ?? "INR",
     lastExpenseAt: iso(e?._max.expenseDate ?? null),
   };
@@ -288,6 +300,8 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
     }),
   ]);
   const byCategory = new Map(perCategory.map((p) => [p.categoryId, p]));
+  // Encrypted (Totalio Business): only counts, codes and dates are readable; names and amounts never leave the owner's browser.
+  const sealed = agg.encrypted.has(id);
   const [plan, payments] = await Promise.all([getBilling({ id, isDemo: false, viaAdmin: false }), listPayments(id)]);
   return {
     plan,
@@ -299,7 +313,7 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
     normalCategories: categories.filter((c) => c.type === "NORMAL").length,
     calculatedCategories: categories.filter((c) => c.type === "CALCULATED").length,
     firstExpenseAt: iso(first?.expenseDate),
-    spentThisMonth: sumMoney([month._sum.amount ?? 0]),
+    spentThisMonth: sealed ? 0 : sumMoney([month._sum.amount ?? 0]),
     dateFormat: setting?.dateFormat ?? "dd MMM yyyy",
     sessions: sessions.map<AdminSession>((s) => ({
       id: s.id,
@@ -313,10 +327,11 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
       ...c,
       type: c.type as AdminCategory["type"],
       expenseCount: byCategory.get(c.id)?._count._all ?? 0,
-      total: sumMoney([byCategory.get(c.id)?._sum.amount ?? 0]),
+      name: sealed ? "" : c.name,
+      total: sealed ? 0 : sumMoney([byCategory.get(c.id)?._sum.amount ?? 0]),
     })),
     signIn: { password: !!user.passwordHash, providers: user.oauthAccounts },
-    recentExpenses: recent.map((e) => ({
+    recentExpenses: (sealed ? [] : recent).map((e) => ({
       id: e.id,
       particular: e.particular,
       amount: e.amount,

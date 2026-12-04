@@ -40,6 +40,7 @@ import { useDialogs } from "@/stores/dialog-store";
 import { CountUp } from "@/components/shared/count-up";
 import { CashInHandCard, OverspentCard, useCashPosition } from "@/components/cash/cash-summary";
 import { LoanSummaryCards } from "@/components/cash/loans";
+import { useTerms } from "@/hooks/use-terms";
 
 function ChartCard({
   title,
@@ -90,6 +91,7 @@ export function DashboardView() {
   const points = useMemo(() => pts.data ?? [], [pts.data]);
 
   const summary = useMemo(() => summarize(categories, points, range), [categories, points, range]);
+  const t = useTerms();
   const stats = useMemo(() => categoryStats(categories, points), [categories, points]);
   const slices: CategorySlice[] = useMemo(
     () =>
@@ -163,11 +165,15 @@ export function DashboardView() {
           <EmptyState
             icon={Shapes}
             title="Welcome to Totalio"
-            description="Start by creating categories like Train Tickets or Food, then add your expenses. Charts and insights appear automatically."
+            description={
+              t.business
+                ? "Start by creating ledgers like Rent, Electricity or Staff salaries, then add your entries. Charts and insights appear automatically."
+                : "Start by creating categories like Train Tickets or Food, then add your expenses. Charts and insights appear automatically."
+            }
             action={
               <>
                 <Button onClick={() => openCategory({ type: "NORMAL" })}>
-                  <Plus /> Create category
+                  <Plus /> Create {t.category}
                 </Button>
                 <Button variant="outline" asChild>
                   <Link href="/settings">Try the demo</Link>
@@ -196,12 +202,12 @@ export function DashboardView() {
           sub={rangeLabel}
         />
         <StatCard
-          label="Total Categories"
+          label={`Total ${t.Categories}`}
           icon={Layers}
           tone="violet"
           loading={loading}
           value={<CountUp value={summary.totalCategories} />}
-          sub={`${summary.normalCategories} normal · ${summary.calculatedCategories} calculated`}
+          sub={t.business ? `${summary.normalCategories} ledgers · ${summary.calculatedCategories} groups` : `${summary.normalCategories} normal · ${summary.calculatedCategories} calculated`}
         />
         <StatCard
           label="Expense Entries"
@@ -239,7 +245,7 @@ export function DashboardView() {
 
       {/* One card per calculated category: its name, its total for the period, and the formula behind it. */}
       {settings.dashboard.showCalculatedOnDashboard && !loading && calculated.length > 0 && (
-        <section aria-label="Calculated categories" className="mt-3 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 [&>*:last-child:nth-child(odd)]:col-span-2">
+        <section aria-label={t.CalculatedPlural} className="mt-3 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 [&>*:last-child:nth-child(odd)]:col-span-2">
           {calculated.map((s) => (
             <Link
               key={s.category.id}
@@ -311,12 +317,12 @@ export function DashboardView() {
         ) : (
           <>
             {vis.bars && showBars && (
-              <ChartCard title="Expenses by Category" description="Top 4 categories and the rest as Others">
+              <ChartCard title={`Expenses by ${t.Category}`} description={`Top 4 ${t.categories} and the rest as Others`}>
                 <CategoryShareBars slices={slices} total={summary.totalExpenses} />
               </ChartCard>
             )}
             {vis.donut && (
-              <ChartCard title="Category Share" description="Share of spending per category">
+              <ChartCard title={`${t.Category} Share`} description={`Share of spending per ${t.category}`}>
                 <CategoryDonut slices={slices} total={summary.totalExpenses} />
               </ChartCard>
             )}
@@ -373,7 +379,7 @@ export function DashboardView() {
               </ChartCard>
             )}
             {vis.top && (
-              <ChartCard title="Top Spending Categories" description="Ranked by amount spent">
+              <ChartCard title={`Top Spending ${t.Categories}`} description="Ranked by amount spent">
                 <TopCategoriesChart slices={slices} total={summary.totalExpenses} />
               </ChartCard>
             )}

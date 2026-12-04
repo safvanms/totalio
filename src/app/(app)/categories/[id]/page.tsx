@@ -24,6 +24,7 @@ import { describeRange } from "@/lib/dates";
 import { formulaToString } from "@/lib/formula";
 import { cn, formatPercent, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
+import { useTerms } from "@/hooks/use-terms";
 import type { Category, DateRange, Expense, ExpensePoint } from "@/lib/types";
 
 export default function CategoryDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -33,6 +34,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
   const { state: rangeState, range, setState: setRange } = useDateRange("category");
   const { data: points = [], isLoading: pointsLoading, isFetching: pointsFetching } = useExpensePoints(range);
   const { openCategory, openExpense, openQuickAdd } = useDialogs();
+  const t = useTerms();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const all = useMemo(() => categories ?? [], [categories]);
@@ -44,12 +46,12 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
     return (
       <Card>
         <EmptyState
-          title="Category not found"
+          title={`${t.Category} not found`}
           description="It may have been deleted."
           action={
             <Button asChild variant="outline">
               <Link href="/categories">
-                <ArrowLeft /> Back to categories
+                <ArrowLeft /> Back to {t.categories}
               </Link>
             </Button>
           }
@@ -64,7 +66,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
     <>
       <Button asChild variant="ghost" size="sm" className="-ml-2 mb-3 text-muted-foreground">
         <Link href="/categories">
-          <ArrowLeft /> Categories
+          <ArrowLeft /> {t.Categories}
         </Link>
       </Button>
 
@@ -140,7 +142,9 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
         <Card className="mt-5">
           <CardHeader>
             <CardTitle>Used in formulas</CardTitle>
-            <CardDescription>These calculated categories recalculate automatically when this category changes.</CardDescription>
+            <CardDescription>
+              These {t.calculatedPlural} recalculate automatically when this {t.category} changes.
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             {dependents.map((d) => (
@@ -231,6 +235,7 @@ function NormalDetail({ category, all, points, range }: { category: Category; al
 }
 
 function CalculatedDetail({ category, all, points, range }: { category: Category; all: Category[]; points: ExpensePoint[]; range: DateRange }) {
+  const t = useTerms();
   const { money, dateFormat } = useFormat();
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
   const { rows, result } = useMemo(() => formulaBreakdown(all, category, points), [all, category, points]);
@@ -244,7 +249,7 @@ function CalculatedDetail({ category, all, points, range }: { category: Category
         <EmptyState
           icon={Sigma}
           title="No formula yet"
-          description="Build a formula to combine other categories into this one."
+          description={`Build a formula to combine other ${t.categories} into this one.`}
           action={
             <Button asChild>
               <Link href={`/formula-builder?id=${category.id}`}>
@@ -300,12 +305,12 @@ function CalculatedDetail({ category, all, points, range }: { category: Category
       <Card className="min-w-0 self-start overflow-hidden">
         <CardHeader>
           <CardTitle>Breakdown</CardTitle>
-          <CardDescription>Referenced categories in this period</CardDescription>
+          <CardDescription>Referenced {t.categories} in this period</CardDescription>
         </CardHeader>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>Category</TableHead>
+              <TableHead>{t.Category}</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead className="w-16 text-right">Share</TableHead>
             </TableRow>

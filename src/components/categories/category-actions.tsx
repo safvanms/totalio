@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useCategories, useDeleteCategory } from "@/hooks/use-data";
 import { useDialogs } from "@/stores/dialog-store";
+import { useTerms } from "@/hooks/use-terms";
 import { pluralize } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
@@ -26,6 +27,7 @@ export function DeleteCategoryDialog({
 }) {
   const { data: all = [] } = useCategories();
   const del = useDeleteCategory();
+  const t = useTerms();
   const dependents = all.filter((c) => category.dependentIds.includes(c.id));
   const blocked = dependents.length > 0;
   return (
@@ -33,7 +35,7 @@ export function DeleteCategoryDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={blocked ? `Can't delete "${category.name}"` : `Delete "${category.name}"?`}
-      confirmLabel={blocked ? "OK" : "Delete category"}
+      confirmLabel={blocked ? "OK" : `Delete ${t.category}`}
       destructive={!blocked}
       loading={del.isPending}
       description={
@@ -71,6 +73,7 @@ export function DeleteCategoryDialog({
 export function CategoryActions({ category, align = "end" }: { category: Category; align?: "start" | "end" }) {
   const router = useRouter();
   const { openCategory, openExpense, openQuickAdd } = useDialogs();
+  const t = useTerms();
   const [confirm, setConfirm] = useState(false);
   return (
     <>
@@ -87,7 +90,7 @@ export function CategoryActions({ category, align = "end" }: { category: Categor
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => openCategory({ category })}>
-            <Pencil /> Edit category
+            <Pencil /> Edit {t.category}
           </DropdownMenuItem>
           {category.type === "NORMAL" ? (
             <>

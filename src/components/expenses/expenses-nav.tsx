@@ -4,21 +4,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { History, LayoutList } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTerms } from "@/hooks/use-terms";
 
 const TABS = [
-  { href: "/expenses", label: "By category", icon: LayoutList },
+  { href: "/expenses", label: "By category", business: "By ledger", icon: LayoutList },
   { href: "/expenses/history", label: "History", icon: History },
 ];
 
 /** "By category | History" tabs: full width on phones, compact from sm up. */
 export function ExpensesNav({ className }: { className?: string }) {
   const pathname = usePathname();
+  const t = useTerms();
   return (
     <nav
       aria-label="Expense views"
       className={cn("flex h-10 w-full items-center gap-0.5 rounded-lg bg-muted p-1 sm:inline-flex sm:h-9 sm:w-auto sm:max-w-full sm:self-start", className)}
     >
-      {TABS.map(({ href, label, icon: Icon }) => {
+      {TABS.map(({ href, label: generalLabel, business, icon: Icon }) => {
+        const label = t.business && business ? business : generalLabel;
         const active = pathname === href;
         return (
           <Link

@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { TokenChip } from "./token-chip";
 import type { FormulaEditor, NewToken } from "./use-formula-editor";
 import type { Category } from "@/lib/types";
+import { useTerms } from "@/hooks/use-terms";
 
 /* Operator palette ---------------------------------------------------- */
 
@@ -190,6 +191,7 @@ export function FormulaWorkspace({
   resultLabel: React.ReactNode;
 }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: "workspace" });
+  const terms = useTerms();
   const draggingExternal = !!active && active.data.current?.source !== "workspace";
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -255,9 +257,9 @@ export function FormulaWorkspace({
       {editor.tokens.length === 0 ? (
         <div className="flex min-h-[7.5rem] flex-col items-center justify-center gap-2 text-center">
           <MousePointerClick className="h-6 w-6 text-primary/70" />
-          <p className="text-sm font-medium">{isOver ? "Drop to add" : "Drag categories here"}</p>
+          <p className="text-sm font-medium">{isOver ? "Drop to add" : `Drag ${terms.categories} here`}</p>
           <p className="max-w-xs text-xs text-muted-foreground">
-            Or tap <span className="font-semibold text-foreground">+</span> next to a category. Add operators from the toolbar to combine them.
+            Or tap <span className="font-semibold text-foreground">+</span> next to a {terms.category}. Add operators from the toolbar to combine them.
           </p>
         </div>
       ) : (
@@ -291,6 +293,7 @@ export function SelectionBar({ editor, categoriesById }: { editor: FormulaEditor
   const idx = editor.tokens.findIndex((t) => t.id === editor.selectedId);
   const token = idx >= 0 ? editor.tokens[idx] : null;
   const [num, setNum] = useState("");
+  const terms = useTerms();
   if (!token) {
     return (
       <p className="text-xs text-muted-foreground">
@@ -300,7 +303,7 @@ export function SelectionBar({ editor, categoriesById }: { editor: FormulaEditor
   }
   const name =
     token.kind === "category"
-      ? categoriesById.get(token.categoryId)?.name ?? "Category"
+      ? categoriesById.get(token.categoryId)?.name ?? terms.Category
       : token.kind === "operator"
         ? OPERATOR_LABELS[token.op]
         : token.kind === "number"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeBilling, endingMessage, priceLabel } from "./billing";
+import { accessPeriod, computeBilling, endingMessage, priceLabel } from "./billing";
 
 const price = { amount: 49900, currency: "INR", label: "₹499" };
 const DAY = 86_400_000;
@@ -54,4 +54,26 @@ describe("paid plan", () => {
 it("formats prices", () => {
   expect(priceLabel(49900, "INR")).toBe("₹499");
   expect(priceLabel(49950, "INR")).toBe("₹499.50");
+});
+
+describe("access periods", () => {
+  const day = (iso: string) => new Date(`${iso}T12:00:00Z`);
+  const ymd = (d: Date) => d.toISOString().slice(0, 10);
+
+  it("a first payment runs 12 months from today", () => {
+    const p = accessPeriod(null, day("2026-12-04"), 12, false);
+    expect([ymd(p.start), ymd(p.end), ymd(p.paidUntil)]).toEqual(["2026-12-04", "2027-12-04", "2027-12-04"]);
+  });
+  it("renewing early stacks after the current end", () => {
+    const p = accessPeriod(day("2027-01-10"), day("2027-01-08"), 12, false);
+    expect([ymd(p.start), ymd(p.end)]).toEqual(["2027-01-10", "2028-01-10"]);
+  });
+  it("upgrading to Business gives a fresh 12 months from the upgrade day", () => {
+    const p = accessPeriod(day("2027-02-01"), day("2026-12-04"), 12, true);
+    expect([ymd(p.start), ymd(p.end), ymd(p.paidUntil)]).toEqual(["2026-12-04", "2027-12-04", "2027-12-04"]);
+  });
+  it("an upgrade never shortens access already paid for", () => {
+    const p = accessPeriod(day("2028-06-01"), day("2026-12-04"), 12, true);
+    expect([ymd(p.end), ymd(p.paidUntil)]).toEqual(["2027-12-04", "2028-06-01"]);
+  });
 });

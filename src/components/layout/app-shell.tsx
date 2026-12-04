@@ -20,6 +20,9 @@ import { Paywall, PlanBanner, useLocked, usePlan } from "@/components/billing/bi
 import { exitDemo } from "./demo";
 import { WelcomeDemoPrompt } from "./welcome-demo";
 import { BrandLogo } from "@/components/shared/brand-logo";
+import { BusinessBadge } from "@/components/billing/business-badge";
+import { useTerms, type Terms } from "@/hooks/use-terms";
+import { VaultGate, VaultHeaderMark, useVaultReady } from "@/components/vault/vault-gate";
 
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
 
@@ -32,6 +35,13 @@ const NAV: NavItem[] = [
   { href: "/reports", label: "Reports & Analytics", short: "Reports", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
+
+/** A nav item's label in the plan's wording (Business: Ledgers, Group Builder). */
+function navLabel(n: NavItem, t: Terms, short = false): string {
+  if (n.href === "/categories") return t.Categories;
+  if (n.href === "/formula-builder") return t.builder;
+  return short ? (n.short ?? n.label) : n.label;
+}
 
 /** Phones/tablets: five tabs (Settings and Formula Builder live in the profile menu). */
 const TABS = ["/dashboard", "/cash", "/expenses", "/categories", "/reports"].map((h) => NAV.find((n) => n.href === h)!);
@@ -80,16 +90,20 @@ function useTap() {
 }
 
 function Brand({ compact }: { compact?: boolean }) {
+  const t = useTerms();
   return (
     <Link
       href="/dashboard"
       className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label="Totalio home"
+      aria-label={`${t.appName} home`}
     >
       <BrandLogo className="h-9 w-9" />
       {!compact && (
-        <span className="truncate text-[17px] font-semibold tracking-tight">
-          Total<span className="text-primary">io</span>
+        <span className="min-w-0 leading-tight">
+          <span className="block truncate text-[17px] font-semibold tracking-tight">
+            Total<span className="text-primary">io</span>
+          </span>
+          {t.business && <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Business</span>}
         </span>
       )}
     </Link>
@@ -99,9 +113,12 @@ function Brand({ compact }: { compact?: boolean }) {
 function NavLinks({ compact }: { compact?: boolean }) {
   const isActive = useActive();
   const tap = useTap();
+  const t = useTerms();
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {NAV.map(({ href, label, icon: Icon }) => {
+      {NAV.map((item) => {
+        const { href, icon: Icon } = item;
+        const label = navLabel(item, t);
         const active = isActive(href);
         const link = (
           <Link
@@ -184,6 +201,7 @@ function BottomBar() {
   const isActive = useActive();
   const tap = useTap();
   const index = TABS.findIndex((t) => isActive(t.href));
+  const terms = useTerms();
   return (
     <>
       {/* Soft fade so content doesn't clash with the floating bar */}
@@ -219,7 +237,10 @@ function BottomBar() {
                 style={{ transform: `translateX(${index * 100}%)` }}
               />
             )}
-            {TABS.map(({ href, label, short, icon: Icon }) => {
+            {TABS.map((item) => {
+              const { href, icon: Icon } = item;
+              const label = navLabel(item, terms);
+              const short = navLabel(item, terms, true);
               const active = isActive(href);
               return (
                 <Link
@@ -241,7 +262,7 @@ function BottomBar() {
                       compact ? "mt-0 h-0 opacity-0" : "mt-1 h-3 opacity-100",
                     )}
                   >
-                    {short ?? label}
+                    {short}
                   </span>
                 </Link>
               );
@@ -263,11 +284,12 @@ function AddFab() {
   const { openExpense, openQuickAdd, openCash, openCategory } = useDialogs();
   const { data: categories = [] } = useCategories();
   const hasNormal = categories.some((c) => c.type === "NORMAL");
+  const t = useTerms();
   const action =
     pathname.startsWith("/cash")
       ? { label: "Add money", run: () => openCash() }
       : pathname === "/categories"
-        ? { label: "Add category", run: () => openCategory({ type: "NORMAL" }) }
+        ? { label: `Add ${t.category}`, run: () => openCategory({ type: "NORMAL" }) }
         : hasNormal
           ? { label: "Add expenses", run: () => openQuickAdd() } // Dashboard, Expenses, Reports and the rest
           : { label: "Add expense", run: () => openExpense() };
@@ -318,7 +340,10 @@ function ScrollToTop() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const locked = useLocked();
+  // "locked" = plan ended (payment screen) or encrypted data not open yet: hide the add buttons.
+  const vaultReady = useVaultReady();
+  const locked = useLocked() || !vaultReady;
+  const planLocked = useLocked();
   const plan = usePlan();
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggle = useUiStore((s) => s.toggleSidebar);
@@ -327,6 +352,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => setMounted(true), []);
   const isCollapsed = mounted && collapsed;
   const current = NAV.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
+  const terms = useTerms();
 
   return (
     <div className="flex min-h-dvh">
@@ -385,9 +411,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Brand />
             </div>
             <div className="hidden min-w-0 md:block">
-              <p className="truncate text-sm text-muted-foreground">
-                Totalio <span className="mx-1.5 text-border">/</span>
-                <span className="font-medium text-foreground">{current?.label ?? "Totalio"}</span>
+              <p className="flex min-w-0 items-center truncate text-sm text-muted-foreground">
+                {terms.appName}
+                {terms.business && <BusinessBadge className="ml-2" />}
+                <VaultHeaderMark />
+                <span className="mx-1.5 text-border">/</span>
+                <span className="font-medium text-foreground">{current ? navLabel(current, terms) : terms.appName}</span>
               </p>
             </div>
             <div className="ml-auto flex items-center gap-2">
@@ -397,7 +426,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{locked && plan ? <Paywall plan={plan} /> : children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{planLocked && plan ? <Paywall plan={plan} /> : <VaultGate>{children}</VaultGate>}</main>
       </div>
       <CompactBarWatcher />
       <BottomBar />

@@ -10,6 +10,7 @@ import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { cn } from "@/lib/utils";
 import type { RangeState } from "@/stores/ui-store";
 import type { DateRange } from "@/lib/types";
+import { useTerms } from "@/hooks/use-terms";
 
 export type SortKey = "code" | "name" | "total" | "count" | "createdAt";
 export type TypeFilter = "all" | "NORMAL" | "CALCULATED";
@@ -40,6 +41,7 @@ interface ToolbarProps {
 }
 
 function SearchBox({ q, setQ, className }: { q: string; setQ: (v: string) => void; className?: string }) {
+  const t = useTerms();
   return (
     <div className={cn("relative min-w-0", className)}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -49,7 +51,7 @@ function SearchBox({ q, setQ, className }: { q: string; setQ: (v: string) => voi
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search name or code"
         className="pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
-        aria-label="Search categories"
+        aria-label={`Search ${t.categories}`}
         autoComplete="off"
       />
       {q && (
@@ -67,6 +69,7 @@ function SearchBox({ q, setQ, className }: { q: string; setQ: (v: string) => voi
 }
 
 function TypeTabs({ type, setType, counts, className }: Pick<ToolbarProps, "type" | "setType" | "counts"> & { className?: string }) {
+  const t = useTerms();
   const label = (text: string, n: number) => (
     <span className="inline-flex items-center gap-1.5">
       {text}
@@ -75,14 +78,14 @@ function TypeTabs({ type, setType, counts, className }: Pick<ToolbarProps, "type
   );
   return (
     <Segmented
-      ariaLabel="Category type"
+      ariaLabel={`${t.Category} type`}
       value={type}
       onChange={setType}
       className={className}
       options={[
         { value: "all", label: label("All", counts.all) },
-        { value: "NORMAL", label: label("Normal", counts.NORMAL) },
-        { value: "CALCULATED", label: label("Calculated", counts.CALCULATED) },
+        { value: "NORMAL", label: label(t.business ? "Ledgers" : "Normal", counts.NORMAL) },
+        { value: "CALCULATED", label: label(t.business ? "Groups" : "Calculated", counts.CALCULATED) },
       ]}
     />
   );

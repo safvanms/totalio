@@ -1,0 +1,147 @@
+/*
+ * Writes for end-to-end encrypted accounts. Each takes the same input the
+ * plain API takes, validates it with the same schemas, seals the private
+ * fields and sends only what the server may see. The returned objects are the
+ * plain values (what the app expects back), not the placeholders the server holds.
+ */
+import { api, ApiRequestError } from "@/lib/api-client";
+import { cashInputSchema, categoryInputSchema, categoryUpdateSchema, expenseInputSchema, loanInputSchema } from "@/lib/validation";
+import type { CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
+import type { CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
+import { evaluateFormula, resolveAll, type FormulaToken } from "@/lib/formula";
+import { normalizeSource } from "@/lib/sources";
+import { requireKey } from "@/stores/vault-store";
+import { newRecordId } from "./crypto";
+import {
+  categorySecret,
+  expenseSecret,
+  sealCash,
+  sealCategory,
+  sealExpense,
+  sealLoan,
+  withLoanTotals,
+  type PlainData,
+} from "./records";
+import { categoriesWithTotals } from "./local";
+
+/** The server can't see names, so duplicates are caught here (same message as the server). */
+function assertUniqueName(data: PlainData, name: string, exceptId?: string) {
+  const clash = data.categories.find((c) => c.id !== exceptId && c.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (clash) throw new ApiRequestError(409, `A category named "${clash.name}" already exists.`);
+}
+
+/** The server can't see amounts, so a divisor that totals 0 is caught here. */
+function assertNoDivisionByZero(data: PlainData, targetId: string, tokens: FormulaToken[] | null | undefined) {
+  if (!tokens?.length) return;
+  const cats = categoriesWithTotals(data);
+  const nodes = cats
+    .filter((c) => c.id !== targetId)
+    .map((c) => ({ id: c.id, type: c.type, formula: c.formula }))
+    .concat([{ id: targetId, type: "CALCULATED" as const, formula: tokens }]);
+  const values = resolveAll(nodes, new Map(cats.filter((c) => c.type === "NORMAL").map((c) => [c.id, c.total])));
+  const res = evaluateFormula(tokens, (id) => values.get(id)?.value ?? null);
+  if (!res.ok && res.reason === "division-by-zero") {
+    throw new ApiRequestError(400, "Division by zero: the divisor currently totals 0. Add expenses to it or change the formula.", {
+      tokenIndex: res.tokenIndex,
+    });
+  }
+}
+
+/* Categories ----------------------------------------------------------- */
+
+export async function createCategory(data: PlainData, input: CategoryInput): Promise<Category> {
+  const key = requireKey();
+  const v = categoryInputSchema.parse(input);
+  assertUniqueName(data, v.name);
+  const id = newRecordId();
+  if (v.type === "CALCULATED") assertNoDivisionByZero(data, id, v.formula as FormulaToken[] | null);
+  const secret = categorySecret({ name: v.name, description: v.description });
+  const saved = await api<Category>("/api/categories", {
+    method: "POST",
+    json: { id, enc: await sealCategory(key, id, secret), color: v.color, icon: v.icon, type: v.type, formula: v.formula ?? null },
+  });
+  return { ...saved, ...secret };
+}
+
+export async function updateCategory(data: PlainData, id: string, input: Partial<CategoryInput>): Promise<Category> {
+  const key = requireKey();
+  const current = data.categories.find((c) => c.id === id);
+  if (!current) throw new ApiRequestError(404, "Category not found");
+  const v = categoryUpdateSchema.parse(input);
+  if (v.name !== undefined) assertUniqueName(data, v.name, id);
+  const type = v.type ?? current.type;
+  if (type === "CALCULATED" && v.formula !== undefined) assertNoDivisionByZero(data, id, v.formula as FormulaToken[] | null);
+  const secret = categorySecret({ name: v.name ?? current.name, description: "description" in input ? (v.description ?? null) : current.description });
+  // Optional text fields come back as null when left out, so only send what the caller gave.
+  const { name: _n, description: _d, ...parsed } = v;
+  const visible = Object.fromEntries(Object.entries(parsed).filter(([k]) => k in input));
+  const saved = await api<Category>(`/api/categories/${id}`, { method: "PATCH", json: { ...visible, enc: await sealCategory(key, id, secret) } });
+  return { ...saved, ...secret };
+}
+
+/* Expenses ------------------------------------------------------------- */
+
+export async function createExpenses(rows: ExpenseInput[]): Promise<Expense[]> {
+  const key = requireKey();
+  const list = await Promise.all(
+    rows.map(async (row) => {
+      const v = expenseInputSchema.parse(row);
+      const id = newRecordId();
+      const secret = expenseSecret({ ...v, description: v.description, notes: v.notes, ...normalizeSource(v.sourceType, v.bankName) });
+      return { id, secret, body: { id, categoryId: v.categoryId, expenseDate: v.expenseDate, enc: await sealExpense(key, id, secret) } };
+    }),
+  );
+  const saved = await api<Expense[]>("/api/expenses", {
+    method: "POST",
+    json: list.length === 1 ? list[0].body : { expenses: list.map((l) => l.body) },
+  });
+  const byId = new Map(list.map((l) => [l.id, l.secret]));
+  return saved.map((e) => ({ ...e, ...byId.get(e.id) }));
+}
+
+export async function updateExpense(data: PlainData, id: string, input: Partial<ExpenseInput>): Promise<Expense> {
+  const key = requireKey();
+  const current = data.expenses.find((e) => e.id === id);
+  if (!current) throw new ApiRequestError(404, "Expense not found");
+  const v = expenseInputSchema.partial().parse(input);
+  const source = v.sourceType !== undefined ? normalizeSource(v.sourceType, v.bankName) : { sourceType: current.sourceType, bankName: current.bankName };
+  const secret = expenseSecret({
+    particular: v.particular ?? current.particular,
+    amount: v.amount ?? current.amount,
+    // Left-out optional text parses as null: keep the current value unless the caller gave one.
+    description: "description" in input ? (v.description ?? null) : current.description,
+    notes: "notes" in input ? (v.notes ?? null) : current.notes,
+    ...source,
+  });
+  const saved = await api<Expense>(`/api/expenses/${id}`, {
+    method: "PATCH",
+    json: { categoryId: v.categoryId, expenseDate: v.expenseDate, enc: await sealExpense(key, id, secret) },
+  });
+  return { ...saved, ...secret };
+}
+
+/* Money and borrow/lend -------------------------------------------------- */
+
+export async function saveCash({ id, ...input }: CashInput & { id?: string }): Promise<CashEntry> {
+  const key = requireKey();
+  const v = cashInputSchema.parse(input);
+  const rowId = id ?? newRecordId();
+  const secret = { title: v.title, amount: v.amount, note: v.note ?? null, ...normalizeSource(v.sourceType, v.bankName) };
+  const body = { id: rowId, startDate: v.startDate, endDate: v.endDate, enc: await sealCash(key, rowId, secret) };
+  const saved = id
+    ? await api<CashEntry>(`/api/cash/${id}`, { method: "PATCH", json: body })
+    : await api<CashEntry>("/api/cash", { method: "POST", json: body });
+  return { ...saved, ...secret };
+}
+
+export async function saveLoan({ id, ...input }: LoanInput & { id?: string }): Promise<LoanEntry> {
+  const key = requireKey();
+  const v = loanInputSchema.parse(input);
+  const rowId = id ?? newRecordId();
+  const secret = { person: v.person, amount: v.amount, repaid: v.repaid, note: v.note ?? null };
+  const body = { id: rowId, type: v.type, loanDate: v.loanDate, dueDate: v.dueDate, enc: await sealLoan(key, rowId, secret) };
+  const saved = id
+    ? await api<LoanEntry>(`/api/loans/${id}`, { method: "PATCH", json: body })
+    : await api<LoanEntry>("/api/loans", { method: "POST", json: body });
+  return withLoanTotals({ ...saved, ...secret });
+}

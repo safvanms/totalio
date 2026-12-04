@@ -50,7 +50,7 @@ export type AdminAction =
   | { action: "end-session"; sessionId: string }
   | { action: "suspend"; suspended: boolean }
   | { action: "impersonate" }
-  | { action: "plan-grant" }
+  | { action: "plan-grant"; plan?: "yearly" | "business" }
   | { action: "plan-end" };
 
 /** What PATCH returns: the updated user, or (password) the user plus the new password. */

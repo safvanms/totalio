@@ -12,6 +12,7 @@ import { CategoryActions } from "@/components/categories/category-actions";
 import { CategoryToolbar, SORTS, type SortKey, type TypeFilter } from "@/components/categories/category-toolbar";
 import { useCategories, useExpensePoints } from "@/hooks/use-data";
 import { useDateRange } from "@/hooks/use-date-range";
+import { useTerms } from "@/hooks/use-terms";
 import { useFormat, useSettings } from "@/hooks/use-settings";
 import { categoryStats } from "@/lib/analytics";
 import { describeRange } from "@/lib/dates";
@@ -25,6 +26,7 @@ export default function CategoriesPage() {
   const { data: points = [], isFetching } = useExpensePoints(range);
   const { money, date, dateFormat } = useFormat();
   const openCategory = useDialogs((s) => s.openCategory);
+  const t = useTerms();
 
   const [q, setQ] = useState("");
   const [type, setType] = useState<TypeFilter>("all");
@@ -69,7 +71,7 @@ export default function CategoriesPage() {
   return (
     <>
       <PageHeader
-        title="Categories"
+        title={t.Categories}
         inlineActions
         actions={
           <>
@@ -82,18 +84,18 @@ export default function CategoriesPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuItem onSelect={() => openCategory({ type: "NORMAL" })}>
-                  <Plus /> Category
+                  <Plus /> {t.Category}
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={!normalCount} onSelect={() => openCategory({ type: "CALCULATED" })}>
-                  <Calculator /> Calculated category
+                  <Calculator /> {t.Calculated}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <Button variant="outline" className="hidden md:inline-flex" onClick={() => openCategory({ type: "CALCULATED" })} disabled={!normalCount}>
-              <Calculator /> New calculated
+              <Calculator /> {t.business ? "New group" : "New calculated"}
             </Button>
             <Button className="hidden md:inline-flex" onClick={() => openCategory({ type: "NORMAL" })}>
-              <Plus /> New category
+              <Plus /> New {t.category}
             </Button>
           </>
         }
@@ -129,23 +131,27 @@ export default function CategoriesPage() {
         <Card>
           <EmptyState
             icon={Shapes}
-            title="No categories yet"
-            description="Start with categories like Train Tickets, Bus Tickets or Food Expenses."
+            title={`No ${t.categories} yet`}
+            description={
+              t.business
+                ? "Start with ledgers like Rent, Electricity, Staff salaries or Raw materials."
+                : "Start with categories like Train Tickets, Bus Tickets or Food Expenses."
+            }
             action={
               <Button onClick={() => openCategory({ type: "NORMAL" })}>
-                <Plus /> Create your first category
+                <Plus /> Create your first {t.category}
               </Button>
             }
           />
         </Card>
       ) : rows.length === 0 ? (
         <Card>
-          <EmptyState compact icon={Search} title="No categories match" description="Try a different search or type filter." />
+          <EmptyState compact icon={Search} title={`No ${t.categories} match`} description="Try a different search or type filter." />
         </Card>
       ) : (
         <>
           <p className="mb-3 text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">{pluralize(rows.length, "category", "categories")}</span> · totals for {periodLabel} · by{" "}
+            <span className="font-medium text-foreground">{pluralize(rows.length, t.category, t.categories)}</span> · totals for {periodLabel} · by{" "}
             {sortLabel} {asc ? "↑" : "↓"}
           </p>
           <ul className={cn("grid gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4", isFetching && "opacity-70")}>

@@ -13,9 +13,13 @@
  * made for it keep working.
  */
 
+/** "general" = Totalio (₹199), "business" = Totalio Business (₹499, end-to-end encrypted). */
+export type PlanTier = "general" | "business";
+
 export interface PlanDef {
   /** Stable id stored on payments. Never change it once used. */
   id: string;
+  tier: PlanTier;
   name: string;
   /** Short line under the name */
   tagline: string;
@@ -44,15 +48,44 @@ export const CORE_FEATURES = [
   "Use it on your phone, tablet and computer",
 ];
 
+/** Totalio Business: everything above, end-to-end encrypted, plus the business tools. */
+export const BUSINESS_FEATURES = [
+  "Everything in General",
+  "End-to-end encryption: even Totalio can't see your data",
+  "Personal & business finance tracking",
+  "Staff & payroll management",
+  "Invoice & billing management",
+  "Customer & supplier management",
+  "Income & expense tracking",
+  "Profit & loss and cash flow",
+  "Financial reports & analytics, with chart PDFs",
+];
+
+export const BUSINESS_PLAN_ID = "business";
+export const GENERAL_PLAN_ID = "yearly";
+
 export const PLAN_DEFS: PlanDef[] = [
   {
-    id: "yearly",
-    name: "Yearly",
-    tagline: "Everything included",
+    id: "yearly", // stored on payments since before plans had names; shown as "General"
+    tier: "general",
+    name: "General",
+    tagline: "Personal finance, everything included",
     months: 12,
     inr: 199,
     features: CORE_FEATURES,
     highlight: true,
+    active: true,
+  },
+  {
+    id: "business",
+    tier: "business",
+    name: "Business",
+    tagline: "For entrepreneurs and businesses",
+    months: 12,
+    inr: 499,
+    features: BUSINESS_FEATURES,
+    badge: "Encrypted",
+    // Also needs BUSINESS_PLAN_ENABLED=1 on the server to be on sale (see plans() in server/billing.ts).
     active: true,
   },
   // Future plans go here, for example:
@@ -64,6 +97,7 @@ export const DEFAULT_PLAN_ID = "yearly";
 /** A plan with its resolved price, as sent to the browser. */
 export interface PlanOffer {
   id: string;
+  tier: PlanTier;
   name: string;
   tagline: string;
   months: number;

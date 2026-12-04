@@ -37,7 +37,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/overlays";
-import { useDataAction } from "@/hooks/use-data";
+import { fetchBackup, useDataAction } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { api, errorMessage } from "@/lib/api-client";
 import { downloadDataFile, IMPORT_ACCEPT, readImportFile, type DataFormat } from "@/lib/data-file-io";
@@ -206,7 +206,7 @@ export function DataExportMenu({ label = "Export data", variant = "outline", siz
   const run = async (format: DataFormat | "pdf") => {
     setBusy(true);
     try {
-      const backup = await api<Backup>("/api/backup");
+      const backup = await fetchBackup();
       if (format === "pdf") {
         await exportPDF(backupTables(backup, dateFormat), `totalio-report-${new Date().toISOString().slice(0, 10)}`, (n) => money(n), "Totalio – all data");
       } else {

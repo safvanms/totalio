@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataExportMenu, ImportDataButton } from "@/components/data/data-transfer";
 import { AccountSection, DeleteAccountButton } from "@/components/settings/account-section";
 import { PlanSection } from "@/components/billing/billing";
+import { EncryptionSettings, useEncrypted } from "@/components/vault/vault-gate";
 import { LegalLinks } from "@/components/legal/legal";
 import { SITE } from "@/lib/site";
 import { useUser } from "@/components/auth/user-context";
@@ -70,6 +71,7 @@ function ToggleRow({ id, label, description, checked, onChange }: { id: string; 
 }
 
 export default function SettingsPage() {
+  const encrypted = useEncrypted();
   const { data, isLoading } = useSettingsQuery();
   const save = useSaveSettings();
   const action = useDataAction();
@@ -256,6 +258,9 @@ export default function SettingsPage() {
             <div className="order-1 min-w-0 empty:hidden lg:order-none">
             <PlanSection />
             </div>
+            <div className="order-2 min-w-0 empty:hidden lg:order-none">
+            <EncryptionSettings />
+            </div>
             <div className="order-4 min-w-0 lg:order-none">
             <SectionCard title="Data" description="Export, import, back up or reset your data.">
               <div className="rounded-xl border p-4">
@@ -317,7 +322,7 @@ export default function SettingsPage() {
                         >
                           {!demoBusy && <FlaskConical />} Try the demo
                         </Button>
-                        {isEmpty && (
+                        {isEmpty && !encrypted && (
                           <Button variant="ghost" size="sm" onClick={() => setConfirm("sample")}>
                             <Sparkles /> Fill my empty account with samples
                           </Button>

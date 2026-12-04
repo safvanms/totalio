@@ -56,6 +56,7 @@ import { cn } from "@/lib/utils";
 import type { Category, DateRange, ExpensePoint } from "@/lib/types";
 import type { RangeState } from "@/stores/ui-store";
 import { fmtPct, pctChange, previousPeriod } from "./report-utils";
+import { useTerms } from "@/hooks/use-terms";
 
 type Tab = "overview" | "categories" | "monthly" | "yearly" | "calculated" | "compare";
 
@@ -134,6 +135,11 @@ function periodRows(points: ExpensePoint[], range: DateRange, interval: "month" 
 
 export function ReportView() {
   const { money, dateFormat, weekStartsOn } = useFormat();
+  const terms = useTerms();
+  // Tab labels in the plan's wording (Business: Ledgers, Groups).
+  const tabs = TABS.map((x) =>
+    x.value === "categories" ? { ...x, label: terms.Categories } : x.value === "calculated" ? { ...x, label: terms.business ? "Groups" : x.label } : x,
+  );
   const { state, range, setState } = useDateRange("reports");
   const [tab, setTab] = useState<Tab>("overview");
   const [overInterval, setOverInterval] = useState<Interval | null>(null);
@@ -212,8 +218,8 @@ export function ReportView() {
               { metric: "Average expense", value: money(summary.averageExpense) },
               { metric: "Average daily expense", value: money(summary.averageDaily) },
               { metric: "Days in period", value: summary.days },
-              { metric: "Highest spending category", value: summary.highest ? `${summary.highest.category.name} (${money(summary.highest.total)})` : "-" },
-              { metric: "Lowest spending category", value: summary.lowest ? `${summary.lowest.category.name} (${money(summary.lowest.total)})` : "-" },
+              { metric: `Highest spending ${terms.category}`, value: summary.highest ? `${summary.highest.category.name} (${money(summary.highest.total)})` : "-" },
+              { metric: `Lowest spending ${terms.category}`, value: summary.lowest ? `${summary.lowest.category.name} (${money(summary.lowest.total)})` : "-" },
             ],
           },
           {
@@ -231,11 +237,11 @@ export function ReportView() {
       case "categories":
         return [
           {
-            title: "Category-wise expenses",
+            title: `${terms.Category}-wise expenses`,
             subtitle: sub,
             columns: [
               { key: "code", header: "Code" },
-              { key: "name", header: "Category" },
+              { key: "name", header: terms.Category },
               { key: "count", header: "Entries", numeric: true },
               { key: "total", header: "Total", money: true },
               { key: "share", header: "Share %", numeric: true },
@@ -276,7 +282,7 @@ export function ReportView() {
           subtitle: `Formula: ${fmtFormula(r.category) || "none"} · ${sub}`,
           columns: [
             { key: "code", header: "Code" },
-            { key: "name", header: "Referenced category" },
+            { key: "name", header: `Referenced ${terms.category}` },
             { key: "amount", header: "Amount", money: true },
             { key: "share", header: "Contribution %", numeric: true },
           ],
@@ -295,7 +301,7 @@ export function ReportView() {
             subtitle: `A: ${labelA} · B: ${labelB}`,
             columns: [
               { key: "code", header: "Code" },
-              { key: "name", header: "Category" },
+              { key: "name", header: terms.Category },
               { key: "a", header: "Range A", money: true },
               { key: "b", header: "Range B", money: true },
               { key: "diff", header: "Difference", money: true },
@@ -303,7 +309,7 @@ export function ReportView() {
             ],
             rows: compareRows.map((r) => ({
               code: r.category.code,
-              name: r.category.type === "CALCULATED" ? `${r.category.name} (calculated)` : r.category.name,
+              name: r.category.type === "CALCULATED" ? `${r.category.name} (${terms.business ? "group" : "calculated"})` : r.category.name,
               a: r.a,
               b: r.b,
               diff: Math.round(r.diff * 100) / 100,
@@ -331,7 +337,7 @@ export function ReportView() {
       title="Reports & Analytics"
       actions={
         <>
-          <ExportMenu getTables={() => tablesFor(tab)} filename={`totalio-${tab}-report`} heading={`Totalio – ${TABS.find((t) => t.value === tab)?.label} report`} label="Export tab" disabled={!points.length && tab !== "compare"} />
+          <ExportMenu getTables={() => tablesFor(tab)} filename={`totalio-${tab}-report`} heading={`${terms.appName} – ${tabs.find((t) => t.value === tab)?.label} report`} label="Export tab" disabled={!points.length && tab !== "compare"} />
           <ExportMenu getTables={allTables} filename="totalio-full-report" heading="Totalio – Full report" label="Full report" variant="default" disabled={!categories.length} />
         </>
       }
@@ -393,7 +399,7 @@ export function ReportView() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <div className="-mx-4 overflow-x-auto px-4 scrollbar-thin sm:mx-0 sm:px-0">
           <TabsList>
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
                 {t.label}
               </TabsTrigger>
@@ -407,8 +413,8 @@ export function ReportView() {
             <StatCard label="Total Expenses" icon={Wallet} value={money(summary.totalExpenses)} sub={`${summary.entryCount.toLocaleString()} entries`} />
             <StatCard label="Average Daily" icon={CalendarDays} tone="sky" value={money(summary.averageDaily)} sub={`over ${summary.days} day${summary.days === 1 ? "" : "s"}`} />
             <StatCard label="Expense Entries" icon={Hash} tone="violet" value={summary.entryCount.toLocaleString()} sub={`avg ${money(summary.averageExpense)} each`} />
-            <StatCard label="Highest Category" icon={Crown} tone="amber" value={summary.highest?.category.name ?? "—"} sub={summary.highest ? money(summary.highest.total) : "No spending"} />
-            <StatCard label="Lowest Category" icon={TrendingDown} tone="success" value={summary.lowest?.category.name ?? "—"} sub={summary.lowest ? money(summary.lowest.total) : "No spending"} />
+            <StatCard label={`Highest ${terms.Category}`} icon={Crown} tone="amber" value={summary.highest?.category.name ?? "—"} sub={summary.highest ? money(summary.highest.total) : "No spending"} />
+            <StatCard label={`Lowest ${terms.Category}`} icon={TrendingDown} tone="success" value={summary.lowest?.category.name ?? "—"} sub={summary.lowest ? money(summary.lowest.total) : "No spending"} />
             <StatCard label="Days in Period" icon={CalendarDays} tone="rose" value={summary.days.toLocaleString()} sub={labelA} />
           </div>
           {noData ? (
@@ -447,7 +453,7 @@ export function ReportView() {
           {noData && !normalStats.some((s) => s.total) ? (
             noDataCard
           ) : (
-            <SectionCard title="Category-wise expense report" description={`${normalStats.length} categories · ${labelA}`}>
+            <SectionCard title={`${terms.Category}-wise expense report`} description={`${normalStats.length} ${terms.categories} · ${labelA}`}>
               {/* Phones: cards */}
               <ul className="divide-y md:hidden">
                 {normalStats.map((s) => (
@@ -477,7 +483,7 @@ export function ReportView() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-16">Code</TableHead>
-                      <TableHead>Category</TableHead>
+                      <TableHead>{terms.Category}</TableHead>
                       <TableHead className="text-right">Entries</TableHead>
                       <TableHead className="text-right">Total</TableHead>
                       <TableHead className="w-48">Share</TableHead>
@@ -581,8 +587,8 @@ export function ReportView() {
               <EmptyState
                 compact
                 icon={Calculator}
-                title="No calculated categories"
-                description="Combine categories with a formula, e.g. Train + Bus + Flight tickets."
+                title={`No ${terms.calculatedPlural}`}
+                description={terms.business ? "Add ledgers together with a formula, e.g. Staff A + Staff B = Staff salaries." : "Combine categories with a formula, e.g. Train + Bus + Flight tickets."}
                 action={
                   <Button asChild>
                     <Link href="/formula-builder">Open formula builder</Link>
@@ -686,7 +692,7 @@ export function ReportView() {
             <ErrorState error={ptsB.error} onRetry={() => ptsB.refetch()} />
           ) : (
             <div className="grid gap-4 sm:gap-5 lg:gap-6 xl:grid-cols-5">
-              <SectionCard title="By category" description="Normal categories, A vs B" className="xl:col-span-2">
+              <SectionCard title={`By ${terms.category}`} description={terms.business ? "Ledgers, A vs B" : "Normal categories, A vs B"} className="xl:col-span-2">
                 <CompareBarChart
                   labelA="Range A"
                   labelB="Range B"
@@ -701,7 +707,7 @@ export function ReportView() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Category</TableHead>
+                          <TableHead>{terms.Category}</TableHead>
                           <TableHead className="text-right">Range A</TableHead>
                           <TableHead className="text-right">Range B</TableHead>
                           <TableHead className="text-right">Δ</TableHead>

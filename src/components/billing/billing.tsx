@@ -7,11 +7,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { BadgeCheck, CalendarClock, Check, Crown, Download, Lock, ReceiptText, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DownloadMyDataButton } from "@/components/vault/vault-gate";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, Skeleton } from "@/components/ui/primitives";
 import { useUser } from "@/components/auth/user-context";
 import { api, errorMessage } from "@/lib/api-client";
 import { endingMessage, FREE_DAYS, FREE_ENTRIES, priceLabel, type BillingStatus, type PaymentRow } from "@/lib/billing";
-import { durationLabel, startingPrice } from "@/lib/plans";
+import { BUSINESS_FEATURES, durationLabel, startingPrice } from "@/lib/plans";
+import { BusinessBadge } from "./business-badge";
 import { cn } from "@/lib/utils";
 
 /* Data ---------------------------------------------------------------- */
@@ -141,7 +143,11 @@ export function PayButton({
       if (billing) {
         await qc.invalidateQueries({ queryKey: BILLING_KEY });
         await qc.invalidateQueries();
-        toast.success(`Payment received. Totalio is unlocked until ${fmtDate(billing.paidUntil)}.`);
+        toast.success(
+          billing.tier === "business"
+            ? `Welcome to Totalio Business! Active until ${fmtDate(billing.paidUntil)}.`
+            : `Payment received. Totalio is unlocked until ${fmtDate(billing.paidUntil)}.`,
+        );
         onPaid?.();
       }
     } catch (e) {
@@ -207,11 +213,8 @@ export function Paywall({ plan }: { plan: BillingStatus }) {
         </CardContent>
       </Card>
 
-      <Button variant="ghost" size="sm" asChild className="mt-4 text-muted-foreground">
-        <a href="/api/backup" download>
-          <Download /> Download my data
-        </a>
-      </Button>
+      {/* Encrypted accounts decrypt on this device to make the file. */}
+      <DownloadMyDataButton className="mt-4 text-muted-foreground" />
     </div>
   );
 }
@@ -308,7 +311,10 @@ export function PlanSection() {
           <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success/5 p-3.5">
             <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-success" />
             <div className="min-w-0 text-sm">
-              <p className="font-medium">Paid plan · active</p>
+              <p className="flex flex-wrap items-center gap-2 font-medium">
+                {plan.tier === "business" ? "Totalio Business · active" : "General plan · active"}
+                {plan.tier === "business" && <BusinessBadge />}
+              </p>
               <p className="text-muted-foreground">
                 Until {fmtDate(plan.paidUntil)} ({plan.paidDaysLeft} day{plan.paidDaysLeft === 1 ? "" : "s"} left)
               </p>
@@ -328,6 +334,8 @@ export function PlanSection() {
         )}
 
         {currentPayment && <PaymentSlip payment={currentPayment} />}
+
+        {plan?.upgrade && <BusinessUpgrade plan={plan} />}
 
         {plan?.canPay && <ChoosePlanAndPay plan={plan} renew={plan.state === "paid"} />}
 
@@ -351,6 +359,71 @@ export function PlanSection() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * General → Business upgrade: "Just ₹300 to upgrade to Totalio Business".
+ * Business then runs 12 months from the payment day; nothing in the account changes or is lost.
+ */
+export function BusinessUpgrade({ plan, onPaid, className }: { plan: BillingStatus; onPaid?: () => void; className?: string }) {
+  const [agreed, setAgreed] = useState(true);
+  const up = plan.upgrade;
+  if (!up) return null;
+  return (
+    <div className={cn("overflow-hidden rounded-2xl border border-primary/30 bg-gradient-to-br from-violet-600/10 via-indigo-500/5 to-transparent", className)}>
+      <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5">
+        <EncryptionShield className="mx-auto sm:mx-0" />
+        <div className="min-w-0 flex-1 text-center sm:text-left">
+          <p className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary sm:justify-start">
+            <BusinessBadge /> Upgrade
+          </p>
+          <p className="mt-2 text-balance text-lg font-semibold tracking-tight sm:text-xl">
+            Just {up.label} to upgrade to Totalio Business
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            You pay only the difference ({up.fullLabel} − your General plan). Business runs for 12 months from the day you upgrade, and everything you&apos;ve added
+            stays exactly as it is.
+          </p>
+          <ul className="mt-3 grid gap-1.5 text-left text-sm sm:grid-cols-2">
+            {BUSINESS_FEATURES.slice(1).map((f) => (
+              <li key={f} className="flex gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                {f}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <div className="space-y-3 border-t bg-background/60 p-4 sm:p-5">
+        <PayButton plan={plan} planId={up.planId} size="default" className="w-full" disabled={!agreed} onPaid={onPaid}>
+          Upgrade for {up.label}
+        </PayButton>
+        <TermsAgreement checked={agreed} onChange={setAgreed} />
+      </div>
+    </div>
+  );
+}
+
+/** Pricing page version: refreshes the server-rendered page after paying. */
+export function PricingBusinessUpgrade({ plan, className }: { plan: BillingStatus; className?: string }) {
+  const router = useRouter();
+  return <BusinessUpgrade plan={plan} className={className} onPaid={() => router.refresh()} />;
+}
+
+/** The end-to-end encryption mark used on the Business plan. */
+export function EncryptionShield({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-glow",
+        className,
+      )}
+      aria-hidden
+    >
+      <ShieldCheck className="h-8 w-8" />
+      <Lock className="absolute bottom-2 right-2 h-3.5 w-3.5 rounded-sm bg-white p-[2px] text-violet-700" />
+    </span>
   );
 }
 
@@ -403,7 +476,7 @@ export function PricingPayButton({ plan, label, planId }: { plan: BillingStatus;
   const [agreed, setAgreed] = useState(true);
   return (
     <div className="space-y-3">
-      <PayButton plan={plan} planId={planId} size="default" className="w-full" onPaid={() => router.refresh()} disabled={!agreed}>
+      <PayButton plan={plan} planId={planId} size="default" className="w-full h-auto min-h-12 whitespace-normal py-3 text-center leading-snug" onPaid={() => router.refresh()} disabled={!agreed}>
         {label}
       </PayButton>
       <TermsAgreement checked={agreed} onChange={setAgreed} />
@@ -417,7 +490,8 @@ export function PricingPayButton({ plan, label, planId }: { plan: BillingStatus;
  */
 function ChoosePlanAndPay({ plan, renew = false, className }: { plan: BillingStatus; renew?: boolean; className?: string }) {
   const [agreed, setAgreed] = useState(true);
-  const [chosen, setChosen] = useState(plan.plans[0]?.id);
+  // Default to the plan the account is on, so renewing never switches plans by accident.
+  const [chosen, setChosen] = useState(plan.plans.find((x) => x.tier === (plan.tier ?? "general"))?.id ?? plan.plans[0]?.id);
   const p = plan.plans.find((x) => x.id === chosen) ?? plan.plans[0];
   return (
     <div className={cn("space-y-3", className)}>
@@ -441,6 +515,11 @@ function ChoosePlanAndPay({ plan, renew = false, className }: { plan: BillingSta
                   {o.badge && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{o.badge}</span>}
                 </span>
                 <span className="block text-xs text-muted-foreground">{o.tagline}</span>
+                {o.tier === "business" && (
+                  <span className="mt-1 flex items-center gap-1 text-xs font-medium text-primary">
+                    <ShieldCheck className="h-3.5 w-3.5" /> End-to-end encrypted: even Totalio can&apos;t see your data
+                  </span>
+                )}
               </span>
               <span className="shrink-0 text-right">
                 <span className="text-lg font-semibold">{o.label}</span>
