@@ -146,7 +146,7 @@ const OFF = (p: BillingStatus["price"]): BillingStatus => ({
   upgrade: null,
 });
 
-export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaAdmin">): Promise<BillingStatus> {
+export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaAdmin">, opts: { tier?: boolean } = {}): Promise<BillingStatus> {
   const p = price();
   if (!billingEnabled() || user.isDemo) return OFF(p);
   const row = await prisma.user.findUnique({
@@ -157,7 +157,7 @@ export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaA
   // Accounts from before this counter existed: count what they have.
   const entries = row.trialEndedAt ? row.expensesAdded : Math.max(row.expensesAdded, await prisma.expense.count({ where: { userId: user.id } }));
   const status = computeBilling({ createdAt: row.createdAt, entries, paidUntil: row.paidUntil, trialEndedAt: row.trialEndedAt }, p, undefined, plans());
-  if (status.state === "paid") {
+  if (status.state === "paid" && opts.tier !== false) {
     status.tier = await tierAt(user.id);
     // General users can move to Business at any time by paying the difference.
     if (status.tier === "general") status.upgrade = upgradeOffer();
@@ -185,7 +185,7 @@ export async function assertCanUse(user: SessionUser, req: Request) {
   if (!billingEnabled() || user.isDemo || user.viaAdmin) return;
   const path = new URL(req.url).pathname;
   if (allowedWhileLocked(req.method, path)) return;
-  const s = await getBilling(user);
+  const s = await getBilling(user, { tier: false });
   if (s.state === "locked") {
     throw new HttpError(
       402,
@@ -371,9 +371,19 @@ export async function listPayments(userId: string, onlySettled = true): Promise<
   }));
 }
 
+/** Paid periods still running (or not started yet) end now: what was used stays in the history. */
+const endRunningPeriods = (userId: string, now: Date) => [
+  prisma.payment.updateMany({ where: { userId, status: "paid", periodEnd: { gt: now }, periodStart: { gt: now } }, data: { periodStart: now, periodEnd: now } }),
+  prisma.payment.updateMany({ where: { userId, status: "paid", periodEnd: { gt: now } }, data: { periodEnd: now } }),
+];
+
 /**
- * Admin: a free year of General or Business (e.g. paid another way). Stacked after any
- * current year; giving Business to an active General account upgrades it from today.
+ * Admin: set the account's plan (e.g. paid another way). Clicking the plan it is
+ * already on changes nothing (no extra year). Switching:
+ * - to Business: a fresh 12 months from today (like a paid upgrade);
+ * - to General from Business: the same end date, General from today;
+ * - with no paid plan running: 12 months from today.
+ * Moving to General turns end-to-end encryption off the next time the owner unlocks.
  */
 export async function adminGrantYear(userId: string, planId: string = GENERAL_PLAN_ID) {
   const plan = planById(planId, { all: true });
@@ -381,17 +391,23 @@ export async function adminGrantYear(userId: string, planId: string = GENERAL_PL
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { paidUntil: true } });
   if (!u) throw notFound("User");
   const now = new Date();
-  const upgrade = plan.tier === "business" && (await tierAt(userId, now)) === "general";
-  const { start, end, paidUntil } = accessPeriod(u.paidUntil, now, plan.months, upgrade);
+  const current = u.paidUntil && u.paidUntil > now ? await tierAt(userId, now) : null;
+  if (current === plan.tier) {
+    throw new HttpError(409, `This account is already on the ${plan.name} plan (until ${u.paidUntil!.toISOString().slice(0, 10)}).`);
+  }
+  const downgrade = current === "business" && plan.tier === "general";
+  const end = downgrade ? u.paidUntil! : accessPeriod(null, now, plan.months, false).end;
+  const upgrade = current === "general" && plan.tier === "business";
   await prisma.$transaction([
-    prisma.payment.create({ data: { userId, provider: "admin", amount: 0, status: "paid", plan: plan.id, upgrade, paidAt: now, periodStart: start, periodEnd: end } }),
-    prisma.user.update({ where: { id: userId }, data: { paidUntil } }),
+    ...endRunningPeriods(userId, now),
+    prisma.payment.create({ data: { userId, provider: "admin", amount: 0, status: "paid", plan: plan.id, upgrade, paidAt: now, periodStart: now, periodEnd: end } }),
+    prisma.user.update({ where: { id: userId }, data: { paidUntil: end } }),
   ]);
   await audit({
     userId,
     actor: "admin",
     action: "admin.plan_grant",
-    summary: `Admin gave 1 year of the ${plan.name} plan${upgrade ? " (upgrade from today)" : ""}; access until ${paidUntil.toISOString().slice(0, 10)}`,
+    summary: `Admin ${current ? "switched the account" : "gave the account"} to the ${plan.name} plan; access until ${end.toISOString().slice(0, 10)}`,
   });
 }
 
@@ -399,7 +415,8 @@ export async function adminGrantYear(userId: string, planId: string = GENERAL_PL
 export async function adminEndPlan(userId: string) {
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { paidUntil: true } });
   if (!u) throw notFound("User");
-  if (!u.paidUntil || u.paidUntil <= new Date()) throw new HttpError(409, "This account has no active paid plan.");
-  await prisma.user.update({ where: { id: userId }, data: { paidUntil: new Date() } });
+  const now = new Date();
+  if (!u.paidUntil || u.paidUntil <= now) throw new HttpError(409, "This account has no active paid plan.");
+  await prisma.$transaction([...endRunningPeriods(userId, now), prisma.user.update({ where: { id: userId }, data: { paidUntil: now } })]);
   await audit({ userId, actor: "admin", action: "admin.plan_end", summary: "Admin ended the paid plan" });
 }

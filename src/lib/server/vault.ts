@@ -24,6 +24,7 @@ import {
 import { buildGraph, findCycleFrom, parseFormula, parseStoredFormula, referencedCategoryIds } from "@/lib/formula";
 import { formulaSchema, type FormulaToken } from "@/lib/formula/tokens";
 import { dateKeySchema, hexColor } from "@/lib/validation";
+import { roundMoney, toMinor } from "@/lib/money";
 import { dateKeyToUTC, latestTodayKey, retentionCutoffKey } from "@/lib/dates";
 import { ICON_NAMES } from "@/lib/constants";
 
@@ -52,6 +53,8 @@ export interface VaultStatus {
   } | null;
   /** Rows still in plain text (the first encryption hasn't finished) */
   pending: number;
+  /** The account moved to the General plan: the owner's browser turns the data back into plain text, then the vault goes. */
+  downgrade: boolean;
 }
 
 async function plainRows(userId: string) {
@@ -79,10 +82,12 @@ export async function vaultStatus(user: Pick<SessionUser, "id" | "isDemo">): Pro
         createdAt: vault.createdAt.toISOString(),
       },
       pending: vault.migratedAt ? 0 : await plainRows(user.id),
+      // Only an active General plan: an expired plan keeps its encryption until renewed.
+      downgrade: (await tierAt(user.id)) === "general",
     };
   }
   const business = !user.isDemo && (await tierAt(user.id)) === "business";
-  return { state: business ? "setup" : "off", meta: null, pending: 0 };
+  return { state: business ? "setup" : "off", meta: null, pending: 0, downgrade: false };
 }
 
 const ownerOnly = (user: SessionUser) => {
@@ -245,6 +250,66 @@ export async function migrateRows(user: SessionUser, input: unknown) {
     if (done.count) await audit({ userId, action: "vault.migrated", summary: "Finished encrypting all existing data" });
   }
   return { encrypted, remaining };
+}
+
+/* Back to plain text (moved to the General plan) -------------------------
+ * The owner's browser decrypts each row and sends the readable values. A row
+ * is only changed if it still holds exactly the sealed value the browser
+ * decrypted, so an edit made meanwhile is never overwritten. When no sealed
+ * row is left the vault is removed and the account is an ordinary one again. */
+
+async function sealedRows(userId: string) {
+  const [a, b, c, d] = await Promise.all([
+    prisma.category.count({ where: { userId, enc: { not: null } } }),
+    prisma.expense.count({ where: { userId, enc: { not: null } } }),
+    prisma.cashEntry.count({ where: { userId, enc: { not: null } } }),
+    prisma.loanEntry.count({ where: { userId, enc: { not: null } } }),
+  ]);
+  return a + b + c + d;
+}
+
+const text = (max: number) => z.string().max(max);
+const optText = (max: number) => z.string().max(max).nullable();
+const money = z.number().finite().min(0).max(1e12);
+const source = { sourceType: z.enum(["CASH", "BANK"]), bankName: optText(200) };
+const was = { id: z.string().min(1).max(64), enc: sealedSchema };
+const decryptSchema = z
+  .object({
+    categories: z.array(z.object({ ...was, name: text(200), description: optText(2000) })).max(1000).default([]),
+    expenses: z
+      .array(z.object({ ...was, particular: text(500), amount: money, description: optText(5000), notes: optText(5000), ...source }))
+      .max(1000)
+      .default([]),
+    cash: z.array(z.object({ ...was, title: text(500), amount: money, note: optText(5000), ...source })).max(1000).default([]),
+    loans: z.array(z.object({ ...was, person: text(500), amount: money, repaid: money, note: optText(5000) })).max(1000).default([]),
+  })
+  .refine((v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length <= 1000, "Send at most 1000 rows at a time");
+
+export async function decryptRows(user: SessionUser, input: unknown) {
+  ownerOnly(user);
+  const v = decryptSchema.parse(input);
+  const userId = user.id;
+  if (!(await prisma.vault.findUnique({ where: { userId }, select: { id: true } }))) return { decrypted: 0, remaining: 0, done: true };
+  if ((await tierAt(userId)) !== "general") throw new HttpError(409, "Encryption stays on while the account is on Totalio Business.");
+  const results = await prisma.$transaction([
+    ...v.categories.map(({ id, enc, ...d }) => prisma.category.updateMany({ where: { id, userId, enc }, data: { ...d, enc: null } })),
+    ...v.expenses.map(({ id, enc, ...d }) =>
+      prisma.expense.updateMany({ where: { id, userId, enc }, data: { ...d, amount: roundMoney(d.amount), enc: null } }),
+    ),
+    ...v.cash.map(({ id, enc, ...d }) => prisma.cashEntry.updateMany({ where: { id, userId, enc }, data: { ...d, amount: roundMoney(d.amount), enc: null } })),
+    ...v.loans.map(({ id, enc, ...d }) => {
+      const amount = roundMoney(d.amount);
+      const repaid = roundMoney(d.repaid);
+      return prisma.loanEntry.updateMany({ where: { id, userId, enc }, data: { ...d, amount, repaid, settled: toMinor(repaid) >= toMinor(amount), enc: null } });
+    }),
+  ]);
+  const decrypted = results.reduce((n, r) => n + r.count, 0);
+  const remaining = await sealedRows(userId);
+  if (!remaining) {
+    const gone = await prisma.vault.deleteMany({ where: { userId } });
+    if (gone.count) await audit({ userId, action: "vault.off", summary: "Turned off end-to-end encryption after moving to the General plan (data kept)" });
+  }
+  return { decrypted, remaining, done: !remaining };
 }
 
 /* Import into an encrypted account --------------------------------------

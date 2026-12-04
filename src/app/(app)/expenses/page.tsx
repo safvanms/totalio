@@ -88,9 +88,48 @@ export default function ExpensesByCategoryPage() {
     return (
       <>
         {header}
-        <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
-          <Skeleton className="h-80 rounded-xl" />
-          <Skeleton className="h-80 rounded-xl" />
+        {/* Same shape as the page, so nothing jumps when the data arrives. */}
+        <div className="grid min-w-0 gap-4 sm:gap-5 lg:grid-cols-[300px_minmax(0,1fr)] 2xl:grid-cols-[340px_minmax(0,1fr)]">
+          <Card className="self-start overflow-hidden">
+            <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              <Skeleton className="h-7 w-24 rounded-lg" />
+            </div>
+            <div className="space-y-1 p-2">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3 px-2.5 py-2.5">
+                  <Skeleton className="h-8 w-8 rounded-lg" />
+                  <div className="flex-1 space-y-2">
+                    <div className="flex justify-between gap-2">
+                      <Skeleton className="h-3.5 w-24" />
+                      <Skeleton className="h-3.5 w-14" />
+                    </div>
+                    <Skeleton className="h-1 w-full" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card className="overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b p-4">
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-10 w-10 rounded-xl" />
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-40" />
+                </div>
+              </div>
+              <Skeleton className="h-14 w-32 rounded-xl" />
+            </div>
+            <div className="space-y-2 p-4">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Skeleton key={i} className="h-10" />
+              ))}
+            </div>
+          </Card>
         </div>
       </>
     );
@@ -124,7 +163,7 @@ export default function ExpensesByCategoryPage() {
               <p className="text-sm font-semibold">{t.Category} totals</p>
               <p className="truncate text-xs text-muted-foreground">{describeRange(range, dateFormat)}</p>
             </div>
-            <p className="tabular shrink-0 text-sm font-semibold">{money(grand)}</p>
+            <p className="tabular shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-sm font-bold text-primary ring-1 ring-inset ring-primary/20">{money(grand)}</p>
           </div>
           {/* phones/tablets: select */}
           <div className="p-3 lg:hidden">
@@ -151,7 +190,7 @@ export default function ExpensesByCategoryPage() {
                         <span className="truncate text-sm font-medium" title={c.name}>
                           {c.name}
                         </span>
-                        <span className="tabular shrink-0 text-sm font-semibold">{money(t, true)}</span>
+                        <span className={cn("tabular shrink-0 text-sm font-semibold", active && "text-primary")}>{money(t, true)}</span>
                       </span>
                       <span className="mt-1.5 flex items-center gap-2">
                         <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
@@ -184,7 +223,19 @@ export default function ExpensesByCategoryPage() {
                 </div>
               </div>
               <div className="flex items-center justify-between gap-3 sm:justify-end">
-                <p className="tabular text-xl font-semibold">{money(totals.get(selected.id) ?? 0)}</p>
+                {/* The category total, highlighted */}
+                <div
+                  className="rounded-xl border px-3.5 py-2 text-right shadow-sm"
+                  style={{ borderColor: `${selected.color}55`, background: `linear-gradient(135deg, ${selected.color}1f, ${selected.color}0a)` }}
+                >
+                  <p className="flex items-center justify-end gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: selected.color }} aria-hidden />
+                    {t.Category} total
+                  </p>
+                  <p className="tabular text-xl font-bold leading-tight sm:text-2xl">
+                    {money(totals.get(selected.id) ?? 0)}
+                  </p>
+                </div>
                 <Button asChild variant="ghost" size="sm">
                   <Link href={`/categories/${selected.id}`}>
                     Details <ArrowUpRight />

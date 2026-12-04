@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 
 /**
@@ -76,6 +77,36 @@ export function NavigationProgress() {
           phase === "done" && "opacity-0",
         )}
       />
+    </div>
+  );
+}
+
+/**
+ * A slimmer sliding bar while data refreshes or a save is in flight, so the
+ * page never looks frozen. Waits 300ms first: quick requests show nothing.
+ */
+export function DataActivityBar() {
+  const busy = useIsFetching() + useIsMutating() > 0;
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setShow(false);
+      return;
+    }
+    const t = window.setTimeout(() => setShow(true), 300);
+    return () => window.clearTimeout(t);
+  }, [busy]);
+  return (
+    <div
+      className={cn(
+        "pointer-events-none fixed inset-x-0 top-0 z-[99] h-[2px] overflow-hidden pt-[env(safe-area-inset-top,0px)] transition-opacity duration-300",
+        show ? "opacity-100" : "opacity-0",
+      )}
+      role="progressbar"
+      aria-label="Updating"
+      aria-hidden={!show}
+    >
+      {show && <div className="h-full w-1/3 animate-activity rounded-full bg-gradient-to-r from-transparent via-primary to-transparent" />}
     </div>
   );
 }

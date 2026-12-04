@@ -10,6 +10,8 @@ export interface VaultStatusDto {
   state: VaultMode;
   meta: (VaultMeta & { id: string; createdAt: string }) | null;
   pending: number;
+  /** Moved to the General plan: decrypt everything, then the account is plain again */
+  downgrade: boolean;
 }
 
 interface VaultStore {
@@ -18,6 +20,7 @@ interface VaultStore {
   meta: VaultStatusDto["meta"];
   /** Plain rows still waiting to be encrypted */
   pending: number;
+  downgrade: boolean;
   /** The unlocked data key (null = locked) */
   key: CryptoKey | null;
   /** Still looking for a key saved on this device */
@@ -33,10 +36,11 @@ export const useVaultStore = create<VaultStore>((set) => ({
   mode: "off",
   meta: null,
   pending: 0,
+  downgrade: false,
   key: null,
   restoring: false,
-  init: (userId, s) => set({ userId, mode: s.state, meta: s.meta, pending: s.pending, key: null, restoring: s.state === "encrypted" }),
-  setStatus: (s) => set({ mode: s.state, meta: s.meta, pending: s.pending }),
+  init: (userId, s) => set({ userId, mode: s.state, meta: s.meta, pending: s.pending, downgrade: !!s.downgrade, key: null, restoring: s.state === "encrypted" }),
+  setStatus: (s) => set({ mode: s.state, meta: s.meta, pending: s.pending, downgrade: !!s.downgrade }),
   setKey: (key) => set({ key }),
   setRestoring: (restoring) => set({ restoring }),
 }));

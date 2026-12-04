@@ -668,11 +668,12 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
   const [busy, setBusy] = useState<"yearly" | "business" | "end" | null>(null);
   const plan = user.plan;
   if (plan.state === "off") return null;
+  const current = plan.state === "paid" ? (plan.tier ?? "general") : null;
   const run = async (kind: "yearly" | "business" | "end") => {
     setBusy(kind);
     try {
       await act.mutateAsync(kind === "end" ? { id: user.id, action: "plan-end" } : { id: user.id, action: "plan-grant", plan: kind });
-      toast.success(kind === "end" ? "Paid plan ended" : kind === "business" ? "Gave 1 year of Totalio Business" : "Gave 1 year of the General plan");
+      toast.success(kind === "end" ? "Paid plan ended" : kind === "business" ? "Switched to Totalio Business" : "Switched to the General plan");
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -702,11 +703,24 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
               End plan
             </Button>
           )}
-          <Button size="sm" variant="outline" loading={busy === "yearly"} disabled={!!busy} onClick={() => run("yearly")} title="Give 1 year of the General plan">
-            General plan (₹199)
+          <Button
+            size="sm"
+            variant="outline"
+            loading={busy === "yearly"}
+            disabled={!!busy || current === "general"}
+            onClick={() => run("yearly")}
+            title={current === "business" ? "Switch to General: same end date, encryption turns off" : "Give 12 months of the General plan"}
+          >
+            {current === "general" ? <><Check /> On General</> : current ? "Switch to General" : "General plan (₹199)"}
           </Button>
-          <Button size="sm" loading={busy === "business"} disabled={!!busy} onClick={() => run("business")} title="Give 1 year of Totalio Business">
-            <Briefcase /> Business plan (₹499)
+          <Button
+            size="sm"
+            loading={busy === "business"}
+            disabled={!!busy || current === "business"}
+            onClick={() => run("business")}
+            title="Give 12 months of Totalio Business from today"
+          >
+            {current === "business" ? <><Check /> On Business</> : <><Briefcase /> {current ? "Switch to Business" : "Business plan (₹499)"}</>}
           </Button>
         </div>
       </CardHeader>

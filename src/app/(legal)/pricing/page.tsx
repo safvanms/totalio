@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/primitives";
 import { EncryptionShield, PricingBusinessUpgrade, PricingPayButton } from "@/components/billing/billing";
 import { BusinessBadge } from "@/components/billing/business-badge";
+import { Feature, FeatureList } from "@/components/billing/feature-list";
 import { getCurrentUser } from "@/lib/server/auth";
 import { billingEnabled, getBilling, plans as getPlans } from "@/lib/server/billing";
 import { FREE_DAYS, FREE_ENTRIES, type BillingStatus } from "@/lib/billing";
@@ -151,17 +152,6 @@ function Price({ label, period }: { label: string; period: string }) {
   );
 }
 
-function Feature({ children }: { children: React.ReactNode }) {
-  return (
-    <li className="flex gap-3 text-sm">
-      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
-        <Check className="h-3 w-3" strokeWidth={3} />
-      </span>
-      <span>{children}</span>
-    </li>
-  );
-}
-
 function InfoCard({ icon: Icon, title, children }: { icon: React.ComponentType<{ className?: string }>; title: string; children: React.ReactNode }) {
   return (
     <div className="rounded-2xl border bg-card/40 p-5 sm:p-6">
@@ -250,11 +240,7 @@ function PlanCard({
           )}
 
           <hr className="my-6 border-border/70" />
-          <ul className={cn("mb-8 grid gap-3", wide && "md:grid-cols-2 md:gap-x-8 xl:grid-cols-1")}>
-            {offer.features.map((f) => (
-              <Feature key={f}>{f}</Feature>
-            ))}
-          </ul>
+          <FeatureList features={offer.features} className={cn(wide && "md:grid-cols-2 md:gap-x-8 xl:grid-cols-1")} />
 
           <div className={cn("mt-auto", wide && "md:mx-auto md:w-full md:max-w-md xl:max-w-none")}>
             {plan?.canPay ? (

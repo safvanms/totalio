@@ -22,6 +22,80 @@ import type { Backup } from "@/lib/validation";
  * Plain accounts use the API exactly as before.
  */
 const plainData = (qc: QueryClient) => qc.fetchQuery({ queryKey: VAULT_DATA_KEY, queryFn: loadPlainData, staleTime: 2_000 });
+/* Instant updates ------------------------------------------------------
+ * The cached lists are patched right away so totals, charts and tables change
+ * the moment a save finishes; the background refresh then confirms them. */
+
+const toPoint = (e: Expense): ExpensePoint => ({
+  id: e.id,
+  categoryId: e.categoryId,
+  particular: e.particular,
+  amount: e.amount,
+  expenseDate: e.expenseDate,
+  sourceType: e.sourceType,
+  bankName: e.bankName,
+});
+const inRangeKey = (key: readonly unknown[], date: string) => {
+  const [, from, to] = key as [string, string | null, string | null];
+  return (!from || date >= from) && (!to || date <= to);
+};
+const cents = (n: number) => Math.round(n * 100);
+
+/** Add or replace a saved category in the cached list (totals stay as they were until the refresh). */
+function patchCategory(qc: QueryClient, saved: Category) {
+  qc.setQueryData<Category[]>(keys.categories, (list) => {
+    if (!list) return list;
+    const old = list.find((c) => c.id === saved.id);
+    if (!old) return [...list, saved];
+    return list.map((c) => (c.id === saved.id ? { ...saved, total: old.total, expenseCount: old.expenseCount, dependentIds: old.dependentIds } : c));
+  });
+}
+
+/** Put saved expenses into every cached range they belong to (replacing older copies). */
+function patchPoints(qc: QueryClient, saved: Expense[]) {
+  const ids = new Set(saved.map((e) => e.id));
+  for (const [key, list] of qc.getQueriesData<ExpensePoint[]>({ queryKey: ["points"] })) {
+    if (!list) continue;
+    const next = list.filter((p) => !ids.has(p.id));
+    for (const e of saved) if (inRangeKey(key, e.expenseDate)) next.push(toPoint(e));
+    next.sort((a, b) => a.expenseDate.localeCompare(b.expenseDate));
+    qc.setQueryData(key, next);
+  }
+  for (const e of saved) {
+    if (qc.getQueryData([ "expense", e.id ])) qc.setQueryData(["expense", e.id], e);
+    // Rows already shown in a table are updated in place.
+    qc.setQueriesData<Paginated<Expense>>({ queryKey: ["expenses"] }, (page) =>
+      page && page.items.some((x) => x.id === e.id)
+        ? {
+            ...page,
+            items: page.items.map((x) => (x.id === e.id ? e : x)),
+            sum: (cents(page.sum) - cents(page.items.find((x) => x.id === e.id)!.amount) + cents(e.amount)) / 100,
+          }
+        : page,
+    );
+  }
+}
+
+/** Take deleted expenses out of every cached list; returns what to put back if the delete fails. */
+async function removeExpenses(qc: QueryClient, ids: string[]) {
+  const gone = new Set(ids);
+  await Promise.all([qc.cancelQueries({ queryKey: ["points"] }), qc.cancelQueries({ queryKey: ["expenses"] })]);
+  const before = [...qc.getQueriesData({ queryKey: ["points"] }), ...qc.getQueriesData({ queryKey: ["expenses"] })];
+  qc.setQueriesData<ExpensePoint[]>({ queryKey: ["points"] }, (list) => list?.filter((p) => !gone.has(p.id)));
+  qc.setQueriesData<Paginated<Expense>>({ queryKey: ["expenses"] }, (page) => {
+    if (!page) return page;
+    const removed = page.items.filter((x) => gone.has(x.id));
+    if (!removed.length) return page;
+    return {
+      ...page,
+      items: page.items.filter((x) => !gone.has(x.id)),
+      total: Math.max(0, page.total - removed.length),
+      sum: (cents(page.sum) - removed.reduce((t, x) => t + cents(x.amount), 0)) / 100,
+    };
+  });
+  return () => before.forEach(([key, data]) => qc.setQueryData(key, data));
+}
+
 /** After any write: the decrypted copy is out of date (marking it is enough; queries refetch it). */
 const staleVault = (qc: QueryClient) => qc.invalidateQueries({ queryKey: VAULT_DATA_KEY, refetchType: "none" });
 
@@ -155,8 +229,9 @@ export function useCreateCategory() {
     mutationFn: async (input: CategoryInput) =>
       vaultOn() ? sealed.createCategory(await plainData(qc), input) : api<Category>("/api/categories", { method: "POST", json: input }),
     onSuccess: (c) => {
+      patchCategory(qc, c);
       toast.success(`Category "${c.name}" created`);
-      return invalidate();
+      void invalidate(); // refresh in the background: the dialog closes right away
     },
   });
 }
@@ -168,8 +243,9 @@ export function useUpdateCategory() {
     mutationFn: async ({ id, input }: { id: string; input: Partial<CategoryInput> }) =>
       vaultOn() ? sealed.updateCategory(await plainData(qc), id, input) : api<Category>(`/api/categories/${id}`, { method: "PATCH", json: input }),
     onSuccess: (c) => {
+      patchCategory(qc, c);
       toast.success(`Category "${c.name}" saved`);
-      return invalidate();
+      void invalidate(); // refresh in the background: the dialog closes right away
     },
   });
 }
@@ -180,7 +256,7 @@ export function useDeleteCategory() {
     mutationFn: (c: Pick<Category, "id" | "name">) => api(`/api/categories/${c.id}`, { method: "DELETE" }).then(() => c),
     onSuccess: (c) => {
       toast.success(`Category "${c.name}" deleted`);
-      return invalidate();
+      void invalidate(); // refresh in the background: the dialog closes right away
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -188,12 +264,14 @@ export function useDeleteCategory() {
 
 export function useCreateExpenses() {
   const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (rows: ExpenseInput[]) =>
       vaultOn() ? sealed.createExpenses(rows) : api<Expense[]>("/api/expenses", { method: "POST", json: rows.length === 1 ? rows[0] : { expenses: rows } }),
     onSuccess: (rows) => {
+      patchPoints(qc, rows);
       toast.success(rows.length === 1 ? `Added "${rows[0].particular}"` : `Added ${rows.length} expenses`);
-      return invalidate();
+      void invalidate(); // refresh in the background: the dialog closes right away
     },
   });
 }
@@ -204,22 +282,29 @@ export function useUpdateExpense() {
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: Partial<ExpenseInput> }) =>
       vaultOn() ? sealed.updateExpense(await plainData(qc), id, input) : api<Expense>(`/api/expenses/${id}`, { method: "PATCH", json: input }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      patchPoints(qc, [saved]);
       toast.success("Expense updated");
-      return invalidate();
+      void invalidate(); // refresh in the background: the dialog closes right away
     },
   });
 }
 
 export function useDeleteExpenses() {
   const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => api<{ deleted: number }>("/api/expenses", { method: "DELETE", json: { ids } }),
+    // Gone from the screen at once; put back if the server refuses.
+    onMutate: (ids) => removeExpenses(qc, ids),
     onSuccess: ({ deleted }) => {
       toast.success(deleted === 1 ? "Expense deleted" : `${deleted} expenses deleted`);
-      return invalidate();
+      void invalidate(); // refresh in the background: the dialog closes right away
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e, _ids, restore) => {
+      restore?.();
+      toast.error(errorMessage(e));
+    },
   });
 }
 
@@ -271,7 +356,7 @@ export function useDataAction() {
         /** rows dated before the kept 13 months, not imported */
         olderLeftOut?: number;
       }>("/api/backup", { method: "POST", json: body }),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => void qc.invalidateQueries(),
     onError: (e) => toast.error(errorMessage(e)),
   });
 }
@@ -295,7 +380,7 @@ export function useSaveLoan() {
         : id
           ? api<LoanEntry>(`/api/loans/${id}`, { method: "PATCH", json: input })
           : api<LoanEntry>("/api/loans", { method: "POST", json: input }),
-    onSuccess: () => Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.loans })]),
+    onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.loans })]),
   });
 }
 
@@ -303,7 +388,7 @@ export function useDeleteLoan() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api(`/api/loans/${id}`, { method: "DELETE" }),
-    onSuccess: () => Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.loans })]),
+    onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.loans })]),
     onError: (e) => toast.error(errorMessage(e)),
   });
 }
@@ -327,7 +412,7 @@ export function useSaveCash() {
         : id
           ? api<CashEntry>(`/api/cash/${id}`, { method: "PATCH", json: input })
           : api<CashEntry>("/api/cash", { method: "POST", json: input }),
-    onSuccess: () => Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]),
+    onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]),
   });
 }
 
@@ -335,7 +420,7 @@ export function useDeleteCash() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api(`/api/cash/${id}`, { method: "DELETE" }),
-    onSuccess: () => Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash })]),
+    onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash })]),
     onError: (e) => toast.error(errorMessage(e)),
   });
 }

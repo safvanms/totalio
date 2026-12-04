@@ -212,3 +212,80 @@ async function runEncryption(onProgress?: (done: number, total: number) => void)
   useVaultStore.getState().setStatus(status);
   return done;
 }
+
+/* Back to plain text (the account moved to the General plan) ---------------
+ * Each sealed row is decrypted here and its readable values sent back with the
+ * sealed value they came from; the server only swaps a row that still holds it.
+ * Once nothing sealed is left the server removes the vault. */
+
+let decrypting: { promise: Promise<void>; listeners: Set<(done: number, total: number) => void> } | null = null;
+
+export function decryptAllData(onProgress?: (done: number, total: number) => void): Promise<void> {
+  if (!decrypting) {
+    const listeners = new Set<(done: number, total: number) => void>();
+    const promise = runDecryption((d, t) => listeners.forEach((l) => l(d, t))).finally(() => {
+      decrypting = null;
+    });
+    decrypting = { promise, listeners };
+  }
+  if (onProgress) decrypting.listeners.add(onProgress);
+  return decrypting.promise;
+}
+
+async function runDecryption(onProgress?: (done: number, total: number) => void) {
+  const key = await waitForKey();
+  let done = 0;
+  let total = 0;
+  let stalls = 0;
+  let finished = false;
+  for (let round = 0; round < 8 && !finished; round++) {
+    const raw = await api<RawVaultData>("/api/vault/data");
+    const sealed = {
+      categories: raw.categories.filter((r) => r.enc),
+      expenses: raw.expenses.filter((r) => r.enc),
+      cash: raw.cash.filter((r) => r.enc),
+      loans: raw.loans.filter((r) => r.enc),
+    };
+    const left = sealed.categories.length + sealed.expenses.length + sealed.cash.length + sealed.loans.length;
+    total = done + left;
+    onProgress?.(done, total);
+
+    const queue: { kind: "categories" | "expenses" | "cash" | "loans"; item: () => Promise<object> }[] = [
+      ...sealed.categories.map((c) => ({
+        kind: "categories" as const,
+        item: async () => ({ id: c.id, enc: c.enc, ...(await decryptRecord<ReturnType<typeof categorySecret>>(key, "category", c.id, c.enc!)) }),
+      })),
+      ...sealed.expenses.map((e) => ({
+        kind: "expenses" as const,
+        item: async () => ({ id: e.id, enc: e.enc, ...expenseSecret(await decryptRecord<ReturnType<typeof expenseSecret>>(key, "expense", e.id, e.enc!)) }),
+      })),
+      ...sealed.cash.map((c) => ({
+        kind: "cash" as const,
+        item: async () => ({ id: c.id, enc: c.enc, ...cashSecret(await decryptRecord<ReturnType<typeof cashSecret>>(key, "cash", c.id, c.enc!)) }),
+      })),
+      ...sealed.loans.map((l) => ({
+        kind: "loans" as const,
+        item: async () => ({ id: l.id, enc: l.enc, ...loanSecret(await decryptRecord<ReturnType<typeof loanSecret>>(key, "loan", l.id, l.enc!)) }),
+      })),
+    ];
+
+    let changed = 0;
+    // An empty account still makes one call, so the server can remove the vault.
+    for (let i = 0; i === 0 || i < queue.length; i += BATCH) {
+      const body: Record<string, object[]> = { categories: [], expenses: [], cash: [], loans: [] };
+      for (const q of queue.slice(i, i + BATCH)) body[q.kind].push(await q.item());
+      const r = await api<{ decrypted: number; remaining: number; done: boolean }>("/api/vault/decrypt", { method: "POST", json: body });
+      changed += r.decrypted;
+      done += r.decrypted;
+      onProgress?.(done, Math.max(total, done));
+      if (r.done) finished = true;
+    }
+    if (!finished && !changed && ++stalls >= 2) throw new Error("Couldn't finish turning off encryption. Please reload the page and try again.");
+  }
+  if (!finished) throw new Error("Couldn't finish turning off encryption. Please reload the page and try again.");
+  // Plain account again: the key is no longer needed on this device.
+  const { userId } = useVaultStore.getState();
+  await forgetKey(userId ?? undefined);
+  useVaultStore.getState().setKey(null);
+  useVaultStore.getState().setStatus(await fetchVaultStatus());
+}

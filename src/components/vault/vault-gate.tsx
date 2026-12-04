@@ -10,8 +10,8 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { EncryptionShield } from "@/components/billing/billing";
 import { useUser } from "@/components/auth/user-context";
 import { errorMessage } from "@/lib/api-client";
-import { MIN_PASSPHRASE, isRecoveryKeyShape, type NewVault } from "@/lib/vault/crypto";
-import { changePassphrase, commitVault, encryptExistingData, fetchVaultStatus, lockNow, prepareVault, recover, replaceRecoveryKey, resetEncryption, unlock } from "@/lib/vault/client";
+import { MIN_PASSPHRASE, isRecoveryKeyShape, unlockWithRecoveryKey, type NewVault } from "@/lib/vault/crypto";
+import { changePassphrase, commitVault, decryptAllData, encryptExistingData, fetchVaultStatus, lockNow, prepareVault, recover, replaceRecoveryKey, resetEncryption, unlock } from "@/lib/vault/client";
 import { loadKey } from "@/lib/vault/key-store";
 import { fetchBackup } from "@/hooks/use-data";
 import { downloadDataFile } from "@/lib/data-file-io";
@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 
 /* Provider ------------------------------------------------------------- */
 
-const InitialContext = createContext<VaultStatusDto>({ state: "off", meta: null, pending: 0 });
+const InitialContext = createContext<VaultStatusDto>({ state: "off", meta: null, pending: 0, downgrade: false });
 
 /** Loads the server's encryption status into the store and looks for a key saved on this device. */
 export function VaultProvider({ userId, initial, children }: { userId: string; initial: VaultStatusDto; children: React.ReactNode }) {
@@ -44,13 +44,16 @@ export function VaultProvider({ userId, initial, children }: { userId: string; i
       alive = false;
     };
   }, [userId, initial]);
-  // Upgraded to Business while the app is open: show the setup straight away (no reload needed).
+  // Plan changed while the app is open (upgraded to Business, or moved to General): no reload needed.
   const tier = usePlan()?.tier;
+  const seen = useRef(tier);
   useEffect(() => {
-    if (tier !== "business" || useVaultStore.getState().mode !== "off") return;
+    if (seen.current === tier) return;
+    seen.current = tier;
     fetchVaultStatus()
       .then((s) => {
-        if (s.state !== "off" && useVaultStore.getState().mode === "off") useVaultStore.getState().setStatus(s);
+        const now = useVaultStore.getState();
+        if (s.state !== now.mode || s.downgrade !== now.downgrade) now.setStatus(s);
       })
       .catch(() => {});
   }, [tier]);
@@ -66,7 +69,7 @@ export function useVaultReady() {
   const hydrated = useHydrated();
   const s = useVaultStore();
   if (!hydrated) return initial.state === "off";
-  return s.mode === "off" || (s.mode === "encrypted" && !!s.key && s.pending === 0);
+  return s.mode === "off" || (s.mode === "encrypted" && !!s.key && s.pending === 0 && !s.downgrade);
 }
 
 /** True when this account's data is end-to-end encrypted. */
@@ -82,14 +85,15 @@ export function useEncrypted() {
 export function VaultGate({ children }: { children: React.ReactNode }) {
   const initial = useContext(InitialContext);
   const hydrated = useHydrated();
-  const { mode, key, pending, restoring } = useVaultStore();
+  const { mode, key, pending, restoring, downgrade } = useVaultStore();
   const user = useUser();
 
   if (!hydrated) return initial.state === "off" ? <>{children}</> : <Busy label="Opening your encrypted data…" />;
   if (mode === "off") return <>{children}</>;
   if (mode === "setup") return user.viaAdmin ? <AdminCannot setup /> : <SetupFlow />;
   if (restoring) return <Busy label="Opening your encrypted data…" />;
-  if (!key) return user.viaAdmin ? <AdminCannot /> : <UnlockScreen />;
+  if (!key) return user.viaAdmin ? <AdminCannot downgrade={downgrade} /> : <UnlockScreen downgrade={downgrade} />;
+  if (downgrade) return user.viaAdmin ? <AdminCannot downgrade /> : <DecryptingScreen />;
   if (pending > 0) return <EncryptingScreen />;
   return <>{children}</>;
 }
@@ -118,13 +122,15 @@ function Panel({ title, description, children, className }: { title: string; des
   );
 }
 
-function AdminCannot({ setup }: { setup?: boolean }) {
+function AdminCannot({ setup, downgrade }: { setup?: boolean; downgrade?: boolean }) {
   return (
     <Panel
       title="End-to-end encrypted"
       description={
         setup
           ? "This Totalio Business account hasn't turned on encryption yet. Only the account owner can set it up, because only they should know the passphrase."
+          : downgrade
+            ? "This account is on the General plan now. Its data becomes readable again the next time the owner signs in and enters their passphrase, since only they hold the key."
           : "This account's data is encrypted on the owner's device. It can't be opened from the admin area: only the owner's passphrase or recovery key unlocks it."
       }
     >
@@ -253,15 +259,72 @@ function RecoveryKeyBox({ recoveryKey, email }: { recoveryKey: string; email: st
 
 /* Setup -------------------------------------------------------------------- */
 
+/*
+ * Setup in progress, kept on this device for up to an hour: phones often reload
+ * the page when you switch to another app to save the recovery key, and the
+ * keys made in step 1 would otherwise be lost. Nothing is encrypted with them
+ * until "Turn on encryption", and the copy is removed then (or on Back).
+ */
+const SETUP_KEY = (userId: string) => `totalio:vault-setup:${userId}`;
+const SETUP_TTL = 60 * 60 * 1000;
+type SavedSetup = { meta: NewVault["meta"]; recoveryKey: string; saved: boolean; at: number };
+
+function readSetup(userId: string): SavedSetup | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SETUP_KEY(userId)) ?? "null") as SavedSetup | null;
+    if (s && Date.now() - s.at < SETUP_TTL && s.meta && s.recoveryKey) return s;
+    localStorage.removeItem(SETUP_KEY(userId));
+  } catch {}
+  return null;
+}
+function writeSetup(userId: string, v: NewVault | null, saved = false, at = Date.now()) {
+  try {
+    if (!v) localStorage.removeItem(SETUP_KEY(userId));
+    else localStorage.setItem(SETUP_KEY(userId), JSON.stringify({ meta: v.meta, recoveryKey: v.recoveryKey, saved, at } satisfies SavedSetup));
+  } catch {}
+}
+
 function SetupFlow() {
   const user = useUser();
   const qc = useQueryClient();
   const [pass, setPass] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [vault, setVault] = useState<NewVault | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [vault, setVaultState] = useState<NewVault | null>(null);
+  const [saved, setSavedState] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const setVault = (v: NewVault | null) => {
+    setVaultState(v);
+    setSavedState(false);
+    writeSetup(user.id, v);
+  };
+  const setSaved = (s: boolean) => {
+    setSavedState(s);
+    if (vault) writeSetup(user.id, vault, s, readSetup(user.id)?.at);
+  };
+
+  // Back from another app: reopen the recovery-key step with the same keys.
+  useEffect(() => {
+    const s = readSetup(user.id);
+    if (!s) {
+      setRestoring(false);
+      return;
+    }
+    let alive = true;
+    unlockWithRecoveryKey(s.meta, s.recoveryKey)
+      .then((raw) => {
+        if (!alive) return;
+        setVaultState({ meta: s.meta, recoveryKey: s.recoveryKey, raw });
+        setSavedState(s.saved);
+      })
+      .catch(() => writeSetup(user.id, null))
+      .finally(() => alive && setRestoring(false));
+    return () => {
+      alive = false;
+    };
+  }, [user.id]);
 
   const make = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -283,6 +346,7 @@ function SetupFlow() {
     setError(null);
     try {
       await commitVault(vault); // the gate moves on to encrypting existing data
+      writeSetup(user.id, null);
       qc.invalidateQueries();
       setPass("");
       setConfirm("");
@@ -291,6 +355,8 @@ function SetupFlow() {
       setBusy(false);
     }
   };
+
+  if (restoring) return <Busy label="Getting things ready…" />;
 
   if (vault) {
     return (
@@ -340,7 +406,10 @@ function SetupFlow() {
         <NewPassphrase value={pass} confirm={confirm} onValue={setPass} onConfirm={setConfirm} autoFocus />
         <p className="flex gap-2 rounded-lg bg-warning/10 p-3 text-xs leading-5 text-muted-foreground">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-          Because only you hold the keys, a forgotten passphrase <em>and</em> lost recovery key can&apos;t be undone by anyone. You&apos;ll get a recovery key next.
+          <span>
+            Because only you hold the keys, a forgotten passphrase <strong className="font-semibold text-foreground">and</strong> lost recovery key can&apos;t be
+            undone by anyone. You&apos;ll get a recovery key next.
+          </span>
         </p>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Button type="submit" className="w-full" disabled={!passOk(pass, confirm)} loading={busy}>
@@ -401,20 +470,72 @@ function EncryptingScreen() {
   );
 }
 
+/* Back to plain text (moved to the General plan) ---------------------------- */
+
+function DecryptingScreen() {
+  const qc = useQueryClient();
+  const [progress, setProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 });
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    setError(null);
+    decryptAllData((done, total) => alive && setProgress({ done, total }))
+      .then(() => {
+        qc.invalidateQueries();
+        toast.success("Encryption is off: your data is back to normal");
+      })
+      .catch((e) => alive && setError(errorMessage(e)));
+    return () => {
+      alive = false;
+    };
+  }, [attempt, qc]);
+
+  const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  return (
+    <Panel title="Turning off encryption" description="Your account is on the General plan now. Each entry is decrypted on this device and saved in normal form. Keep this page open.">
+      <div>
+        <div className="h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.max(3, pct)}%` }} />
+        </div>
+        <p className="mt-2 text-center text-sm text-muted-foreground">
+          {progress.total ? `${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} items` : "Getting ready…"}
+        </p>
+      </div>
+      {error ? (
+        <div className="space-y-3">
+          <p className="text-sm text-destructive">{error}</p>
+          <p className="text-xs text-muted-foreground">Nothing is lost: entries not done yet stay encrypted and are picked up when you retry.</p>
+          <Button className="w-full" onClick={() => setAttempt((a) => a + 1)}>
+            <RotateCcw /> Try again
+          </Button>
+        </div>
+      ) : (
+        <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Working…
+        </p>
+      )}
+    </Panel>
+  );
+}
+
 /* Unlock ------------------------------------------------------------------- */
 
-function UnlockScreen() {
+function UnlockScreen({ downgrade }: { downgrade?: boolean }) {
   const meta = useVaultStore((s) => s.meta)!;
   const [view, setView] = useState<"pass" | "recover" | "reset">("pass");
   return (
     <Panel
-      title={view === "recover" ? "Use your recovery key" : view === "reset" ? "Start again" : "Unlock your data"}
+      title={view === "recover" ? "Use your recovery key" : view === "reset" ? "Start again" : downgrade ? "Unlock your data one last time" : "Unlock your data"}
       description={
         view === "recover"
           ? "Enter the recovery key you saved, then choose a new passphrase."
           : view === "reset"
             ? "Only if both your passphrase and recovery key are lost."
-            : "Your Totalio Business data is end-to-end encrypted. Enter your encryption passphrase to open it on this device."
+            : downgrade
+              ? "Your account is on the General plan now, which doesn't use end-to-end encryption. Enter your passphrase once and your data is turned back into normal form on this device. Nothing is lost."
+              : "Your Totalio Business data is end-to-end encrypted. Enter your encryption passphrase to open it on this device."
       }
     >
       {view === "pass" && <UnlockForm meta={meta} onRecover={() => setView("recover")} />}
