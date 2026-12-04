@@ -4,7 +4,11 @@ import { Clock, Mail, MapPin, Phone, UserRound } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/primitives";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Contact Us" };
+export const metadata: Metadata = {
+  title: "Contact Us",
+  description: `Contact ${SITE.name} support by email for help with your account, payments or the expense tracker. We reply within ${SITE.responseTime}.`,
+  alternates: { canonical: "/contact" },
+};
 
 export default function ContactPage() {
   const rows = [

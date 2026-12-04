@@ -3,7 +3,11 @@ import Link from "next/link";
 import { LegalDoc, Mail, Section } from "@/components/legal/legal";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Privacy Policy" };
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description: "How Totalio collects, uses, stores and protects your personal data and expense records, and the choices you have.",
+  alternates: { canonical: "/privacy" },
+};
 
 export default function PrivacyPage() {
   return (

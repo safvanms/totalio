@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   ArrowRight,
+  ChevronDown,
   BarChart3,
   Banknote,
   Calculator,
@@ -26,13 +27,89 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { plans as getPlans } from "@/lib/server/billing";
 import { startingPrice } from "@/lib/plans";
 import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
+import { RETENTION_MONTHS } from "@/lib/dates";
 import { SITE } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: { absolute: "Totalio · AI-powered personal expense tracker" },
-  description: "An AI-powered expense tracker. Track every expense, see what's left in cash and in each bank, and understand where your money goes with simple charts and reports.",
+  title: { absolute: "Totalio · Personal Expense Tracker & Budget App for India" },
+  description:
+    "Totalio is a simple, AI-powered expense tracker for India. Track daily expenses and income, see what's left in cash and in each bank, manage loans, and understand where your money goes with charts and reports. Start free.",
+  alternates: { canonical: "/" },
+  // Page-level openGraph replaces the root one, so the shared fields are repeated here.
+  openGraph: {
+    type: "website",
+    siteName: "Totalio",
+    locale: "en_IN",
+    url: "/",
+    title: "Totalio · Personal Expense Tracker & Budget App for India",
+    description: "Track daily expenses, cash and bank balances and loans, and see where your money goes with simple charts and reports. Start free.",
+  },
 };
+
+/** Questions shown on the page; the same text feeds the FAQ structured data for search results. */
+function faqs(priceLine: string, hasFree: boolean) {
+  return [
+    {
+      q: "What is Totalio?",
+      a: `${SITE.name} is a personal expense tracker. You add your income and log what you spend, and it shows what's left in cash and in each bank account, your top categories, monthly totals and trends.`,
+    },
+    {
+      q: "Is Totalio free?",
+      a: hasFree
+        ? `You can start free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries. After that it's ${priceLine}, a one-time payment with no auto-renewal.`
+        : `${SITE.name} costs ${priceLine}, a one-time payment with no auto-renewal.`,
+    },
+    {
+      q: "Can I track cash and bank accounts separately?",
+      a: "Yes. Keep cash in hand and each bank (like SBI or HDFC) apart, pick where each expense was paid from, and always see the balance left in each.",
+    },
+    {
+      q: "Does it work on my phone?",
+      a: `Yes. ${SITE.name} works in the browser on any phone, tablet or computer, and you can add it to your home screen to use it like an app.`,
+    },
+    {
+      q: "Can I export my data?",
+      a: "Yes. Download your data any time as CSV, Excel, JSON or a PDF report, and import a JSON backup whenever you need it.",
+    },
+    {
+      q: "Is my data private?",
+      a: `Your expenses are visible only to you when you're signed in. ${SITE.name} keeps the last ${RETENTION_MONTHS} months of history, and you can delete your data or your whole account from Settings at any time.`,
+    },
+  ];
+}
+
+/** schema.org structured data so search engines understand the site, the app, its price and the FAQ. */
+function structuredData(offers: ReturnType<typeof getPlans>, faq: { q: string; a: string }[]) {
+  const orgId = `${SITE.url}/#organization`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "Organization", "@id": orgId, name: SITE.name, url: SITE.url, logo: `${SITE.url}/icons/icon-512.png`, email: SITE.email },
+      { "@type": "WebSite", "@id": `${SITE.url}/#website`, url: SITE.url, name: SITE.name, inLanguage: "en-IN", publisher: { "@id": orgId } },
+      {
+        "@type": "SoftwareApplication",
+        name: SITE.name,
+        url: SITE.url,
+        applicationCategory: "FinanceApplication",
+        operatingSystem: "Web, Android, iOS, Windows, macOS",
+        description: "Personal expense tracker: track daily expenses, cash and bank balances and loans, with charts and reports.",
+        publisher: { "@id": orgId },
+        offers: offers.map((p) => ({
+          "@type": "Offer",
+          name: `${p.name} plan`,
+          price: (p.amount / 100).toFixed(2),
+          priceCurrency: p.currency || "INR",
+          url: `${SITE.url}/pricing`,
+        })),
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+      },
+    ],
+  };
+}
 
 const AI_FEATURE = {
   icon: Sparkles,
@@ -131,13 +208,22 @@ export default async function LandingPage() {
   const offers = getPlans();
   const priceLine = startingPrice(offers); // "₹199 a year", or "from ₹29 a month" with several plans
   const hasFree = FREE_DAYS > 0 || FREE_ENTRIES > 0;
+  const faq = faqs(priceLine, hasFree);
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <script
+        type="application/ld+json"
+        // "<" is escaped so the JSON can never close the script tag.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(offers, faq)).replace(/</g, "\\u003c") }}
+      />
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:h-16 sm:px-6">
           <Logo />
-          <nav className="ml-auto flex items-center gap-1 sm:gap-2">
+          <nav className="ml-auto flex items-center gap-1 sm:gap-2" aria-label="Main">
+            <Button asChild size="sm" variant="ghost">
+              <Link href="/pricing">Pricing</Link>
+            </Button>
             <Button asChild size="sm">
               <Link href="/login">
                 <LogIn /> Log in
@@ -198,7 +284,7 @@ export default async function LandingPage() {
                   <AI_FEATURE.icon className="h-5 w-5 sm:h-6 sm:w-6" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold leading-snug sm:text-base">{AI_FEATURE.title}</p>
+                  <h3 className="text-sm font-semibold leading-snug sm:text-base">{AI_FEATURE.title}</h3>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{AI_FEATURE.text}</p>
                 </div>
               </li>
@@ -207,7 +293,7 @@ export default async function LandingPage() {
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl sm:h-10 sm:w-10 bg-primary/10 text-primary">
                     <f.icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
                   </span>
-                  <p className="mt-3 text-sm font-semibold leading-snug sm:mt-4 sm:text-base">{f.title}</p>
+                  <h3 className="mt-3 text-sm font-semibold leading-snug sm:mt-4 sm:text-base">{f.title}</h3>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{f.text}</p>
                 </li>
               ))}
@@ -225,13 +311,33 @@ export default async function LandingPage() {
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-semibold text-white">
                     {s.n}
                   </span>
-                  <span>
-                    <span className="block font-semibold">{s.title}</span>
-                    <span className="mt-1 block text-sm text-muted-foreground">{s.text}</span>
-                  </span>
+                  <div>
+                    <h3 className="font-semibold">{s.title}</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">{s.text}</p>
+                  </div>
                 </li>
               ))}
             </ol>
+          </div>
+        </section>
+
+        {/* FAQ (also in the structured data above) */}
+        <section className="border-t" aria-labelledby="faq-title">
+          <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
+            <h2 id="faq-title" className="text-center text-2xl font-semibold tracking-tight sm:text-3xl">
+              Frequently asked questions
+            </h2>
+            <div className="mt-8 divide-y rounded-2xl border bg-card">
+              {faq.map((f) => (
+                <details key={f.q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
+                    <h3 className="text-sm font-medium sm:text-base">{f.q}</h3>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+                  </summary>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
 

@@ -4,7 +4,11 @@ import { signupsAllowed } from "@/lib/server/accounts";
 import { prisma } from "@/lib/server/db";
 import { enabledProviders } from "@/lib/server/oauth";
 
-export const metadata: Metadata = { title: "Create account" };
+export const metadata: Metadata = {
+  title: "Create your free account",
+  description: "Create a free Totalio account in under a minute. Track daily expenses, income, cash and bank balances, and loans, with charts and reports.",
+  alternates: { canonical: "/signup" },
+};
 
 export default async function SignupPage() {
   // The very first account can always be created, even with sign-ups closed.

@@ -3,7 +3,11 @@ import Link from "next/link";
 import { LegalDoc, Mail, Section } from "@/components/legal/legal";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Shipping & Delivery Policy" };
+export const metadata: Metadata = {
+  title: "Shipping & Delivery Policy",
+  description: "Totalio is an online service: your plan is activated instantly after payment, with nothing shipped.",
+  alternates: { canonical: "/shipping" },
+};
 
 export default function ShippingPage() {
   return (

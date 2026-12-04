@@ -3,7 +3,11 @@ import { LoginForm } from "@/components/auth/auth-forms";
 import { enabledProviders } from "@/lib/server/oauth";
 import { emailAvailable } from "@/lib/server/email";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata: Metadata = {
+  title: "Sign in",
+  description: "Sign in to Totalio to track your expenses, cash and bank balances, and see where your money goes.",
+  alternates: { canonical: "/login" },
+};
 
 const NOTICES: Record<string, string> = {
   expired: "Your session ended. Please sign in again.",

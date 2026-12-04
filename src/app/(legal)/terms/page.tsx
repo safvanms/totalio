@@ -6,7 +6,11 @@ import { durationLabel } from "@/lib/plans";
 import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Terms & Conditions" };
+export const metadata: Metadata = {
+  title: "Terms & Conditions",
+  description: "The terms and conditions for using Totalio, the personal expense tracker, including accounts, plans, payments and data.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function TermsPage() {
   const offers = getPlans();

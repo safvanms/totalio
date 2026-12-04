@@ -5,7 +5,11 @@ import { plans as getPlans } from "@/lib/server/billing";
 import { startingPrice } from "@/lib/plans";
 import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Refund & Cancellation Policy" };
+export const metadata: Metadata = {
+  title: "Refund & Cancellation Policy",
+  description: "Totalio's refund and cancellation policy for plan payments: one-time payments with no auto-renewal.",
+  alternates: { canonical: "/refunds" },
+};
 
 export default function RefundsPage() {
   const offers = getPlans();

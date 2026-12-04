@@ -11,7 +11,11 @@ import { CORE_FEATURES, durationLabel, type PlanOffer } from "@/lib/plans";
 import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Pricing", description: "Totalio pricing: simple plans, no auto-renewal." };
+export const metadata: Metadata = {
+  title: "Pricing",
+  description: "Totalio pricing: start free, then one simple plan with unlimited expenses and categories, cash and bank balances, charts and reports. No auto-renewal.",
+  alternates: { canonical: "/pricing" },
+};
 export const dynamic = "force-dynamic";
 
 const FEATURES = CORE_FEATURES;

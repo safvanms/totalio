@@ -2,17 +2,26 @@ import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { Providers } from "@/components/providers";
+import { SITE } from "@/lib/site";
 import "./globals.css";
 
 /**
  * Absolute site URL, so link previews (WhatsApp, Slack, iMessage…) get a full
- * image URL. Set NEXT_PUBLIC_SITE_URL to your domain; on Vercel the production
- * domain is used automatically when it isn't set.
+ * image URL and canonical links use the real domain. Set NEXT_PUBLIC_SITE_URL to
+ * override; otherwise production uses SITE.url and previews their own address.
  */
 function siteUrl(): URL {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL;
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
-  const raw = explicit || (vercel ? `https://${vercel}` : `http://localhost:${process.env.PORT ?? 3000}`);
+  // Production always uses the real domain (www.totalio.in), so canonical links never point at a
+  // *.vercel.app or bare-domain address, which search engines would treat as duplicate pages.
+  const raw =
+    explicit ||
+    (process.env.NODE_ENV === "production" && process.env.VERCEL_ENV !== "preview"
+      ? SITE.url
+      : vercel
+        ? `https://${vercel}`
+        : `http://localhost:${process.env.PORT ?? 3000}`);
   try {
     return new URL(raw.startsWith("http") ? raw : `https://${raw}`);
   } catch {
@@ -20,13 +29,47 @@ function siteUrl(): URL {
   }
 }
 
-const description = "Track every expense and see where your money goes: dashboards, calculated categories with formulas, and reports.";
+const description =
+  "Totalio is a simple personal expense tracker and budget app for India. Track daily expenses, cash and bank balances, loans, and see where your money goes with charts and reports.";
+
+const indexable = process.env.VERCEL_ENV !== "preview";
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
   title: { default: "Totalio · Personal expense tracker", template: "%s · Totalio" },
   description,
   applicationName: "Totalio",
+  keywords: [
+    "expense tracker",
+    "personal expense tracker",
+    "expense tracker India",
+    "daily expense tracker",
+    "money manager",
+    "budget app",
+    "budget planner",
+    "spending tracker",
+    "personal finance app",
+    "track expenses online",
+    "cash and bank balance tracker",
+    "loan and lending tracker",
+    "Totalio",
+  ],
+  authors: [{ name: SITE.owner, url: SITE.url }],
+  creator: SITE.owner,
+  publisher: SITE.owner,
+  category: "finance",
+  formatDetection: { telephone: false, email: false, address: false },
+  // Preview deployments stay out of search results; only the real site is indexed.
+  robots: {
+    index: indexable,
+    follow: indexable,
+    googleBot: { index: indexable, follow: indexable, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+  },
+  // Set GOOGLE_SITE_VERIFICATION / BING_SITE_VERIFICATION to the codes from Search Console / Bing Webmaster Tools.
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION } } : {}),
+  },
   openGraph: {
     type: "website",
     siteName: "Totalio",
