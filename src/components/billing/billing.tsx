@@ -367,7 +367,9 @@ export function PlanSection() {
  * Business then runs 12 months from the payment day; nothing in the account changes or is lost.
  */
 export function BusinessUpgrade({ plan, onPaid, className }: { plan: BillingStatus; onPaid?: () => void; className?: string }) {
-  const [agreed, setAgreed] = useState(true);
+  // Terms checkbox hidden for now (see TermsAgreement below the button).
+  // const [agreed, setAgreed] = useState(true);
+  const agreed = true;
   const up = plan.upgrade;
   if (!up) return null;
   return (
@@ -399,7 +401,7 @@ export function BusinessUpgrade({ plan, onPaid, className }: { plan: BillingStat
         <PayButton plan={plan} planId={up.planId} size="default" className="w-full" disabled={!agreed} onPaid={onPaid}>
           Upgrade for {up.label}
         </PayButton>
-        <TermsAgreement checked={agreed} onChange={setAgreed} />
+        {/* <TermsAgreement checked={agreed} onChange={setAgreed} /> */}
       </div>
     </div>
   );
@@ -473,13 +475,15 @@ function PaymentSlip({ payment: p }: { payment: PaymentRow }) {
 /** Pricing page: pay (early) for the yearly plan, then re-render the page as "subscribed". */
 export function PricingPayButton({ plan, label, planId }: { plan: BillingStatus; label: string; planId?: string }) {
   const router = useRouter();
-  const [agreed, setAgreed] = useState(true);
+  // Terms checkbox hidden for now (see TermsAgreement below the button).
+  // const [agreed, setAgreed] = useState(true);
+  const agreed = true;
   return (
     <div className="space-y-3">
       <PayButton plan={plan} planId={planId} size="default" className="w-full h-auto min-h-12 whitespace-normal py-3 text-center leading-snug" onPaid={() => router.refresh()} disabled={!agreed}>
         {label}
       </PayButton>
-      <TermsAgreement checked={agreed} onChange={setAgreed} />
+      {/* <TermsAgreement checked={agreed} onChange={setAgreed} /> */}
     </div>
   );
 }

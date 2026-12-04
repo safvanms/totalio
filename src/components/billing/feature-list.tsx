@@ -16,11 +16,11 @@ export function Feature({ children }: { children: React.ReactNode }) {
 }
 
 /** A plan's features: the first few, with "See all" for the rest so cards stay short and even. */
-export function FeatureList({ features, visible = 5, className }: { features: readonly string[]; visible?: number; className?: string }) {
+export function FeatureList({ features, visible = 3, className }: { features: readonly string[]; visible?: number; className?: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const extra = features.length - visible;
-  const shown = open || extra <= 1 ? features : features.slice(0, visible);
+  const shown = open ? features : features.slice(0, visible);
   return (
     <div className="mb-8">
       <ul id={id} className={cn("grid gap-3", className)}>
@@ -28,7 +28,7 @@ export function FeatureList({ features, visible = 5, className }: { features: re
           <Feature key={f}>{f}</Feature>
         ))}
       </ul>
-      {extra > 1 && (
+      {extra > 0 && (
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
