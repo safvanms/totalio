@@ -30,14 +30,19 @@ function useDebounced<T>(value: T, ms = 300) {
   return v;
 }
 
+/** An active filter, styled like "Clear all": plain text with an ✕, no border or background. Click to remove it. */
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/25 bg-card py-0.5 pl-2.5 pr-1 text-xs font-medium">
+    <button
+      type="button"
+      onClick={onRemove}
+      title={`Remove filter: ${label}`}
+      aria-label={`Remove filter ${label}`}
+      className="inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+    >
+      <X className="h-3.5 w-3.5 shrink-0" />
       <span className="truncate">{label}</span>
-      <button type="button" onClick={onRemove} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`Remove filter ${label}`}>
-        <X className="h-3 w-3" />
-      </button>
-    </span>
+    </button>
   );
 }
 
@@ -282,11 +287,7 @@ export default function ExpenseHistoryPage() {
               </Button>
             </div>
             {/* Row 2: active filters — centred */}
-            <div className="mt-2.5 flex flex-wrap justify-center gap-1.5">
-              {q && <FilterChip label={`Search: “${q}”`} onRemove={() => setSearch("")} />}
-              {categoryIds.map((id) => (
-                <FilterChip key={id} label={byId.get(id)?.name ?? t.Category} onRemove={() => setCategoryIds((ids) => ids.filter((i) => i !== id))} />
-              ))}
+            <div className="mt-1.5 flex flex-wrap justify-center gap-x-2 gap-y-0.5">
               {(from || to) && (
                 <FilterChip
                   label={from && to ? `${date(from)} – ${date(to)}` : from ? `From ${date(from)}` : `Until ${date(to)}`}
@@ -296,6 +297,9 @@ export default function ExpenseHistoryPage() {
                   }}
                 />
               )}
+              {categoryIds.map((id) => (
+                <FilterChip key={id} label={byId.get(id)?.name ?? t.Category} onRemove={() => setCategoryIds((ids) => ids.filter((i) => i !== id))} />
+              ))}
               {(min || max) && (
                 <FilterChip
                   label={min && max ? `${money(Number(min))} – ${money(Number(max))}` : min ? `≥ ${money(Number(min))}` : `≤ ${money(Number(max))}`}
@@ -305,6 +309,7 @@ export default function ExpenseHistoryPage() {
                   }}
                 />
               )}
+              {q && <FilterChip label={`Search: “${q}”`} onRemove={() => setSearch("")} />}
             </div>
           </div>
         )}

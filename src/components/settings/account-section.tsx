@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { AlertTriangle, Check, KeyRound, Link2, LogOut, MonitorSmartphone, Trash2, Unlink, UserRound } from "lucide-react";
+import { AlertTriangle, Check, KeyRound, Link2, LogOut, MonitorSmartphone, Pencil, Trash2, Unlink, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
@@ -52,7 +52,8 @@ function Row({ icon: Icon, title, description, children }: { icon: React.Compone
   );
 }
 
-function ProfileForm() {
+/** Shown only after "Edit" is pressed. The email is already shown in the header and can't be changed, so only the name is here. */
+function ProfileForm({ onDone }: { onDone: () => void }) {
   const user = useUser();
   const router = useRouter();
   const form = useForm<{ name: string }>({ resolver: zodResolver(z.object({ name: nameSchema })), defaultValues: { name: user.name } });
@@ -62,21 +63,22 @@ function ProfileForm() {
       toast.success("Name updated");
       form.reset(v);
       router.refresh();
+      onDone();
     } catch (e) {
       form.setError("name", { message: errorMessage(e) });
     }
   });
   return (
-    // Large screens: Name | Email | Save on one line.
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+    // Name field with Cancel / Save on the same line (stacked on phones).
+    <form onSubmit={onSubmit} noValidate className="grid gap-3 animate-fade-in sm:grid-cols-[minmax(0,28rem)_1fr] sm:items-start">
       <Field label="Name" htmlFor="acc-name" error={form.formState.errors.name?.message}>
-        <Input id="acc-name" maxLength={60} autoComplete="name" aria-invalid={!!form.formState.errors.name} {...form.register("name")} />
+        <Input id="acc-name" maxLength={60} autoComplete="name" autoFocus aria-invalid={!!form.formState.errors.name} {...form.register("name")} />
       </Field>
-      <Field label="Email" htmlFor="acc-email" hint="Used to sign in. It can't be changed.">
-        <Input id="acc-email" value={user.email} readOnly disabled />
-      </Field>
-      <div className="sm:col-span-2 lg:col-span-1 lg:pt-[19px]">
-        <Button type="submit" size="sm" className="lg:h-10" disabled={!form.formState.isDirty} loading={form.formState.isSubmitting}>
+      <div className="flex justify-end gap-2 sm:pt-[19px]">
+        <Button type="button" variant="ghost" size="sm" className="sm:h-10" disabled={form.formState.isSubmitting} onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" className="sm:h-10" disabled={!form.formState.isDirty} loading={form.formState.isSubmitting}>
           Save name
         </Button>
       </div>
@@ -133,7 +135,7 @@ function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
         <PasswordInput id="pw-confirm" autoComplete="new-password" invalid={!!err.confirm} {...form.register("confirm")} />
       </Field>
       {err.root && <p className="text-sm text-destructive sm:col-span-2">{err.root.message}</p>}
-      <div className="flex gap-2 sm:col-span-2">
+      <div className="flex justify-end gap-2 sm:col-span-2">
         <Button
           type="button"
           variant="ghost"
@@ -305,6 +307,7 @@ function SignInMethodsRow({ methods }: { methods: SignInMethods }) {
 export function AccountSection() {
   const user = useUser();
   const [busy, setBusy] = useState<null | "others" | "me">(null);
+  const [editing, setEditing] = useState(false);
   const { data: methods } = useSignInMethods();
   const hasPassword = methods?.hasPassword ?? true;
 
@@ -326,7 +329,8 @@ export function AccountSection() {
   }, [search, router]);
   return (
     <Card id="account" className="scroll-mt-24">
-      <CardHeader>
+      {/* A line under the name and email keeps them apart from the rows below, whether or not Edit is open. */}
+      <CardHeader className="border-b">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-semibold text-white">
             {initials(user.name, user.email)}
@@ -335,12 +339,19 @@ export function AccountSection() {
             <CardTitle className="truncate">{user.name}</CardTitle>
             <CardDescription className="truncate">{user.email}</CardDescription>
           </div>
+          {!editing && (
+            <Button variant="outline" size="sm" className="ml-auto shrink-0" onClick={() => setEditing(true)} aria-expanded={false} aria-label="Edit your name">
+              <Pencil /> <span className="hidden sm:inline">Edit</span>
+            </Button>
+          )}
         </div>
       </CardHeader>
-      <CardContent className="divide-y">
-        <Row icon={UserRound} title="Profile" description="How your name appears in Totalio.">
-          <ProfileForm />
-        </Row>
+      <CardContent className="divide-y pt-4 sm:pt-5">
+        {editing && (
+          <Row icon={UserRound} title="Profile" description="How your name appears in Totalio.">
+            <ProfileForm onDone={() => setEditing(false)} />
+          </Row>
+        )}
         <Row
           icon={KeyRound}
           title="Password"

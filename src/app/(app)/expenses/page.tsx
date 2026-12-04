@@ -22,11 +22,15 @@ import { cn, formatPercent, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import type { Expense } from "@/lib/types";
 import { useTerms } from "@/hooks/use-terms";
+import { LoadingDots } from "@/components/shared/loading-dots";
 
 export default function ExpensesByCategoryPage() {
   const { data: categories, isLoading, error, refetch } = useCategories();
   const { state: rangeState, range, setState: setRange } = useDateRange("expenses");
-  const { data: points = [] } = useExpensePoints(range);
+  const pointsQ = useExpensePoints(range);
+  const points = useMemo(() => pointsQ.data ?? [], [pointsQ.data]);
+  // New time frame still loading: the totals on screen belong to the old one, so show dots instead.
+  const totalsLoading = pointsQ.isPlaceholderData || pointsQ.isLoading;
   const { money, dateFormat } = useFormat();
   const { openExpense, openQuickAdd, openCategory } = useDialogs();
   const del = useDeleteExpenses();
@@ -163,7 +167,7 @@ export default function ExpensesByCategoryPage() {
               <p className="text-sm font-semibold">{t.Category} totals</p>
               <p className="truncate text-xs text-muted-foreground">{describeRange(range, dateFormat)}</p>
             </div>
-            <p className="tabular shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-sm font-bold text-primary ring-1 ring-inset ring-primary/20">{money(grand)}</p>
+            <p className="tabular shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-sm font-bold text-primary ring-1 ring-inset ring-primary/20">{totalsLoading ? <LoadingDots /> : money(grand)}</p>
           </div>
           {/* phones/tablets: select */}
           <div className="p-3 lg:hidden">
@@ -190,13 +194,15 @@ export default function ExpensesByCategoryPage() {
                         <span className="truncate text-sm font-medium" title={c.name}>
                           {c.name}
                         </span>
-                        <span className={cn("tabular shrink-0 text-sm font-semibold", active && "text-primary")}>{money(t, true)}</span>
+                        <span className={cn("tabular shrink-0 text-sm font-semibold", active && "text-primary")}>{totalsLoading ? <LoadingDots className="text-muted-foreground" /> : money(t, true)}</span>
                       </span>
                       <span className="mt-1.5 flex items-center gap-2">
                         <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-                          <span className="block h-full rounded-full" style={{ width: `${share}%`, backgroundColor: c.color }} />
+                          <span className="block h-full rounded-full transition-[width] duration-300" style={{ width: `${totalsLoading ? 0 : share}%`, backgroundColor: c.color }} />
                         </span>
-                        <span className="tabular w-16 text-right text-[11px] text-muted-foreground">{pluralize(counts.get(c.id) ?? 0, "entry", "entries")}</span>
+                        <span className="tabular w-16 text-right text-[11px] text-muted-foreground">
+                          {totalsLoading ? <LoadingDots className="scale-75" /> : pluralize(counts.get(c.id) ?? 0, "entry", "entries")}
+                        </span>
                       </span>
                     </span>
                   </button>
@@ -219,7 +225,13 @@ export default function ExpensesByCategoryPage() {
                     {selected.name}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {pluralize(counts.get(selected.id) ?? 0, "entry", "entries")} · {formatPercent(grand ? ((totals.get(selected.id) ?? 0) / grand) * 100 : 0)} of spending
+                    {totalsLoading ? (
+                      <LoadingDots className="scale-75" label="Loading totals" />
+                    ) : (
+                      <>
+                        {pluralize(counts.get(selected.id) ?? 0, "entry", "entries")} · {formatPercent(grand ? ((totals.get(selected.id) ?? 0) / grand) * 100 : 0)} of spending
+                      </>
+                    )}
                   </p>
                   <Link
                     href={`/categories/${selected.id}`}
@@ -238,7 +250,9 @@ export default function ExpensesByCategoryPage() {
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: selected.color }} aria-hidden />
                   Total
                 </p>
-                <p className="tabular text-lg font-bold leading-tight sm:text-2xl">{money(totals.get(selected.id) ?? 0)}</p>
+                <p className="tabular flex min-h-7 items-center justify-end text-lg font-bold leading-tight sm:min-h-8 sm:text-2xl">
+                  {totalsLoading ? <LoadingDots className="text-muted-foreground" label="Loading total" /> : money(totals.get(selected.id) ?? 0)}
+                </p>
               </div>
             </div>
 
@@ -264,6 +278,7 @@ export default function ExpensesByCategoryPage() {
                   onDelete={setToDelete}
                   showCategory={false}
                   footerTotal={list.data.sum}
+                  footerLoading={list.isPlaceholderData}
                   footerLabel={list.data.pageCount > 1 ? `Total (${list.data.total} entries)` : "Total"}
                 />
                 {list.data.pageCount > 1 && (

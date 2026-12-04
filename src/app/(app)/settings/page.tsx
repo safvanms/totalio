@@ -4,7 +4,25 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { AlertTriangle, Check, Copy, DatabaseBackup, FlaskConical, Heart, Mail, Laptop, Moon, RotateCcw, Save, Sparkles, Sun, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  DatabaseBackup,
+  FlaskConical,
+  Globe,
+  Heart,
+  LayoutDashboard,
+  Laptop,
+  Moon,
+  Palette,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Label, Separator, Skeleton, Switch } from "@/components/ui/primitives";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,11 +30,13 @@ import { PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataExportMenu, ImportDataButton } from "@/components/data/data-transfer";
 import { AccountSection, DeleteAccountButton } from "@/components/settings/account-section";
-import { PlanSection } from "@/components/billing/billing";
+import { PlanSection, useBilling } from "@/components/billing/billing";
 import { EncryptionSettings, useEncrypted } from "@/components/vault/vault-gate";
 import { LegalLinks } from "@/components/legal/legal";
+import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { SITE } from "@/lib/site";
-import { useUser } from "@/components/auth/user-context";
+import { initials, useUser } from "@/components/auth/user-context";
+import { useVaultStore } from "@/stores/vault-store";
 import { startDemo } from "@/components/layout/demo";
 import { errorMessage } from "@/lib/api-client";
 import { useCategories, useDataAction, useSaveSettings, useSettingsQuery } from "@/hooks/use-data";
@@ -58,6 +78,124 @@ function SectionCard({
   );
 }
 
+/* Settings is a menu of sections; picking one shows only that section, like a mobile app. -------------- */
+
+type SectionId = "account" | "plan" | "encryption" | "appearance" | "regional" | "dashboard" | "data" | "danger";
+const SECTION_IDS: SectionId[] = ["account", "plan", "encryption", "appearance", "regional", "dashboard", "data", "danger"];
+const asSection = (v: string | null | undefined): SectionId | null => (SECTION_IDS.includes(v as SectionId) ? (v as SectionId) : null);
+
+/** The open section lives in ?s=… so the browser or phone back button returns to the menu. */
+function useOpenSection() {
+  const [section, setSection] = useState<SectionId | null>(null);
+  useEffect(() => {
+    const read = () => {
+      const params = new URLSearchParams(window.location.search);
+      // Old links: #account, #plan, #encryption, #demo, ?highlight=demo
+      const hash = window.location.hash.slice(1);
+      setSection(
+        asSection(params.get("s")) ??
+          (hash === "demo" || params.get("highlight") === "demo" ? "data" : params.has("linked") || params.has("oauth_error") ? "account" : asSection(hash)),
+      );
+    };
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
+  const open = (id: SectionId) => {
+    window.history.pushState(null, "", `/settings?s=${id}`);
+    setSection(id);
+    window.scrollTo({ top: 0 });
+  };
+  const close = () => {
+    if (new URLSearchParams(window.location.search).get("s")) window.history.back();
+    else {
+      window.history.replaceState(null, "", "/settings");
+      setSection(null);
+    }
+    window.scrollTo({ top: 0 });
+  };
+  return { section, open, close };
+}
+
+function MenuRow({
+  icon: Icon,
+  title,
+  description,
+  onClick,
+  tone = "primary",
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description?: string;
+  onClick: () => void;
+  tone?: "primary" | "destructive";
+}) {
+  return (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-accent/60">
+      <span
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+          tone === "destructive" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary",
+        )}
+      >
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("block text-sm font-medium", tone === "destructive" && "text-destructive")}>{title}</span>
+        {description && <span className="block truncate text-xs text-muted-foreground">{description}</span>}
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}
+
+function SettingsMenu({ onOpen, draft }: { onOpen: (id: SectionId) => void; draft: Settings }) {
+  const user = useUser();
+  const { data: billing } = useBilling();
+  const plan = billing?.billing;
+  const encrypted = useEncrypted();
+  const vaultMeta = useVaultStore((s) => s.meta);
+  const { theme } = useTheme();
+  const showPlan = !user.isDemo && plan?.state !== "off";
+  const planText = !plan
+    ? "Your plan and payments"
+    : plan.state === "paid"
+      ? plan.tier === "business"
+        ? "Totalio Business · active"
+        : "General plan · active"
+      : plan.state === "locked"
+        ? "Renew to keep adding entries"
+        : "Free trial";
+  const themeText = theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System";
+  return (
+    <div className="space-y-4">
+      <Card className="overflow-hidden">
+        <button type="button" onClick={() => onOpen("account")} className="flex w-full items-center gap-3 p-4 text-left transition-colors active:bg-accent/60">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-semibold text-white">
+            {initials(user.name, user.email)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-base font-semibold">{user.name}</span>
+            <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </button>
+      </Card>
+      <Card className="divide-y overflow-hidden">
+        {showPlan && <MenuRow icon={Sparkles} title="Plan" description={planText} onClick={() => onOpen("plan")} />}
+        {encrypted && vaultMeta && <MenuRow icon={ShieldCheck} title="End-to-end encryption" description="On · passphrase and recovery key" onClick={() => onOpen("encryption")} />}
+        <MenuRow icon={Palette} title="Appearance" description={themeText} onClick={() => onOpen("appearance")} />
+        <MenuRow icon={Globe} title="Regional" description={`${draft.currency} · ${formatDateKey(todayKey(), draft.dateFormat)}`} onClick={() => onOpen("regional")} />
+        <MenuRow icon={LayoutDashboard} title="Dashboard" description="Default range and visible charts" onClick={() => onOpen("dashboard")} />
+        <MenuRow icon={DatabaseBackup} title="Data" description="Export, import and demo" onClick={() => onOpen("data")} />
+      </Card>
+      <Card className="overflow-hidden border-destructive/40">
+        <MenuRow icon={AlertTriangle} title="Danger zone" description="Delete data or your account" tone="destructive" onClick={() => onOpen("danger")} />
+      </Card>
+    </div>
+  );
+}
+
 function ToggleRow({ id, label, description, checked, onChange }: { id: string; label: string; description?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="flex items-center justify-between gap-4">
@@ -82,6 +220,9 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState<Settings>(FALLBACK_SETTINGS);
   const [confirm, setConfirm] = useState<null | "sample" | "clear">(null);
   const user = useUser();
+  const { section, open: openSection, close: closeSection } = useOpenSection();
+  // Settings opens as a menu; only the section picked from it is shown.
+  const only = (id: SectionId) => cn(section !== id && "hidden");
   const [demoBusy, setDemoBusy] = useState(false);
   const isEmpty = categories.length === 0;
   // Arriving from the welcome prompt ("Take a demo"): spotlight the demo box for a while.
@@ -119,18 +260,30 @@ export default function SettingsPage() {
   );
 
   return (
-    <>
-      {/* Save / Reset sit at the bottom of the Dashboard card (the settings they apply to). */}
-      <PageHeader title="Settings" />
+    <div className="mx-auto w-full max-w-3xl">
+      {/* Menu and sections share one readable width on every screen. */}
+      <div className={cn(section && "hidden")}>
+        <PageHeader title="Settings" />
+      </div>
+      {section && (
+        <Button variant="ghost" size="sm" onClick={closeSection} className="-ml-2 mb-3 text-muted-foreground">
+          <ChevronLeft /> Settings
+        </Button>
+      )}
 
       {isLoading ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Skeleton className="h-72 rounded-xl" />
-          <Skeleton className="h-72 rounded-xl" />
+        <div className="space-y-4">
+          <Skeleton className="h-20 rounded-xl" />
+          <Skeleton className="h-20 rounded-xl" />
         </div>
       ) : (
-        <div className="min-w-0 space-y-4 sm:space-y-5">
-          <AccountSection />
+        <>
+        {!section && <SettingsMenu onOpen={openSection} draft={draft} />}
+        <div className={cn("min-w-0 space-y-4 sm:space-y-5", !section && "hidden")}>
+          <div className={only("account")}>
+            <AccountSection />
+          </div>
+          <div className={only("appearance")}>
           <SectionCard title="Appearance" description="Theme applies instantly and is remembered on this device.">
             <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
               {(
@@ -160,11 +313,19 @@ export default function SettingsPage() {
               })}
             </div>
           </SectionCard>
-          {/* Phones: one column in the order below. Large screens: two balanced columns (cards keep their own height). */}
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-start">
-            <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-5">
-            <div className="order-2 min-w-0 lg:order-none">
-            <SectionCard title="Regional" description="How amounts and dates are displayed throughout the app.">
+          </div>
+          {/* One section is shown at a time, so a single column is enough. */}
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+            <div className="contents">
+            <div className={cn("order-2 min-w-0 lg:order-none", only("regional"))}>
+            <SectionCard
+              title="Regional"
+              description="How amounts and dates are displayed throughout the app."
+              footer={
+                // Regional is shown on its own, so it needs its own Save.
+                <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-5 py-4 max-md:[&>*]:flex-1">{saveButtons}</div>
+              }
+            >
               <Field label="Currency" htmlFor="currency" hint={`Preview: ${formatMoney(123456.78, draft.currency)}`}>
                 <Select value={draft.currency} onValueChange={(currency) => setDraft((d) => ({ ...d, currency }))}>
                   <SelectTrigger id="currency">
@@ -195,7 +356,7 @@ export default function SettingsPage() {
               </Field>
             </SectionCard>
             </div>
-            <div className="order-3 min-w-0 lg:order-none">
+            <div className={cn("order-3 min-w-0 lg:order-none", only("dashboard"))}>
             <SectionCard
               title="Dashboard"
               description="Choose what the dashboard shows by default."
@@ -254,14 +415,14 @@ export default function SettingsPage() {
             </SectionCard>
             </div>
             </div>
-            <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-5">
-            <div className="order-1 min-w-0 empty:hidden lg:order-none">
+            <div className="contents">
+            <div className={cn("order-1 min-w-0 empty:hidden lg:order-none", only("plan"))}>
             <PlanSection />
             </div>
-            <div className="order-2 min-w-0 empty:hidden lg:order-none">
+            <div className={cn("order-2 min-w-0 empty:hidden lg:order-none", only("encryption"))}>
             <EncryptionSettings />
             </div>
-            <div className="order-4 min-w-0 lg:order-none">
+            <div className={cn("order-4 min-w-0 lg:order-none", only("data"))}>
             <SectionCard title="Data" description="Export, import, back up or reset your data.">
               <div className="rounded-xl border p-4">
                 <div className="flex gap-3">
@@ -337,7 +498,7 @@ export default function SettingsPage() {
             </div>
           </div>
           {/* Irreversible actions, always last */}
-          <Card className="overflow-hidden border-destructive/40">
+          <Card className={cn("overflow-hidden border-destructive/40", only("danger"))}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-destructive">
                 <AlertTriangle className="h-4 w-4" /> Danger zone
@@ -369,9 +530,12 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
         </div>
+        </>
       )}
 
-      <SettingsFooter />
+      <div className={cn(section && "hidden")}>
+        <SettingsFooter />
+      </div>
 
       <ConfirmDialog
         open={confirm === "sample"}
@@ -400,49 +564,31 @@ export default function SettingsPage() {
           router.push("/data-deleted");
         }}
       />
-    </>
+    </div>
   );
 }
 
-const FEEDBACK_EMAIL = SITE.email;
-
+/** Settings footer: brand, policy links, then copyright and support on one line. */
 function SettingsFooter() {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(FEEDBACK_EMAIL);
-      setCopied(true);
-      toast.success("Email address copied");
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      toast.error("Couldn't copy. Press and hold the address to copy it.");
-    }
-  };
   return (
-    <footer className="mt-10 border-t pt-6">
-      <div className="mx-auto flex max-w-md flex-col items-center gap-4 text-center">
-        <div className="flex w-full items-center gap-3 rounded-xl border bg-card p-3.5 text-left shadow-sm">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Mail className="h-[18px] w-[18px]" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">Feedback or any issue?</p>
-            <a href={`mailto:${FEEDBACK_EMAIL}?subject=Totalio%20feedback`} className="block break-all text-xs font-medium text-primary hover:underline">
-              {FEEDBACK_EMAIL}
-            </a>
-          </div>
-          <Button variant="ghost" size="icon-sm" onClick={copy} aria-label="Copy email address" className="shrink-0 text-muted-foreground">
-            {copied ? <Check className="text-success" /> : <Copy />}
-          </Button>
-        </div>
-        <div className="space-y-1 text-xs text-muted-foreground">
-          <LegalLinks className="pb-2" />
-          <p>© Totalio {new Date().getFullYear()}. All rights reserved.</p>
-          <p className="inline-flex items-center gap-1">
-            Developed with full of love
-            <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" aria-label="love" />
-          </p>
-        </div>
+    <footer className="mt-10 border-t pt-6 text-xs text-muted-foreground">
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <span className="flex items-center gap-2 text-sm text-foreground">
+          <BrandLogo className="h-6 w-6 rounded-md" />
+          <BrandWordmark />
+        </span>
+        <p>Personal and business expense tracking, private by design.</p>
+      </div>
+      <LegalLinks className="mt-4" />
+      <div className="mt-5 flex flex-col items-center gap-1.5 border-t pt-4 text-center sm:flex-row sm:justify-between sm:text-left">
+        <p>© Totalio {new Date().getFullYear()}. All rights reserved.</p>
+        <a href={`mailto:${SITE.email}?subject=Totalio%20feedback`} className="font-medium text-primary underline-offset-4 hover:underline">
+          Feedback: {SITE.email}
+        </a>
+        <p className="inline-flex items-center gap-1">
+          Developed with full of love
+          <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" aria-label="love" />
+        </p>
       </div>
     </footer>
   );

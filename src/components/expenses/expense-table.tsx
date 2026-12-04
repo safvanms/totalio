@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { CategoryIcon, CategoryLabel } from "@/components/shared/common";
 import { useFormat } from "@/hooks/use-settings";
 import { cn } from "@/lib/utils";
+import { LoadingDots } from "@/components/shared/loading-dots";
 import { useDialogs } from "@/stores/dialog-store";
 import type { Category, Expense } from "@/lib/types";
 import { useTerms } from "@/hooks/use-terms";
@@ -75,6 +76,7 @@ export function ExpenseTable({
   onDelete,
   showCategory = true,
   footerTotal,
+  footerLoading,
   footerLabel = "Total",
 }: {
   items: Expense[];
@@ -87,6 +89,8 @@ export function ExpenseTable({
   onDelete: (e: Expense) => void;
   showCategory?: boolean;
   footerTotal?: number;
+  /** The footer total is still from the previous filter: show pulsing dots instead */
+  footerLoading?: boolean;
   footerLabel?: string;
 }) {
   const { money, date } = useFormat();
@@ -161,7 +165,9 @@ export function ExpenseTable({
                 <TableCell colSpan={showCategory ? 3 : 2} className="font-semibold">
                   {footerLabel}
                 </TableCell>
-                <TableCell className="tabular text-right text-base font-semibold">{money(footerTotal)}</TableCell>
+                <TableCell className="tabular text-right text-base font-semibold">
+                  {footerLoading ? <LoadingDots className="text-muted-foreground" /> : money(footerTotal)}
+                </TableCell>
                 <TableCell />
               </TableRow>
             </TableFooter>
@@ -195,7 +201,9 @@ export function ExpenseTable({
         {footerTotal !== undefined && (
           <li className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-3">
             <span className="text-sm font-semibold">{footerLabel}</span>
-            <span className="tabular truncate text-base font-semibold">{money(footerTotal)}</span>
+            <span className="tabular truncate text-base font-semibold">
+              {footerLoading ? <LoadingDots className="text-muted-foreground" /> : money(footerTotal)}
+            </span>
           </li>
         )}
       </ul>

@@ -21,6 +21,7 @@ import {
   LogIn,
   LogOut,
   MonitorSmartphone,
+  Pencil,
   Receipt,
   Shapes,
   Sparkles,
@@ -51,7 +52,12 @@ import {
 } from "@/components/ui/primitives";
 import { BusinessBadge } from "@/components/billing/business-badge";
 import { EncryptedMark } from "@/components/vault/encrypted-mark";
-import { CategoryIcon, EmptyState, ErrorState, StatCard } from "@/components/shared/common";
+import {
+  CategoryIcon,
+  EmptyState,
+  ErrorState,
+  StatCard,
+} from "@/components/shared/common";
 import { PasswordInput } from "@/components/auth/auth-forms";
 import { CategoryStatsSkeleton } from "@/components/categories/category-detail-skeleton";
 import { errorMessage } from "@/lib/api-client";
@@ -72,7 +78,12 @@ import {
   UserBadges,
 } from "./admin-shared";
 import { openAccount } from "./open-account";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/overlays";
 import { AuditLogCard } from "./admin-audit-log";
 
 export function AdminUserDetailView({ id }: { id: string }) {
@@ -81,6 +92,7 @@ export function AdminUserDetailView({ id }: { id: string }) {
   const [suspendOpen, setSuspendOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   if (isLoading) return <AdminUserDetailSkeleton />;
   if (error || !user) {
@@ -106,7 +118,12 @@ export function AdminUserDetailView({ id }: { id: string }) {
 
   return (
     <>
-      <Button asChild variant="ghost" size="sm" className="-ml-2 mb-3 text-muted-foreground">
+      <Button
+        asChild
+        variant="ghost"
+        size="sm"
+        className="-ml-2 mb-3 text-muted-foreground"
+      >
         <Link href="/admin">
           <ArrowLeft /> All users
         </Link>
@@ -117,12 +134,27 @@ export function AdminUserDetailView({ id }: { id: string }) {
           <Avatar name={user.name} email={user.email} size="lg" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight sm:text-[28px]">{user.name}</h1>
+              <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight sm:text-[28px]">
+                {user.name}
+              </h1>
               <UserBadges user={user} />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setEditOpen(true)}
+                aria-label="Edit name and email"
+                title="Edit name and email"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
             </div>
-            <p className="mt-1 break-all text-sm text-muted-foreground">{user.email}</p>
+            <p className="mt-1 break-all text-sm text-muted-foreground">
+              {user.email}
+            </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Joined {fullDate(user.createdAt)} · last sign-in {relativeTime(user.lastLoginAt).toLowerCase()}
+              Joined {fullDate(user.createdAt)} · last sign-in{" "}
+              {relativeTime(user.lastLoginAt).toLowerCase()}
             </p>
           </div>
         </div>
@@ -130,7 +162,9 @@ export function AdminUserDetailView({ id }: { id: string }) {
           <Button
             size="sm"
             disabled={user.suspended}
-            title={user.suspended ? "Reactivate the account to open it" : undefined}
+            title={
+              user.suspended ? "Reactivate the account to open it" : undefined
+            }
             loading={opening}
             onClick={async () => {
               setOpening(true);
@@ -147,43 +181,109 @@ export function AdminUserDetailView({ id }: { id: string }) {
               </a>
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => setSuspendOpen(true)} className={cn(!user.suspended && "hover:border-destructive/40 hover:text-destructive")}>
-            {user.suspended ? <UserCheck /> : <Ban />} {user.suspended ? "Reactivate" : "Suspend"}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSuspendOpen(true)}
+            className={cn(
+              !user.suspended &&
+                "hover:border-destructive/40 hover:text-destructive",
+            )}
+          >
+            {user.suspended ? <UserCheck /> : <Ban />}{" "}
+            {user.suspended ? "Reactivate" : "Suspend"}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)} className="hover:border-destructive/40 hover:text-destructive">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setDeleteOpen(true)}
+            className="hover:border-destructive/40 hover:text-destructive"
+          >
             <Trash2 /> Delete
           </Button>
         </div>
       </div>
 
       {user.suspended && (
-        <div className="mb-5 flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm" role="status">
+        <div
+          className="mb-5 flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"
+          role="status"
+        >
           <Ban className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-          <p>This account is suspended. {user.name} can&apos;t sign in until you reactivate it. Their data is kept.</p>
+          <p>
+            This account is suspended. {user.name} can&apos;t sign in until you
+            reactivate it. Their data is kept.
+          </p>
         </div>
       )}
 
       {user.encrypted && (
-        <div className="mb-5 flex gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm" role="status">
+        <div
+          className="mb-5 flex gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm"
+          role="status"
+        >
           <EncryptedMark iconOnly className="mt-0.5 [&>svg]:h-4 [&>svg]:w-4" />
           <p>
-            <strong>End-to-end encrypted.</strong> This Totalio Business account&apos;s names, amounts and notes are encrypted on {user.name}&apos;s
-            device. You can see counts and dates and manage the account, but not the data itself, and it can&apos;t be downloaded here.
+            <strong>End-to-end encrypted.</strong> This Totalio Business
+            account&apos;s names, amounts and notes are encrypted on {user.name}
+            &apos;s device. You can see counts and dates and manage the account,
+            but not the data itself, and it can&apos;t be downloaded here.
           </p>
         </div>
       )}
 
       <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
-        <StatCard label="Expenses" value={user.expenseCount.toLocaleString()} sub={user.lastExpenseAt ? `Latest ${fullDate(user.lastExpenseAt)}` : "None yet"} icon={Receipt} />
-        <StatCard label="Total spent" value={user.encrypted ? <EncryptedMark /> : money(user.totalSpent, user.currency)} sub={`All time · ${user.currency}`} icon={Wallet} tone="violet" />
-        <StatCard label="This month" value={user.encrypted ? <EncryptedMark /> : money(user.spentThisMonth, user.currency)} sub={new Date().toLocaleString("en-GB", { month: "long", year: "numeric" })} icon={CalendarClock} tone="sky" />
-        <StatCard label="Categories" value={user.categoryCount.toLocaleString()} sub={`${user.normalCategories} normal · ${user.calculatedCategories} calculated`} icon={Layers} tone="success" />
+        <StatCard
+          label="Expenses"
+          value={user.expenseCount.toLocaleString()}
+          sub={
+            user.lastExpenseAt
+              ? `Latest ${fullDate(user.lastExpenseAt)}`
+              : "None yet"
+          }
+          icon={Receipt}
+        />
+        <StatCard
+          label="Total spent"
+          value={
+            user.encrypted ? (
+              <EncryptedMark />
+            ) : (
+              money(user.totalSpent, user.currency)
+            )
+          }
+          sub={`All time · ${user.currency}`}
+          icon={Wallet}
+          tone="violet"
+        />
+        <StatCard
+          label="This month"
+          value={
+            user.encrypted ? (
+              <EncryptedMark />
+            ) : (
+              money(user.spentThisMonth, user.currency)
+            )
+          }
+          sub={new Date().toLocaleString("en-GB", {
+            month: "long",
+            year: "numeric",
+          })}
+          icon={CalendarClock}
+          tone="sky"
+        />
+        <StatCard
+          label="Categories"
+          value={user.categoryCount.toLocaleString()}
+          sub={`${user.normalCategories} normal · ${user.calculatedCategories} calculated`}
+          icon={Layers}
+          tone="success"
+        />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="min-w-0 space-y-5">
           <PlanCard user={user} />
-          <ProfileCard user={user} />
           <PasswordCard user={user} />
           <SessionsCard user={user} />
           <CategoriesCard user={user} />
@@ -198,13 +298,33 @@ export function AdminUserDetailView({ id }: { id: string }) {
         <AuditLogCard user={user} />
       </div>
 
-      <SuspendDialog user={user} open={suspendOpen} onOpenChange={setSuspendOpen} />
-      <DeleteUserDialog user={user} open={deleteOpen} onOpenChange={setDeleteOpen} onDeleted={() => router.replace("/admin")} />
+      <EditProfileDialog
+        user={user}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+      />
+      <SuspendDialog
+        user={user}
+        open={suspendOpen}
+        onOpenChange={setSuspendOpen}
+      />
+      <DeleteUserDialog
+        user={user}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        onDeleted={() => router.replace("/admin")}
+      />
     </>
   );
 }
 
-function CardIconTitle({ icon: Icon, children }: { icon: React.ComponentType<{ className?: string }>; children: React.ReactNode }) {
+function CardIconTitle({
+  icon: Icon,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  children: React.ReactNode;
+}) {
   return (
     <CardTitle className="flex items-center gap-2">
       <Icon className="h-[18px] w-[18px] text-primary" /> {children}
@@ -216,15 +336,40 @@ function CardIconTitle({ icon: Icon, children }: { icon: React.ComponentType<{ c
 
 const profileSchema = z.object({ name: nameSchema, email: emailSchema });
 
-function ProfileCard({ user }: { user: AdminUserDetail }) {
+/** Opened from the pencil next to the user's name: edit name and email. */
+function EditProfileDialog({
+  user,
+  open,
+  onOpenChange,
+}: {
+  user: AdminUserDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const act = useAdminAction();
-  const form = useForm<z.infer<typeof profileSchema>>({ resolver: zodResolver(profileSchema), values: { name: user.name, email: user.email } });
+  const form = useForm<z.infer<typeof profileSchema>>({
+    resolver: zodResolver(profileSchema),
+    values: { name: user.name, email: user.email },
+  });
   const err = form.formState.errors;
+  const busy = form.formState.isSubmitting;
+
+  // Start from the saved values each time it opens.
+  useEffect(() => {
+    if (open) form.reset({ name: user.name, email: user.email });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const save = form.handleSubmit(async (v) => {
     try {
-      await act.mutateAsync({ id: user.id, action: "update", name: v.name, email: v.email });
+      await act.mutateAsync({
+        id: user.id,
+        action: "update",
+        name: v.name,
+        email: v.email,
+      });
       toast.success("Profile saved");
+      onOpenChange(false);
     } catch (e) {
       const msg = errorMessage(e);
       if (/email/i.test(msg)) form.setError("email", { message: msg });
@@ -233,34 +378,60 @@ function ProfileCard({ user }: { user: AdminUserDetail }) {
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <CardIconTitle icon={UserRound}>Profile</CardIconTitle>
-        <CardDescription>Changing the email changes what they sign in with.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={save} noValidate className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name" htmlFor="adm-name" error={err.name?.message}>
-              <Input id="adm-name" maxLength={60} aria-invalid={!!err.name} {...form.register("name")} />
-            </Field>
-            <Field label="Email" htmlFor="adm-email" error={err.email?.message}>
-              <Input id="adm-email" type="email" inputMode="email" autoCapitalize="none" spellCheck={false} aria-invalid={!!err.email} {...form.register("email")} />
-            </Field>
+    <AlertDialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <AlertDialogContent>
+        <div className="flex gap-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <UserRound className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 space-y-1.5">
+            <AlertDialogTitle>Edit profile</AlertDialogTitle>
+            <AlertDialogDescription>
+              Changing the email changes what they sign in with.
+            </AlertDialogDescription>
           </div>
-          <div className="flex justify-end gap-2">
-            {form.formState.isDirty && (
-              <Button type="button" variant="ghost" onClick={() => form.reset()}>
-                Discard
-              </Button>
-            )}
-            <Button type="submit" disabled={!form.formState.isDirty} loading={form.formState.isSubmitting}>
+        </div>
+        <form onSubmit={save} noValidate className="grid gap-4">
+          <Field label="Name" htmlFor="adm-name" error={err.name?.message}>
+            <Input
+              id="adm-name"
+              maxLength={60}
+              autoFocus
+              aria-invalid={!!err.name}
+              {...form.register("name")}
+            />
+          </Field>
+          <Field label="Email" htmlFor="adm-email" error={err.email?.message}>
+            <Input
+              id="adm-email"
+              type="email"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={!!err.email}
+              {...form.register("email")}
+            />
+          </Field>
+          <div className="flex flex-row flex-wrap justify-end gap-2 [&>*]:min-w-fit [&>*]:flex-1 sm:[&>*]:flex-none">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={!form.formState.isDirty}
+              loading={busy}
+            >
               Save changes
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -287,24 +458,36 @@ function generatePassword(length = 12): string {
 
 function PasswordCard({ user }: { user: AdminUserDetail }) {
   const act = useAdminAction();
-  const form = useForm<{ newPassword: string }>({ resolver: zodResolver(z.object({ newPassword: newPasswordSchema })), defaultValues: { newPassword: "" } });
+  const form = useForm<{ newPassword: string }>({
+    resolver: zodResolver(z.object({ newPassword: newPasswordSchema })),
+    defaultValues: { newPassword: "" },
+  });
   const err = form.formState.errors;
   const value = form.watch("newPassword");
   const [unlocking, setUnlocking] = useState(false);
   const [generated, setGenerated] = useState(false);
   const [copied, setCopied] = useState(false);
+  // The reset form stays hidden until the admin asks for it.
+  const [resetOpen, setResetOpen] = useState(false);
 
   const clear = () => {
     form.reset({ newPassword: "" });
     setGenerated(false);
     setCopied(false);
   };
+  const closeReset = () => {
+    clear();
+    setResetOpen(false);
+  };
   // Start clean when switching users.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(clear, [user.id]);
+  useEffect(closeReset, [user.id]);
 
   const generate = () => {
-    form.setValue("newPassword", generatePassword(), { shouldValidate: true, shouldDirty: true });
+    form.setValue("newPassword", generatePassword(), {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
     setGenerated(true);
     setCopied(false);
   };
@@ -321,9 +504,15 @@ function PasswordCard({ user }: { user: AdminUserDetail }) {
 
   const submit = form.handleSubmit(async (v) => {
     try {
-      await act.mutateAsync({ id: user.id, action: "password", newPassword: v.newPassword });
-      clear();
-      toast.success(`New password set. ${user.name} was signed out everywhere.`);
+      await act.mutateAsync({
+        id: user.id,
+        action: "password",
+        newPassword: v.newPassword,
+      });
+      closeReset();
+      toast.success(
+        `New password set. ${user.name} was signed out everywhere.`,
+      );
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -331,18 +520,37 @@ function PasswordCard({ user }: { user: AdminUserDetail }) {
 
   return (
     <Card>
-      <CardHeader>
-        <CardIconTitle icon={KeyRound}>Password &amp; sign-in</CardIconTitle>
-        <CardDescription>
-          Passwords are stored one-way encrypted, so the current password can&apos;t be shown to anyone. Set a new one here and pass it to the user privately.
-        </CardDescription>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
+        <div className="min-w-0">
+          <CardIconTitle icon={KeyRound}>Password &amp; sign-in</CardIconTitle>
+          <CardDescription className="mt-1">
+            The current password can&apos;t be shown. Set a new one and pass it
+            to the user privately.
+          </CardDescription>
+        </div>
+        {!resetOpen && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0 self-start"
+            onClick={() => setResetOpen(true)}
+          >
+            <KeyRound /> Reset password
+          </Button>
+        )}
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent
+        className={cn(
+          "space-y-4",
+          !resetOpen && !user.locked && user.failedLogins === 0 && "hidden",
+        )}
+      >
         {user.locked && (
           <div className="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="flex gap-2 text-sm">
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-              Locked after too many wrong passwords, until {fullDate(user.lockedUntil, true)}.
+              Locked after too many wrong passwords, until{" "}
+              {fullDate(user.lockedUntil, true)}.
             </p>
             <Button
               size="sm"
@@ -365,54 +573,81 @@ function PasswordCard({ user }: { user: AdminUserDetail }) {
           </div>
         )}
 
-        <form onSubmit={submit} noValidate className="space-y-2">
-          <Field
-            label="New password"
-            htmlFor="adm-pw"
-            error={err.newPassword?.message}
-            hint={
-              !err.newPassword
-                ? generated
-                  ? "Generated. Copy it for the user, then press Set password."
-                  : "At least 8 characters, with a letter and a number."
-                : undefined
-            }
-            className="min-w-0 flex-1"
-          >
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <PasswordInput
-                  id="adm-pw"
-                  autoComplete="new-password"
-                  revealed={generated}
-                  invalid={!!err.newPassword}
-                  className={cn("pr-11", generated && "font-mono tracking-wide")}
-                  {...form.register("newPassword")}
-                />
+        {resetOpen && (
+          <form onSubmit={submit} noValidate className="space-y-2">
+            <Field
+              label="New password"
+              htmlFor="adm-pw"
+              error={err.newPassword?.message}
+              hint={
+                !err.newPassword
+                  ? generated
+                    ? "Generated. Copy it for the user, then press Set password."
+                    : "At least 8 characters, with a letter and a number."
+                  : undefined
+              }
+              className="min-w-0 flex-1"
+            >
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <PasswordInput
+                    id="adm-pw"
+                    autoComplete="new-password"
+                    revealed={generated}
+                    invalid={!!err.newPassword}
+                    className={cn(
+                      "pr-11",
+                      generated && "font-mono tracking-wide",
+                    )}
+                    {...form.register("newPassword")}
+                  />
+                </div>
+                {value && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={copy}
+                    aria-label="Copy password"
+                    className="shrink-0"
+                  >
+                    {copied ? <Check className="text-success" /> : <Copy />}
+                  </Button>
+                )}
               </div>
-              {value && (
-                <Button type="button" variant="outline" size="icon" onClick={copy} aria-label="Copy password" className="shrink-0">
-                  {copied ? <Check className="text-success" /> : <Copy />}
-                </Button>
-              )}
-            </div>
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={form.formState.isSubmitting} disabled={!value}>
-              Set password
-            </Button>
-            <Button type="button" variant="outline" onClick={generate} disabled={form.formState.isSubmitting}>
-              <Sparkles /> {generated ? "Generate another" : "Generate"}
-            </Button>
-            {value && (
-              <Button type="button" variant="ghost" onClick={clear} disabled={form.formState.isSubmitting}>
-                Clear
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                loading={form.formState.isSubmitting}
+                disabled={!value}
+              >
+                Set password
               </Button>
-            )}
-          </div>
-        </form>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={generate}
+                disabled={form.formState.isSubmitting}
+              >
+                <Sparkles /> {generated ? "Generate another" : "Generate"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={closeReset}
+                disabled={form.formState.isSubmitting}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
         {user.failedLogins > 0 && !user.locked && (
-          <p className="text-xs text-muted-foreground">{pluralize(user.failedLogins, "failed attempt")} since the last successful sign-in.</p>
+          <p className="text-xs text-muted-foreground">
+            {pluralize(user.failedLogins, "failed attempt")} since the last
+            successful sign-in.
+          </p>
         )}
       </CardContent>
     </Card>
@@ -428,8 +663,14 @@ function SessionsCard({ user }: { user: AdminUserDetail }) {
   const end = async (sessionId: string | "all") => {
     setEnding(sessionId);
     try {
-      await act.mutateAsync(sessionId === "all" ? { id: user.id, action: "signout" } : { id: user.id, action: "end-session", sessionId });
-      toast.success(sessionId === "all" ? "Signed out everywhere" : "Device signed out");
+      await act.mutateAsync(
+        sessionId === "all"
+          ? { id: user.id, action: "signout" }
+          : { id: user.id, action: "end-session", sessionId },
+      );
+      toast.success(
+        sessionId === "all" ? "Signed out everywhere" : "Device signed out",
+      );
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -441,11 +682,23 @@ function SessionsCard({ user }: { user: AdminUserDetail }) {
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
         <div>
-          <CardIconTitle icon={MonitorSmartphone}>Signed-in devices</CardIconTitle>
-          <CardDescription>{user.sessions.length ? pluralize(user.sessions.length, "active session") : "Not signed in anywhere."}</CardDescription>
+          <CardIconTitle icon={MonitorSmartphone}>
+            Signed-in devices
+          </CardIconTitle>
+          <CardDescription>
+            {user.sessions.length
+              ? pluralize(user.sessions.length, "active session")
+              : "Not signed in anywhere."}
+          </CardDescription>
         </div>
         {user.sessions.length > 0 && (
-          <Button variant="outline" size="sm" loading={ending === "all"} onClick={() => end("all")} className="shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            loading={ending === "all"}
+            onClick={() => end("all")}
+            className="shrink-0"
+          >
             {ending !== "all" && <LogOut />} Sign out everywhere
           </Button>
         )}
@@ -460,14 +713,32 @@ function SessionsCard({ user }: { user: AdminUserDetail }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                    <span className="truncate">{describeDevice(s.userAgent)}</span>
-                    {s.viaAdmin ? <Badge variant="warning">Admin view</Badge> : <SignInMethodBadge method={s.method} />}
+                    <span className="truncate">
+                      {describeDevice(s.userAgent)}
+                    </span>
+                    {s.viaAdmin ? (
+                      <Badge variant="warning">Admin view</Badge>
+                    ) : (
+                      <SignInMethodBadge method={s.method} />
+                    )}
                   </p>
-                  <p className="truncate text-xs text-muted-foreground" title={s.userAgent ?? undefined}>
-                    {s.viaAdmin ? "Opened" : "Signed in"} {relativeTime(s.createdAt).toLowerCase()} · expires {fullDate(s.expiresAt, s.viaAdmin)}
+                  <p
+                    className="truncate text-xs text-muted-foreground"
+                    title={s.userAgent ?? undefined}
+                  >
+                    {s.viaAdmin ? "Opened" : "Signed in"}{" "}
+                    {relativeTime(s.createdAt).toLowerCase()} · expires{" "}
+                    {fullDate(s.expiresAt, s.viaAdmin)}
                   </p>
                 </div>
-                <Button variant="ghost" size="icon-sm" aria-label="Sign out this device" loading={ending === s.id} onClick={() => end(s.id)} className="text-muted-foreground hover:text-destructive">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Sign out this device"
+                  loading={ending === s.id}
+                  onClick={() => end(s.id)}
+                  className="text-muted-foreground hover:text-destructive"
+                >
                   {ending !== s.id && <X />}
                 </Button>
               </li>
@@ -480,7 +751,13 @@ function SessionsCard({ user }: { user: AdminUserDetail }) {
 }
 
 /** How a device signed in: email & password, Google, Apple, a reset link… */
-const METHOD_BADGES: Record<string, { label: string; variant: "default" | "secondary" | "success" | "warning" | "outline" }> = {
+const METHOD_BADGES: Record<
+  string,
+  {
+    label: string;
+    variant: "default" | "secondary" | "success" | "warning" | "outline";
+  }
+> = {
   password: { label: "Email & password", variant: "default" },
   signup: { label: "Email · new sign-up", variant: "default" },
   google: { label: "Google", variant: "success" },
@@ -491,7 +768,12 @@ const METHOD_BADGES: Record<string, { label: string; variant: "default" | "secon
 
 function SignInMethodBadge({ method }: { method: string | null }) {
   const m = method ? METHOD_BADGES[method] : null;
-  if (!m) return <span className="text-xs font-normal text-muted-foreground">· method not recorded</span>;
+  if (!m)
+    return (
+      <span className="text-xs font-normal text-muted-foreground">
+        · method not recorded
+      </span>
+    );
   return <Badge variant={m.variant}>{m.label}</Badge>;
 }
 
@@ -502,10 +784,15 @@ function CategoriesCard({ user }: { user: AdminUserDetail }) {
     <Card className="overflow-hidden">
       <CardHeader>
         <CardIconTitle icon={Shapes}>Categories</CardIconTitle>
-        <CardDescription>All time totals. Use &ldquo;Open their account&rdquo; to change anything here.</CardDescription>
+        <CardDescription>
+          All time totals. Use &ldquo;Open their account&rdquo; to change
+          anything here.
+        </CardDescription>
       </CardHeader>
       {user.categories.length === 0 ? (
-        <CardContent className="pt-0 text-sm text-muted-foreground">No categories yet.</CardContent>
+        <CardContent className="pt-0 text-sm text-muted-foreground">
+          No categories yet.
+        </CardContent>
       ) : (
         <div className="overflow-x-auto border-t">
           <Table>
@@ -523,15 +810,30 @@ function CategoriesCard({ user }: { user: AdminUserDetail }) {
                     <div className="flex min-w-0 items-center gap-2.5">
                       <CategoryIcon icon={c.icon} color={c.color} size="sm" />
                       <div className="min-w-0">
-                        <p className="truncate font-medium">{user.encrypted ? <EncryptedMark /> : c.name}</p>
+                        <p className="truncate font-medium">
+                          {user.encrypted ? <EncryptedMark /> : c.name}
+                        </p>
                         <p className="font-mono text-[11px] text-muted-foreground">
-                          {c.code} · {c.type === "CALCULATED" ? "Calculated" : "Normal"}
+                          {c.code} ·{" "}
+                          {c.type === "CALCULATED" ? "Calculated" : "Normal"}
                         </p>
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="text-right tabular">{c.type === "CALCULATED" ? "—" : c.expenseCount.toLocaleString()}</TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-medium tabular">{c.type === "CALCULATED" ? "Formula" : user.encrypted ? <EncryptedMark iconOnly /> : money(c.total, user.currency)}</TableCell>
+                  <TableCell className="text-right tabular">
+                    {c.type === "CALCULATED"
+                      ? "—"
+                      : c.expenseCount.toLocaleString()}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-medium tabular">
+                    {c.type === "CALCULATED" ? (
+                      "Formula"
+                    ) : user.encrypted ? (
+                      <EncryptedMark iconOnly />
+                    ) : (
+                      money(c.total, user.currency)
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -548,28 +850,41 @@ function RecentExpensesCard({ user }: { user: AdminUserDetail }) {
       <CardHeader>
         <CardIconTitle icon={Receipt}>Latest expenses</CardIconTitle>
         <CardDescription>
-          The 10 most recent of {user.expenseCount.toLocaleString()}. &ldquo;Download data&rdquo; exports all of them.
+          The 10 most recent of {user.expenseCount.toLocaleString()}.
+          &ldquo;Download data&rdquo; exports all of them.
         </CardDescription>
       </CardHeader>
       {user.encrypted ? (
         <CardContent className="pt-0 text-sm text-muted-foreground">
-          <EncryptedMark label="End-to-end encrypted" /> · only {user.name} can see these.
+          <EncryptedMark label="End-to-end encrypted" /> · only {user.name} can
+          see these.
         </CardContent>
       ) : user.recentExpenses.length === 0 ? (
-        <CardContent className="pt-0 text-sm text-muted-foreground">No expenses yet.</CardContent>
+        <CardContent className="pt-0 text-sm text-muted-foreground">
+          No expenses yet.
+        </CardContent>
       ) : (
         <ul className="divide-y border-t">
           {user.recentExpenses.map((e) => (
-            <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3 sm:px-6">
+            <li
+              key={e.id}
+              className="flex items-center justify-between gap-3 px-5 py-3 sm:px-6"
+            >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium" title={e.particular}>
+                <p
+                  className="truncate text-sm font-medium"
+                  title={e.particular}
+                >
                   {e.particular}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {e.categoryName} · {formatDateKey(e.expenseDate, user.dateFormat)}
+                  {e.categoryName} ·{" "}
+                  {formatDateKey(e.expenseDate, user.dateFormat)}
                 </p>
               </div>
-              <span className="shrink-0 text-sm font-semibold tabular">{money(e.amount, user.currency)}</span>
+              <span className="shrink-0 text-sm font-semibold tabular">
+                {money(e.amount, user.currency)}
+              </span>
             </li>
           ))}
         </ul>
@@ -589,14 +904,38 @@ function DetailsCard({ user }: { user: AdminUserDetail }) {
   }, [copied]);
 
   const rows: [string, React.ReactNode][] = [
-    ["Status", user.suspended ? "Suspended" : user.locked ? "Locked (temporary)" : "Active"],
-    ["Password", user.signIn.password ? "Set (one-way encrypted)" : "None (signs in with Google/Apple)"],
+    [
+      "Status",
+      user.suspended
+        ? "Suspended"
+        : user.locked
+          ? "Locked (temporary)"
+          : "Active",
+    ],
+    [
+      "Password",
+      user.signIn.password
+        ? "Set (one-way encrypted)"
+        : "None (signs in with Google/Apple)",
+    ],
     [
       "Sign-in with",
-      [user.signIn.password && "Email", ...user.signIn.providers.map((p) => (p.provider === "google" ? "Google" : "Apple"))].filter(Boolean).join(", ") || "—",
+      [
+        user.signIn.password && "Email",
+        ...user.signIn.providers.map((p) =>
+          p.provider === "google" ? "Google" : "Apple",
+        ),
+      ]
+        .filter(Boolean)
+        .join(", ") || "—",
     ],
     ["Joined", fullDate(user.createdAt, true)],
-    ["Last sign-in", user.lastLoginAt ? `${fullDate(user.lastLoginAt, true)} (${relativeTime(user.lastLoginAt).toLowerCase()})` : "Never"],
+    [
+      "Last sign-in",
+      user.lastLoginAt
+        ? `${fullDate(user.lastLoginAt, true)} (${relativeTime(user.lastLoginAt).toLowerCase()})`
+        : "Never",
+    ],
     ["Profile updated", fullDate(user.updatedAt, true)],
     ["First expense", fullDate(user.firstExpenseAt)],
     ["Latest expense", fullDate(user.lastExpenseAt)],
@@ -612,7 +951,10 @@ function DetailsCard({ user }: { user: AdminUserDetail }) {
       <CardContent className="pt-0">
         <dl className="divide-y text-sm">
           {rows.map(([k, v]) => (
-            <div key={k} className="flex items-start justify-between gap-4 py-2.5">
+            <div
+              key={k}
+              className="flex items-start justify-between gap-4 py-2.5"
+            >
               <dt className="shrink-0 text-muted-foreground">{k}</dt>
               <dd className="min-w-0 text-right font-medium">{v}</dd>
             </div>
@@ -727,61 +1069,89 @@ function PlanConfirmDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Give the {name} plan?</DialogTitle>
-          <DialogDescription>
-            This {what} for <span className="font-medium text-foreground">{userName}</span>.
-          </DialogDescription>
-        </DialogHeader>
+    // Centred dialog on every screen size, like the other admin confirmations.
+    <AlertDialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
+      <AlertDialogContent>
+        <div className="flex gap-4">
+          <span
+            className={cn(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+              kind === "business"
+                ? "bg-primary/10 text-primary"
+                : "bg-success/10 text-success",
+            )}
+          >
+            {kind === "business" ? (
+              <Briefcase className="h-5 w-5" />
+            ) : (
+              <Sparkles className="h-5 w-5" />
+            )}
+          </span>
+          <div className="min-w-0 space-y-1.5">
+            <AlertDialogTitle>Give the {name} plan?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This {what} for{" "}
+              <span className="font-medium text-foreground">{userName}</span>.
+            </AlertDialogDescription>
+          </div>
+        </div>
         {solved ? (
           <>
-            <DialogBody>
-              <p className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2.5 text-sm text-success">
-                <Check className="h-4 w-4 shrink-0" /> Correct. Confirm to give the plan.
-              </p>
-            </DialogBody>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+            <p className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2.5 text-sm text-success">
+              <Check className="h-4 w-4 shrink-0" /> Correct. Confirm to give
+              the plan.
+            </p>
+            <div className="flex flex-row flex-wrap justify-end gap-2 [&>*]:min-w-fit [&>*]:flex-1 sm:[&>*]:flex-none">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onCancel}
+                disabled={busy}
+              >
                 Cancel
               </Button>
-              <Button type="button" onClick={() => void onConfirm()} loading={busy}>
+              <Button
+                type="button"
+                onClick={() => void onConfirm()}
+                loading={busy}
+              >
                 Confirm
               </Button>
-            </DialogFooter>
+            </div>
           </>
         ) : (
-          <form onSubmit={check}>
-            <DialogBody>
-              <Field
-                label={`To continue, what is ${sum.a} + ${sum.b}?`}
-                htmlFor="plan-sum"
-                error={wrong ? "That's not right. Try this one instead." : undefined}
-              >
-                <Input
-                  id="plan-sum"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  autoFocus
-                  value={answer}
-                  onChange={(e) => setAnswer(e.target.value.replace(/[^\d]/g, "").slice(0, 4))}
-                  placeholder="Answer"
-                />
-              </Field>
-            </DialogBody>
-            <DialogFooter>
+          <form onSubmit={check} className="grid gap-4">
+            <Field
+              label={`To continue, what is ${sum.a} + ${sum.b}?`}
+              htmlFor="plan-sum"
+              error={
+                wrong ? "That's not right. Try this one instead." : undefined
+              }
+            >
+              <Input
+                id="plan-sum"
+                inputMode="numeric"
+                autoComplete="off"
+                autoFocus
+                value={answer}
+                onChange={(e) =>
+                  setAnswer(e.target.value.replace(/[^\d]/g, "").slice(0, 4))
+                }
+                placeholder="Answer"
+              />
+            </Field>
+            <div className="flex flex-row flex-wrap justify-end gap-2 [&>*]:min-w-fit [&>*]:flex-1 sm:[&>*]:flex-none">
               <Button type="button" variant="outline" onClick={onCancel}>
                 Cancel
               </Button>
               <Button type="submit" disabled={!answer}>
                 Check answer
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         )}
-      </DialogContent>
-    </Dialog>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -796,8 +1166,18 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
   const run = async (kind: "yearly" | "business" | "end") => {
     setBusy(kind);
     try {
-      await act.mutateAsync(kind === "end" ? { id: user.id, action: "plan-end" } : { id: user.id, action: "plan-grant", plan: kind });
-      toast.success(kind === "end" ? "Paid plan ended" : kind === "business" ? "Switched to Totalio Business" : "Switched to the General plan");
+      await act.mutateAsync(
+        kind === "end"
+          ? { id: user.id, action: "plan-end" }
+          : { id: user.id, action: "plan-grant", plan: kind },
+      );
+      toast.success(
+        kind === "end"
+          ? "Paid plan ended"
+          : kind === "business"
+            ? "Switched to Totalio Business"
+            : "Switched to the General plan",
+      );
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -817,13 +1197,22 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
         <div className="min-w-0">
           <CardIconTitle icon={Sparkles}>
-            Plan &amp; payments {plan.state === "paid" && plan.tier === "business" && <BusinessBadge className="ml-1" />}
+            Plan &amp; payments{" "}
+            {plan.state === "paid" && plan.tier === "business" && (
+              <BusinessBadge className="ml-1" />
+            )}
           </CardIconTitle>
           <CardDescription className="mt-1">{status}</CardDescription>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {plan.state === "paid" && (
-            <Button variant="outline" size="sm" loading={busy === "end"} disabled={!!busy} onClick={() => run("end")}>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={busy === "end"}
+              disabled={!!busy}
+              onClick={() => run("end")}
+            >
               End plan
             </Button>
           )}
@@ -833,9 +1222,21 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
             loading={busy === "yearly"}
             disabled={!!busy || current === "general"}
             onClick={() => setAsk("yearly")}
-            title={current === "business" ? "Switch to General: same end date, encryption turns off" : "Give 12 months of the General plan"}
+            title={
+              current === "business"
+                ? "Switch to General: same end date, encryption turns off"
+                : "Give 12 months of the General plan"
+            }
           >
-            {current === "general" ? <><Check /> On General</> : current ? "Switch to General" : "General plan (₹199)"}
+            {current === "general" ? (
+              <>
+                <Check /> On General
+              </>
+            ) : current ? (
+              "Switch to General"
+            ) : (
+              "General plan (₹199)"
+            )}
           </Button>
           <Button
             size="sm"
@@ -844,7 +1245,16 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
             onClick={() => setAsk("business")}
             title="Give 12 months of Totalio Business from today"
           >
-            {current === "business" ? <><Check /> On Business</> : <><Briefcase /> {current ? "Switch to Business" : "Business plan (₹499)"}</>}
+            {current === "business" ? (
+              <>
+                <Check /> On Business
+              </>
+            ) : (
+              <>
+                <Briefcase />{" "}
+                {current ? "Switch to Business" : "Business plan (₹499)"}
+              </>
+            )}
           </Button>
         </div>
       </CardHeader>
@@ -865,13 +1275,25 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
         <CardContent className="pt-0">
           <ul className="divide-y rounded-lg border text-sm">
             {user.payments.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3 py-2">
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3 py-2"
+              >
                 <span className="font-medium">
-                  {p.provider === "admin" ? "Given by admin" : money(p.amount / 100, p.currency)}
-                  {p.planName && <span className="font-normal text-muted-foreground"> · {p.planName}{p.upgrade ? " (upgrade)" : ""}</span>}
+                  {p.provider === "admin"
+                    ? "Given by admin"
+                    : money(p.amount / 100, p.currency)}
+                  {p.planName && (
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      · {p.planName}
+                      {p.upgrade ? " (upgrade)" : ""}
+                    </span>
+                  )}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {fullDate(p.paidAt, true)} · {fullDate(p.periodStart)} – {fullDate(p.periodEnd)}
+                  {fullDate(p.paidAt, true)} · {fullDate(p.periodStart)} –{" "}
+                  {fullDate(p.periodEnd)}
                   {p.paymentId ? ` · ${p.paymentId}` : ""}
                   {p.method ? ` · ${p.method}` : ""}
                 </span>
