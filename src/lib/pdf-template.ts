@@ -76,14 +76,20 @@ export function applyPdfTemplate(doc: jsPDF, date: Date = new Date()) {
     doc.setFillColor(...PDF_BRAND);
     doc.rect(M, top + s + 7, W - 2 * M, 2.2, "F");
 
-    // Footer: page number above a solid violet bar.
+    // Footer: page number above a solid violet bar with the website in white, centred.
     if (pages > 1) {
       doc.setFontSize(8);
       doc.setTextColor(130, 130, 140);
       doc.text(`Page ${i} of ${pages}`, W - M, H - 38, { align: "right" });
     }
+    const barH = 11;
+    const barY = H - 32;
     doc.setFillColor(...PDF_BRAND);
-    doc.rect(M, H - 32, W - 2 * M, 11, "F");
+    doc.rect(M, barY, W - 2 * M, barH, "F");
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text(SITE.url.replace(/^https?:\/\//, ""), W / 2, barY + barH / 2, { align: "center", baseline: "middle" });
   }
   doc.setTextColor(25, 25, 35);
   doc.setDrawColor(0, 0, 0);
