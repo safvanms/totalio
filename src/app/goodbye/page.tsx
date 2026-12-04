@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Heart, Wallet } from "lucide-react";
+import { ArrowRight, CheckCircle2, Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { SITE } from "@/lib/site";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 export const metadata: Metadata = { title: "Account deleted", robots: { index: false } };
 
@@ -17,9 +18,7 @@ export default function GoodbyePage() {
       <main className="relative flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
         <div className="w-full max-w-md text-center">
           <Link href="/" className="inline-flex items-center gap-2.5" aria-label={SITE.name}>
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow">
-              <Wallet className="h-5 w-5" />
-            </span>
+            <BrandLogo className="h-10 w-10" />
             <span className="text-lg font-semibold tracking-tight">{SITE.name}</span>
           </Link>
 

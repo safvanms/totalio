@@ -2,6 +2,7 @@
 
 import type { jsPDF } from "jspdf";
 import { SITE } from "@/lib/site";
+import { LOGO_PNG } from "@/lib/logo-png";
 
 /**
  * Letterhead used by every PDF Totalio creates (reports, exports, payment
@@ -12,7 +13,7 @@ import { SITE } from "@/lib/site";
  * then call applyPdfTemplate(doc) once, just before saving, to stamp every page.
  */
 
-export const PDF_BRAND: [number, number, number] = [124, 34, 242];
+export const PDF_BRAND: [number, number, number] = [124, 50, 249]; // the logo violet
 /** Side margin of the letterhead; content uses the same. */
 export const PDF_MARGIN = 32;
 /** First y content may use (below the header rule). */
@@ -23,24 +24,9 @@ export const PDF_CONTENT_BOTTOM = 54;
 /** autoTable margins that keep tables clear of the letterhead on every page. */
 export const PDF_TABLE_MARGIN = { top: PDF_CONTENT_TOP, bottom: PDF_CONTENT_BOTTOM, left: PDF_MARGIN, right: PDF_MARGIN };
 
+/** The Totalio logo (the same artwork as the app icon). */
 function logo(doc: jsPDF, x: number, y: number, s: number) {
-  // Rounded violet square
-  doc.setFillColor(110, 48, 244);
-  doc.roundedRect(x, y, s, s, s * 0.22, s * 0.22, "F");
-  // Wallet glyph
-  doc.setDrawColor(255, 255, 255);
-  doc.setLineWidth(s * 0.075);
-  doc.setLineJoin("round");
-  doc.setLineCap("round");
-  const wx = x + s * 0.24;
-  const wy = y + s * 0.26;
-  const ww = s * 0.52;
-  const wh = s * 0.48;
-  doc.roundedRect(wx, wy, ww, wh, s * 0.08, s * 0.08, "S");
-  doc.line(wx, wy + wh * 0.3, wx + ww, wy + wh * 0.3);
-  doc.setFillColor(255, 255, 255);
-  doc.circle(wx + ww * 0.78, wy + wh * 0.64, s * 0.045, "F");
-  doc.setLineCap("butt");
+  doc.addImage(LOGO_PNG, "PNG", x, y, s, s, "totalio-logo", "FAST");
 }
 
 /** Stamps the letterhead on every page of the document. */
@@ -68,9 +54,10 @@ export function applyPdfTemplate(doc: jsPDF, date: Date = new Date()) {
     doc.setTextColor(...PDF_BRAND);
     doc.text(name.slice(split), tx + doc.getTextWidth(name.slice(0, split)), ty);
 
+    // Date: gray and a little smaller than the name.
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(10.5);
-    doc.setTextColor(17, 17, 24);
+    doc.setFontSize(9);
+    doc.setTextColor(128, 128, 140);
     doc.text(stamp, W - M - 8, ty, { align: "right" });
 
     doc.setFillColor(...PDF_BRAND);

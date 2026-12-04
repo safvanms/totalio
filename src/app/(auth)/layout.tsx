@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
-import { BarChart3, Calculator, ShieldCheck, Wallet } from "lucide-react";
+import { BarChart3, Calculator, ShieldCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/server/auth";
 import { LegalLinks } from "@/components/legal/legal";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 export const dynamic = "force-dynamic";
 
@@ -19,9 +20,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/10 blur-3xl" aria-hidden />
         <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-emerald-400/20 blur-3xl" aria-hidden />
         <div className="relative flex items-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
-            <Wallet className="h-5 w-5" />
-          </span>
+          <BrandLogo className="h-10 w-10" />
           <span className="text-xl font-semibold tracking-tight">Totalio</span>
         </div>
         <div className="relative mt-auto max-w-md">
@@ -49,13 +48,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <div className="w-full max-w-[400px]">
           {/* App logo above the form, on every screen size */}
           <div className="mb-3 flex justify-center">
-            <span
-              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow"
-              role="img"
-              aria-label="Totalio"
-            >
-              <Wallet className="h-7 w-7" />
-            </span>
+            <BrandLogo className="h-14 w-14" label="Totalio" />
           </div>
           {children}
           {/* Phones/tablets (the side panel is hidden there) */}

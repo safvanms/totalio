@@ -3,20 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  Banknote,
-  BarChart3,
-  ChevronsLeft,
-  FlaskConical,
-  LayoutDashboard,
-  Plus,
-  Receipt,
-  Settings,
-  Shapes,
-  Sigma,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { Banknote, BarChart3, ChevronsLeft, FlaskConical, LayoutDashboard, Plus, Receipt, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -32,6 +19,7 @@ import { errorMessage } from "@/lib/api-client";
 import { Paywall, PlanBanner, useLocked, usePlan } from "@/components/billing/billing";
 import { exitDemo } from "./demo";
 import { WelcomeDemoPrompt } from "./welcome-demo";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
 
@@ -98,9 +86,7 @@ function Brand({ compact }: { compact?: boolean }) {
       className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label="Totalio home"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow">
-        <Wallet className="h-[18px] w-[18px]" />
-      </span>
+      <BrandLogo className="h-9 w-9" />
       {!compact && (
         <span className="truncate text-[17px] font-semibold tracking-tight">
           Total<span className="text-primary">io</span>

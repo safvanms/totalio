@@ -1,26 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  ArrowRight,
-  ChevronDown,
-  BarChart3,
-  Banknote,
-  Calculator,
-  Check,
-  FileSpreadsheet,
-  HandCoins,
-  Landmark,
-  Gamepad2,
-  LogIn,
-  MoreHorizontal,
-  Plane,
-  ShoppingBag,
-  Sparkles,
-  Smartphone,
-  UtensilsCrossed,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight, ChevronDown, BarChart3, Banknote, Calculator, Check, FileSpreadsheet, HandCoins, Landmark, Gamepad2, LogIn, MoreHorizontal, Plane, ShoppingBag, Sparkles, Smartphone, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { getCurrentUser } from "@/lib/server/auth";
@@ -29,6 +10,7 @@ import { startingPrice } from "@/lib/plans";
 import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
 import { RETENTION_MONTHS } from "@/lib/dates";
 import { SITE } from "@/lib/site";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -135,9 +117,7 @@ const STEPS = [
 function Logo() {
   return (
     <Link href="/" className="flex items-center gap-2.5" aria-label={`${SITE.name} home`}>
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow">
-        <Wallet className="h-[18px] w-[18px]" />
-      </span>
+      <BrandLogo className="h-9 w-9" />
       <span className="text-lg font-semibold tracking-tight">
         Total<span className="text-primary">io</span>
       </span>

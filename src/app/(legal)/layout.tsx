@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Wallet } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { getCurrentUser } from "@/lib/server/auth";
 import { SITE } from "@/lib/site";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +16,7 @@ export default async function LegalLayout({ children }: { children: React.ReactN
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4 sm:h-16 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white">
-              <Wallet className="h-[18px] w-[18px]" />
-            </span>
+            <BrandLogo className="h-9 w-9" />
             <span className="text-lg font-semibold tracking-tight">{SITE.name}</span>
           </Link>
           <nav className="ml-auto flex items-center gap-1 sm:gap-2">

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { usePathname } from "next/navigation";
-import { LogOut, Mail, ShieldCheck, Users, Wallet } from "lucide-react";
+import { LogOut, Mail, ShieldCheck, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, Field, Input } from "@/components/ui/primitives";
@@ -13,13 +13,12 @@ import { PasswordInput } from "@/components/auth/auth-forms";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { api, errorMessage } from "@/lib/api-client";
 import { adminLoginSchema, type AdminLoginInput } from "@/lib/validation";
+import { BrandLogo } from "@/components/shared/brand-logo";
 
 function Brand() {
   return (
     <Link href="/admin" className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-violet-600 text-white shadow-glow">
-        <Wallet className="h-[18px] w-[18px]" />
-      </span>
+      <BrandLogo className="h-9 w-9" />
       <span className="truncate text-[17px] font-semibold tracking-tight">
         Total<span className="text-primary">io</span>
       </span>
