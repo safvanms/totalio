@@ -13,7 +13,6 @@ import {
   Shapes,
   TrendingUp,
   Wallet,
-  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
@@ -37,6 +36,7 @@ import { daysInRange, describeRange } from "@/lib/dates";
 import { formulaToString } from "@/lib/formula";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
+import { useAddExpenses } from "@/hooks/use-add-expenses";
 import { CountUp } from "@/components/shared/count-up";
 import { CashInHandCard, OverspentCard, useCashPosition } from "@/components/cash/cash-summary";
 import { LoanSummaryCards } from "@/components/cash/loans";
@@ -78,7 +78,8 @@ export function DashboardView() {
   const { state, range, setState } = useDateRange("dashboard");
   const cats = useCategories();
   const pts = useExpensePoints(range);
-  const { openExpense, openQuickAdd, openCategory, showExpense } = useDialogs();
+  const { openCategory, showExpense } = useDialogs();
+  const addExpenses = useAddExpenses();
   // Cash in hand follows the selected range: for a past range (e.g. Previous
   // Month) it shows the money of the period that covered its last day.
   const cash = useCashPosition(range.to ?? undefined);
@@ -123,18 +124,7 @@ export function DashboardView() {
     <PageHeader
       title="Dashboard"
       description={`Your spending at a glance · ${rangeLabel}`}
-      // Phones and tablets use the floating Add button instead.
-      actionsClassName="hidden md:flex"
-      actions={
-        <>
-          <Button variant="outline" onClick={() => openQuickAdd()}>
-            <Zap /> Quick add
-          </Button>
-          <Button onClick={() => openExpense()}>
-            <Plus /> Add expense
-          </Button>
-        </>
-      }
+      // "Add expenses" is in the header (larger screens) and the floating button (phones).
     >
       <DateRangeFilter state={state} range={range} onChange={setState} />
     </PageHeader>
@@ -294,8 +284,8 @@ export function DashboardView() {
             description="Try a wider date range, or add an expense to see your charts come alive."
             action={
               <>
-                <Button onClick={() => openExpense()}>
-                  <Plus /> Add expense
+                <Button onClick={() => addExpenses()}>
+                  <Plus /> Add expenses
                 </Button>
                 <Button variant="outline" onClick={() => setState({ preset: "all", from: null, to: null })}>
                   Show all time

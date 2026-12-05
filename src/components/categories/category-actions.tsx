@@ -72,7 +72,7 @@ export function DeleteCategoryDialog({
 
 export function CategoryActions({ category, align = "end" }: { category: Category; align?: "start" | "end" }) {
   const router = useRouter();
-  const { openCategory, openExpense, openQuickAdd } = useDialogs();
+  const { openCategory, openQuickAdd } = useDialogs();
   const t = useTerms();
   const [confirm, setConfirm] = useState(false);
   return (
@@ -93,14 +93,9 @@ export function CategoryActions({ category, align = "end" }: { category: Categor
             <Pencil /> Edit {t.category}
           </DropdownMenuItem>
           {category.type === "NORMAL" ? (
-            <>
-              <DropdownMenuItem onClick={() => openExpense({ categoryId: category.id })}>
-                <Plus /> Add expense
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => openQuickAdd(category.id)}>
-                <Plus /> Quick add several
-              </DropdownMenuItem>
-            </>
+            <DropdownMenuItem onClick={() => openQuickAdd(category.id)}>
+              <Plus /> Add expenses
+            </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onClick={() => router.push(`/formula-builder?id=${category.id}`)}>
               <Sigma /> Edit formula

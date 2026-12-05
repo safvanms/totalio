@@ -137,7 +137,7 @@ export function QuickAddDialog() {
     if (r.currency && r.currency !== currency.code) notes.push(`The bill is in ${r.currency}, your amounts are in ${currency.code}. Convert the amount if needed.`);
     if (r.date && !dateOk) notes.push(`The bill is dated ${formatDateKey(r.date, "dd MMM yyyy")}, outside the dates you can add, so another date is used.`);
     else if (!r.date) notes.push("No date found on the bill. Please check the date.");
-    if (r.problem && mode === "total") notes.push(r.problem);
+    if (r.problem && (mode === "total" || /item/i.test(r.problem))) notes.push(r.problem);
     if (r.confidence === "low" && !r.problem) notes.push("Parts of the bill were hard to read. Please check the amount and date.");
     return notes;
   };
@@ -170,7 +170,7 @@ export function QuickAddDialog() {
       <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Zap className="h-5 w-5 text-primary" /> Quick add expenses
+            <Zap className="h-5 w-5 text-primary" /> Add expenses
           </DialogTitle>
           <DialogDescription>Enter several expenses at once. Press Enter to jump to a new row.</DialogDescription>
         </DialogHeader>

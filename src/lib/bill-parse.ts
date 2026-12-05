@@ -19,6 +19,9 @@ export function parseAmount(raw: string): number | null {
   let s = raw.replace(/\s/g, "");
   // Comma used as the decimal mark: "12,50" or "1.234,50"
   if (/^\d{1,3}(\.\d{3})*,\d{1,2}$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  // A comma before only 1–2 final digits is a decimal point (thousand groups always end in 3 digits):
+  // phone photos often turn "1500.00" into "1500,0" or "1,500,00", which must not become 15000.
+  else if (/,\d{1,2}$/.test(s)) s = s.replace(/,(?=\d{1,2}$)/, ".").replace(/,/g, "");
   else s = s.replace(/,/g, "");
   if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
   const n = Number(s);
@@ -252,12 +255,58 @@ function findItems(lines: string[], total: number | null): { name: string; amoun
     const letters = (name.match(/\p{L}/gu) ?? []).length;
     if (letters < 3 || name.length > 60) continue;
     const amount = nums[nums.length - 1];
-    if (total != null && amount > total) continue;
+    // More than the total: not an item, unless it's one with a lost decimal point (checkItems fixes or drops it).
+    if (total != null && amount > total * 100) continue;
     const nice = titleCase(name);
     items.push({ name: nice.charAt(0).toUpperCase() + nice.slice(1), amount });
     if (items.length >= 15) break;
   }
   return items;
+}
+
+// ---------- cross-checks ----------
+
+const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, b * 0.01);
+const round2 = (n: number) => Math.round(n * 100) / 100;
+/** Lines whose amount should equal (or be close to) what was paid: sub total, cash, UPI… */
+const PAID_LINE = /sub\s*-?\s*total|total|amount|amt|net|payable|paid|cash|card|upi|tendered|received/i;
+
+/**
+ * A photo can lose the decimal point ("1500.00" read as "150000" or "15000"). Check the total against the other
+ * numbers on the bill: the item prices and other "paid" lines. If they agree with a tenth or hundredth of it, use that.
+ */
+function checkTotal(total: number, lines: string[], items: { amount: number | null }[]): { amount: number; misread: number | null; agreed: boolean } {
+  const prices = items.map((i) => i.amount).filter((a): a is number => a != null);
+  const itemSum = prices.length >= 2 ? round2(prices.reduce((s, a) => s + a, 0)) : null;
+  const others = lines.filter((l) => PAID_LINE.test(l) && !/%|qty|quantity|items?\b|no\.?\s*of|saving|saved|discount|tax|gst|cess/i.test(l)).flatMap(amountsIn);
+  const seen = (n: number) => others.filter((x) => near(x, n)).length;
+  if ((itemSum != null && near(itemSum, total)) || seen(total) >= 2) return { amount: total, misread: null, agreed: true };
+  for (const f of [10, 100]) {
+    const c = round2(total / f);
+    if (c < 1) break;
+    // Items add up to it (tax can make the total a little more), or another paid line shows it.
+    const byItems = itemSum != null && itemSum <= c * 1.01 && itemSum >= c * 0.7;
+    if (byItems || seen(c) >= 1) return { amount: c, misread: total, agreed: true };
+  }
+  return { amount: total, misread: null, agreed: false };
+}
+
+/** One item read with a lost decimal point (×10 or ×100) shows as the items adding up to more than the total. */
+function checkItems(items: { name: string; amount: number | null }[], total: number | null): boolean {
+  if (total == null) return false;
+  const sum = round2(items.reduce((s, i) => s + (i.amount ?? 0), 0));
+  if (sum <= total * 1.01) return false;
+  for (const item of items) {
+    if (item.amount == null) continue;
+    for (const f of [10, 100]) {
+      const fixed = round2(item.amount / f);
+      if (near(round2(sum - item.amount + fixed), total)) {
+        item.amount = fixed;
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** Generic kind of spending, from words on the bill (used to pick the user's category). */
@@ -275,7 +324,7 @@ const KINDS: [string, RegExp][] = [
   ["Education", /school|college|tuition|\bfees?\b|academy|books?\b/i],
 ];
 
-function findKind(text: string): string {
+export function findKind(text: string): string {
   return KINDS.find(([, re]) => re.test(text))?.[0] ?? "";
 }
 
@@ -310,8 +359,24 @@ export function parseBillText(rawText: string, today: string): BillScanResult {
   const items = findItems(lines, total?.amount ?? null);
   const title = merchant && kind ? `${kind} at ${merchant}` : merchant ?? (kind ? `${kind} bill` : "");
 
+  // Check the total (and the items) against each other before filling anything in.
+  const check = total ? checkTotal(total.amount, lines, items) : null;
+  if (check?.misread) total!.amount = check.amount;
+  const itemFixed = checkItems(items, total?.amount ?? null);
+  // Whatever is still more than the whole bill isn't an item.
+  if (total) for (let k = items.length - 1; k >= 0; k--) if ((items[k].amount ?? 0) > total.amount * 1.01) items.splice(k, 1);
+
   const strongTotal = (total?.strength ?? 0) >= 5;
-  const confidence: BillScanResult["confidence"] = strongTotal && date ? "high" : total && (strongTotal || date) ? "medium" : "low";
+  let confidence: BillScanResult["confidence"] = strongTotal && date ? "high" : total && (strongTotal || date) ? "medium" : "low";
+  if ((check?.misread || itemFixed) && confidence === "high") confidence = "medium";
+  const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const problem = check?.misread
+    ? `The total looked like ${fmt(check.misread)}, but the other figures on the bill show ${fmt(check.amount)}, so we used ${fmt(check.amount)}. Please check the amount.`
+    : total && !strongTotal
+      ? "We weren't sure which number is the total. Please check the amount."
+      : itemFixed
+        ? "One item price looked wrong and was corrected so the items add up to the total. Please check the item amounts."
+        : null;
 
   return {
     isBill: true,
@@ -325,7 +390,7 @@ export function parseBillText(rawText: string, today: string): BillScanResult {
     categoryHint: kind,
     items,
     confidence,
-    problem: total && !strongTotal ? "We weren't sure which number is the total. Please check the amount." : null,
+    problem,
   };
 }
 

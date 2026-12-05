@@ -126,7 +126,7 @@ export function ExpenseFormDialog() {
         {normal.length === 0 && !editing ? (
           <>
             <DialogHeader>
-              <DialogTitle>Add expense</DialogTitle>
+              <DialogTitle>Add expenses</DialogTitle>
               <DialogDescription className="sr-only">No {t.categories}</DialogDescription>
             </DialogHeader>
             <EmptyState

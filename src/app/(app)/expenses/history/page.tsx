@@ -16,7 +16,7 @@ import { ExpenseTable, type SortKey, type SortState } from "@/components/expense
 import { fetchExpenseRows, useCategories, useDeleteExpenses, useExpenses, type ExpenseQuery } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { cn, pluralize } from "@/lib/utils";
-import { useDialogs } from "@/stores/dialog-store";
+import { useAddExpenses } from "@/hooks/use-add-expenses";
 import type { ExportTable } from "@/lib/export";
 import type { Expense } from "@/lib/types";
 import { useTerms } from "@/hooks/use-terms";
@@ -52,7 +52,7 @@ export default function ExpenseHistoryPage() {
   const t = useTerms();
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const { money, date } = useFormat();
-  const openExpense = useDialogs((s) => s.openExpense);
+  const addExpenses = useAddExpenses();
   const del = useDeleteExpenses();
 
   const [search, setSearch] = useState("");
@@ -162,9 +162,6 @@ export default function ExpenseHistoryPage() {
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&_button]:w-full sm:[&_button]:w-auto">
             <ImportDataButton label="Import" />
             <ExportMenu getTables={exportTables} filename="totalio-expenses" heading="Expense history" disabled={!data?.total} />
-            <Button onClick={() => openExpense()} className="hidden md:inline-flex">
-              <Plus /> Add expense
-            </Button>
           </div>
         </div>
       </PageHeader>
@@ -350,8 +347,8 @@ export default function ExpenseHistoryPage() {
                   Clear filters
                 </Button>
               ) : (
-                <Button onClick={() => openExpense()}>
-                  <Plus /> Add expense
+                <Button onClick={() => addExpenses()}>
+                  <Plus /> Add expenses
                 </Button>
               )
             }

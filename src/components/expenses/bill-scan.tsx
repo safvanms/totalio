@@ -188,7 +188,15 @@ export function BillScan({
         <div className="min-w-0 flex-1 space-y-1">
           <p className="flex items-center gap-1.5 text-sm font-medium">
             {warn ? <AlertTriangle className="h-4 w-4 shrink-0 text-warning" /> : <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
-            Filled from your bill. Check the details before saving.
+            Filled from your bill
+          </p>
+          {/* Always shown: the bill is read by rules on the device, which can misread a photo. */}
+          <p className="flex gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-xs text-foreground">
+            <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0 text-warning" />
+            <span>
+              <span className="font-medium">These entries were read automatically and can have mistakes.</span>{" "}
+              <span className="text-muted-foreground">Check every name, amount and date before saving.</span>
+            </span>
           </p>
           {canSplit && (
             <div role="radiogroup" aria-label="Add the bill as" className="my-1.5 grid grid-cols-2 gap-1 rounded-lg bg-background/60 p-1">

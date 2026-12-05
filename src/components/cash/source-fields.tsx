@@ -38,9 +38,6 @@ export function SourcePicker({
   onChange: (v: MoneySource) => void;
   idPrefix?: string;
 }) {
-  const { options } = useMoneySources();
-  const known = options.filter((o) => o.sourceType === "BANK" && o.bankName).map((o) => o.bankName!);
-  const suggestions = [...new Set([...known, ...BANK_SUGGESTIONS])].slice(0, 8);
   const isBank = value.sourceType === "BANK";
   return (
     <div className="space-y-2.5">
@@ -70,32 +67,57 @@ export function SourcePicker({
         })}
       </div>
       {isBank && (
-        <div className="space-y-2 animate-fade-in">
-          <label htmlFor={`${idPrefix}-bank`} className="text-xs font-medium text-muted-foreground">
-            Bank name <span className="font-normal">(optional)</span>
-          </label>
-          <Input
-            id={`${idPrefix}-bank`}
-            placeholder="e.g. SBI, HDFC"
-            maxLength={40}
-            autoComplete="off"
-            value={value.bankName ?? ""}
-            onChange={(e) => onChange({ sourceType: "BANK", bankName: e.target.value })}
-          />
-          <div className="flex flex-wrap gap-1.5" aria-label="Bank suggestions">
-            {suggestions.map((b) => (
-              <button
-                key={b}
-                type="button"
-                onClick={() => onChange({ sourceType: "BANK", bankName: b })}
-                className={cn(chip, (value.bankName ?? "").trim().toLowerCase() === b.toLowerCase() && "border-primary bg-primary/10 text-primary")}
-              >
-                {b}
-              </button>
-            ))}
-          </div>
-        </div>
+        <BankNameField
+          className="animate-fade-in"
+          id={`${idPrefix}-bank`}
+          label={
+            <>
+              Bank name <span className="font-normal">(optional)</span>
+            </>
+          }
+          value={value.bankName ?? ""}
+          onChange={(bankName) => onChange({ sourceType: "BANK", bankName })}
+        />
       )}
+    </div>
+  );
+}
+
+/** Bank name with one-tap suggestions (the user's own banks first, then common ones). */
+export function BankNameField({
+  id,
+  label,
+  value,
+  onChange,
+  className,
+}: {
+  id: string;
+  label: React.ReactNode;
+  value: string;
+  onChange: (v: string) => void;
+  className?: string;
+}) {
+  const { options } = useMoneySources();
+  const known = options.filter((o) => o.sourceType === "BANK" && o.bankName).map((o) => o.bankName!);
+  const suggestions = [...new Set([...known, ...BANK_SUGGESTIONS])].slice(0, 8);
+  return (
+    <div className={cn("space-y-2", className)}>
+      <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
+        {label}
+      </label>
+      <Input id={id} placeholder="e.g. SBI, HDFC" maxLength={40} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
+      <div className="flex flex-wrap gap-1.5" aria-label="Bank suggestions">
+        {suggestions.map((b) => (
+          <button
+            key={b}
+            type="button"
+            onClick={() => onChange(b)}
+            className={cn(chip, value.trim().toLowerCase() === b.toLowerCase() && "border-primary bg-primary/10 text-primary")}
+          >
+            {b}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

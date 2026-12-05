@@ -12,6 +12,7 @@ import {
   FlaskConical,
   Globe,
   Heart,
+  Landmark,
   LayoutDashboard,
   Laptop,
   Moon,
@@ -29,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataExportMenu, ImportDataButton } from "@/components/data/data-transfer";
+import { StatementImportButton } from "@/components/data/statement-import";
 import { AccountSection, DeleteAccountButton } from "@/components/settings/account-section";
 import { PlanSection, useBilling } from "@/components/billing/billing";
 import { EncryptionSettings, useEncrypted } from "@/components/vault/vault-gate";
@@ -187,7 +189,7 @@ function SettingsMenu({ onOpen, draft }: { onOpen: (id: SectionId) => void; draf
         <MenuRow icon={Palette} title="Appearance" description={themeText} onClick={() => onOpen("appearance")} />
         <MenuRow icon={Globe} title="Regional" description={`${draft.currency} · ${formatDateKey(todayKey(), draft.dateFormat)}`} onClick={() => onOpen("regional")} />
         <MenuRow icon={LayoutDashboard} title="Dashboard" description="Default range and visible charts" onClick={() => onOpen("dashboard")} />
-        <MenuRow icon={DatabaseBackup} title="Data" description="Export, import and demo" onClick={() => onOpen("data")} />
+        <MenuRow icon={DatabaseBackup} title="Data" description="Export, import, bank statements and demo" onClick={() => onOpen("data")} />
       </Card>
       <Card className="overflow-hidden border-destructive/40">
         <MenuRow icon={AlertTriangle} title="Danger zone" description="Delete data or your account" tone="destructive" onClick={() => onOpen("danger")} />
@@ -273,8 +275,9 @@ export default function SettingsPage() {
 
       {isLoading ? (
         <div className="space-y-4">
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
+          {Array.from({ length: 5 }, (_, i) => (
+            <Skeleton key={i} className="h-20 rounded-xl" />
+          ))}
         </div>
       ) : (
         <>
@@ -436,6 +439,21 @@ export default function SettingsPage() {
                     <div className="mt-3 flex flex-wrap gap-2">
                       <DataExportMenu />
                       <ImportDataButton />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-xl border p-4">
+                <div className="flex gap-3">
+                  <Landmark className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">Bank statement</p>
+                    <p className="text-xs text-muted-foreground">
+                      Upload a statement (PDF, Excel or CSV) to add its last 13 months in one go: debits as expenses, credits as money added to the bank. It&apos;s read on
+                      your device and you check every row before saving.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <StatementImportButton />
                     </div>
                   </div>
                 </div>

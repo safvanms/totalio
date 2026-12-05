@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Plus, Receipt, Shapes, Zap } from "lucide-react";
+import { ArrowUpRight, Receipt, Shapes } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { CategoryIcon, EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
@@ -32,7 +32,7 @@ export default function ExpensesByCategoryPage() {
   // New time frame still loading: the totals on screen belong to the old one, so show dots instead.
   const totalsLoading = pointsQ.isPlaceholderData || pointsQ.isLoading;
   const { money, dateFormat } = useFormat();
-  const { openExpense, openQuickAdd, openCategory } = useDialogs();
+  const { openCategory } = useDialogs();
   const del = useDeleteExpenses();
 
   const normal = useMemo(() => (categories ?? []).filter((c) => c.type === "NORMAL"), [categories]);
@@ -68,18 +68,7 @@ export default function ExpensesByCategoryPage() {
   const header = (
     <PageHeader
       title="Expenses"
-      // Phones/tablets: the floating Add button is on every page.
-      actionsClassName="hidden md:flex"
-      actions={
-        <>
-          <Button variant="outline" onClick={() => openQuickAdd(selectedId)} disabled={!normal.length}>
-            <Zap /> Quick add
-          </Button>
-          <Button onClick={() => openExpense({ categoryId: selectedId })}>
-            <Plus /> Add expense
-          </Button>
-        </>
-      }
+      // "Add expenses" is in the header (larger screens) and the floating button (phones).
     >
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <ExpensesNav />

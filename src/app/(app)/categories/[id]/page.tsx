@@ -3,7 +3,7 @@
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Calculator, Hash, Layers, Loader2, Pencil, Plus, Receipt, Sigma, Trash2, TrendingUp, Wallet, Zap } from "lucide-react";
+import { ArrowLeft, Calculator, Hash, Layers, Loader2, Pencil, Plus, Receipt, Sigma, Trash2, TrendingUp, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton, Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
 import { CategoryIcon, CategoryLabel, EmptyState, ErrorState, StatCard } from "@/components/shared/common";
@@ -33,7 +33,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
   const { data: categories, isLoading, error, refetch } = useCategories();
   const { state: rangeState, range, setState: setRange } = useDateRange("category");
   const { data: points = [], isLoading: pointsLoading, isFetching: pointsFetching } = useExpensePoints(range);
-  const { openCategory, openExpense, openQuickAdd } = useDialogs();
+  const { openCategory, openQuickAdd } = useDialogs();
   const t = useTerms();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -98,14 +98,9 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
             <Pencil /> Edit
           </Button>
           {category.type === "NORMAL" ? (
-            <>
-              <Button variant="outline" size="sm" onClick={() => openQuickAdd(category.id)}>
-                <Zap /> Quick add
-              </Button>
-              <Button size="sm" onClick={() => openExpense({ categoryId: category.id })}>
-                <Plus /> Add expense
-              </Button>
-            </>
+            <Button size="sm" onClick={() => openQuickAdd(category.id)}>
+              <Plus /> Add to this {t.category}
+            </Button>
           ) : (
             <Button size="sm" onClick={() => router.push(`/formula-builder?id=${category.id}`)}>
               <Sigma /> Edit formula

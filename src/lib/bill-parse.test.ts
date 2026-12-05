@@ -12,6 +12,85 @@ describe("parseAmount", () => {
     expect(parseAmount("450")).toBe(450);
     expect(parseAmount("0")).toBeNull();
   });
+
+  it("a comma before the last 1–2 digits is a misread decimal point, never thousands", () => {
+    expect(parseAmount("1500,0")).toBe(1500);
+    expect(parseAmount("1500,00")).toBe(1500);
+    expect(parseAmount("1,500,00")).toBe(1500);
+    expect(parseAmount("1,50,000")).toBe(150000);
+  });
+});
+
+describe("photo misreads of the total", () => {
+  it("decimal point lost on the total: the items and the cash line show the real amount", () => {
+    const r = parseBillText(
+      `SHEBA BIRIYANI
+Date: 04/12/2026
+Chicken Biriyani 2 440.00 880.00
+Beef Fry 1 440.00 440.00
+Lime Juice 2 90.00 180.00
+Grand Total 150000
+Cash 1500.00`,
+      TODAY,
+    );
+    expect(r.total).toBe(1500);
+    expect(r.problem).toMatch(/1,50,000.*1,500/);
+    expect(r.confidence).not.toBe("high");
+  });
+
+  it("decimal point read as a comma on a phone photo", () => {
+    const r = parseBillText(
+      `SHEBA BIRIYANI
+Date: 04/12/2026
+Chicken Biriyani 2 440.00 880.00
+Beef Fry 1 620.00 620.00
+Grand Total 1500,0`,
+      TODAY,
+    );
+    expect(r.total).toBe(1500);
+    expect(r.problem).toBeNull();
+  });
+
+  it("only items back it up: 15000 with items adding to 1,500 (before tax)", () => {
+    const r = parseBillText(
+      `CAFE ARABIA
+Date: 04/12/2026
+Mandhi 1 900.00 900.00
+Shawarma 4 120.00 480.00
+Grand Total 15000`,
+      TODAY,
+    );
+    expect(r.total).toBe(1500);
+  });
+
+  it("a correct total stays as it is, even when one item costs a tenth of it", () => {
+    const r = parseBillText(
+      `CITY MART
+Date: 04/12/2026
+Rice 5kg 1 1350.00 1350.00
+Sugar 1 150.00 150.00
+Grand Total 1500.00`,
+      TODAY,
+    );
+    expect(r.total).toBe(1500);
+    expect(r.problem).toBeNull();
+    expect(r.confidence).toBe("high");
+  });
+
+  it("one item with a lost decimal point is fixed so the items add up", () => {
+    const r = parseBillText(
+      `SHEBA BIRIYANI
+Date: 04/12/2026
+Chicken Biriyani 2 440.00 880.00
+Lime Juice 2 90.00 18000
+Beef Fry 1 440.00 440.00
+Grand Total 1,500.00`,
+      TODAY,
+    );
+    expect(r.total).toBe(1500);
+    expect(r.items.map((i) => i.amount)).toEqual([880, 180, 440]);
+    expect(r.problem).toMatch(/item/);
+  });
 });
 
 describe("parseBillText", () => {

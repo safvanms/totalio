@@ -11,7 +11,7 @@ import { Hint } from "@/components/ui/overlays";
 import { UserMenu } from "./user-menu";
 import { useUiStore } from "@/stores/ui-store";
 import { useDialogs } from "@/stores/dialog-store";
-import { useCategories } from "@/hooks/use-data";
+import { useAddExpenses } from "@/hooks/use-add-expenses";
 import { useNavStore } from "@/stores/nav-store";
 import { GlobalDialogs } from "./global-dialogs";
 import { useUser } from "@/components/auth/user-context";
@@ -279,18 +279,14 @@ function BottomBar() {
 function AddFab() {
   const compact = useNavStore((s) => s.compact);
   const pathname = usePathname();
-  const { openExpense, openQuickAdd, openCash, openCategory } = useDialogs();
-  const { data: categories = [] } = useCategories();
-  const hasNormal = categories.some((c) => c.type === "NORMAL");
+  const { openCash, openCategory } = useDialogs();
+  const addExpenses = useAddExpenses();
   const t = useTerms();
-  const action =
-    pathname.startsWith("/cash")
-      ? { label: "Add money", run: () => openCash() }
-      : pathname === "/categories"
-        ? { label: `Add ${t.category}`, run: () => openCategory({ type: "NORMAL" }) }
-        : hasNormal
-          ? { label: "Add expenses", run: () => openQuickAdd() } // Dashboard, Expenses, Reports and the rest
-          : { label: "Add expense", run: () => openExpense() };
+  const action = pathname.startsWith("/cash")
+    ? { label: "Add money", run: () => openCash() }
+    : pathname === "/categories"
+      ? { label: `Add ${t.category}`, run: () => openCategory({ type: "NORMAL" }) }
+      : { label: "Add expenses", run: () => addExpenses() }; // Dashboard, Expenses, Reports and the rest
   return (
     <button
       type="button"
@@ -436,10 +432,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function HeaderAddExpense() {
-  const openExpense = useDialogs((s) => s.openExpense);
+  const addExpenses = useAddExpenses();
   return (
-    <Button onClick={() => openExpense()} className="hidden h-9 px-4 md:inline-flex">
-      <Plus /> Add expense
+    <Button onClick={() => addExpenses()} className="hidden h-9 px-4 md:inline-flex">
+      <Plus /> Add expenses
     </Button>
   );
 }
