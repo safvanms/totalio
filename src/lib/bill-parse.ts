@@ -280,7 +280,12 @@ function checkTotal(total: number, lines: string[], items: { amount: number | nu
   const itemSum = prices.length >= 2 ? round2(prices.reduce((s, a) => s + a, 0)) : null;
   const others = lines.filter((l) => PAID_LINE.test(l) && !/%|qty|quantity|items?\b|no\.?\s*of|saving|saved|discount|tax|gst|cess/i.test(l)).flatMap(amountsIn);
   const seen = (n: number) => others.filter((x) => near(x, n)).length;
-  if ((itemSum != null && near(itemSum, total)) || seen(total) >= 2) return { amount: total, misread: null, agreed: true };
+  if (itemSum != null && near(itemSum, total)) return { amount: total, misread: null, agreed: true };
+  // "₹3,130.00" read as "23,130.00": the sub total line can carry the same slip, so the items decide first.
+  const alt = withoutSymbol(total);
+  if (alt != null && itemSum != null && closeTo(itemSum, alt)) return { amount: alt, misread: total, agreed: true };
+  if (seen(total) >= 2) return { amount: total, misread: null, agreed: true };
+  if (alt != null && seen(alt) >= 1 && !seen(total)) return { amount: alt, misread: total, agreed: true };
   for (const f of [10, 100]) {
     const c = round2(total / f);
     if (c < 1) break;
@@ -290,6 +295,59 @@ function checkTotal(total: number, lines: string[], items: { amount: number | nu
   }
   return { amount: total, misread: null, agreed: false };
 }
+
+/** Tighter than `near`: used where a match is the only evidence for changing a number. */
+const closeTo = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, b * 0.002);
+
+/**
+ * OCR often reads the ₹ sign as a "2" (sometimes "7") glued to the price: "₹620.00" → "2620.00",
+ * "₹3,130.00" → "23,130.00". Returns the amount without that leading digit, or null when it can't be one.
+ */
+function withoutSymbol(n: number): number | null {
+  const [int, dec] = n.toFixed(2).split(".");
+  if (int.length < 2 || !/^[27][1-9]/.test(int)) return null;
+  return round2(Number(`${int.slice(1)}.${dec}`));
+}
+
+/**
+ * Items whose ₹ sign was read as a digit make the items add up to more than the bill. Find the fewest such
+ * items whose corrected prices make the items add up exactly to the total or the sub total (either of which
+ * may carry the same slip). Changes nothing unless the sums prove it. Returns how many items were corrected.
+ */
+function checkSymbols(items: { amount: number | null }[], lines: string[], total: number | null): number {
+  if (total == null) return 0;
+  const priced = items.filter((i): i is { amount: number } => i.amount != null);
+  const sum = round2(priced.reduce((s, i) => s + i.amount, 0));
+  const subs = lines.filter((l) => /sub\s*-?\s*total/i.test(l)).flatMap(amountsIn);
+  const targets = [total, ...subs, ...[total, ...subs].map(withoutSymbol)].filter((t): t is number => t != null && t > 0);
+  if (priced.length < 2 || targets.some((t) => closeTo(sum, t)) || !targets.some((t) => sum > t)) return 0;
+
+  const fixable = priced.map((i) => ({ item: i, alt: withoutSymbol(i.amount) })).filter((x): x is { item: { amount: number }; alt: number } => x.alt != null);
+  if (!fixable.length || fixable.length > 15) return 0;
+  for (const target of targets) {
+    let best: number | null = null;
+    for (let mask = 1; mask < 1 << fixable.length; mask++) {
+      let s = sum;
+      let count = 0;
+      fixable.forEach((x, k) => {
+        if (mask & (1 << k)) {
+          s -= x.item.amount - x.alt;
+          count++;
+        }
+      });
+      if (closeTo(round2(s), target) && (best == null || count < popcount(best))) best = mask;
+    }
+    if (best != null) {
+      fixable.forEach((x, k) => {
+        if (best! & (1 << k)) x.item.amount = x.alt;
+      });
+      return popcount(best);
+    }
+  }
+  return 0;
+}
+
+const popcount = (n: number) => n.toString(2).replace(/0/g, "").length;
 
 /** One item read with a lost decimal point (×10 or ×100) shows as the items adding up to more than the total. */
 function checkItems(items: { name: string; amount: number | null }[], total: number | null): boolean {
@@ -360,9 +418,10 @@ export function parseBillText(rawText: string, today: string): BillScanResult {
   const title = merchant && kind ? `${kind} at ${merchant}` : merchant ?? (kind ? `${kind} bill` : "");
 
   // Check the total (and the items) against each other before filling anything in.
+  const symbolFixed = checkSymbols(items, lines, total?.amount ?? null);
   const check = total ? checkTotal(total.amount, lines, items) : null;
   if (check?.misread) total!.amount = check.amount;
-  const itemFixed = checkItems(items, total?.amount ?? null);
+  const itemFixed = checkItems(items, total?.amount ?? null) || symbolFixed > 0;
   // Whatever is still more than the whole bill isn't an item.
   if (total) for (let k = items.length - 1; k >= 0; k--) if ((items[k].amount ?? 0) > total.amount * 1.01) items.splice(k, 1);
 
@@ -374,7 +433,9 @@ export function parseBillText(rawText: string, today: string): BillScanResult {
     ? `The total looked like ${fmt(check.misread)}, but the other figures on the bill show ${fmt(check.amount)}, so we used ${fmt(check.amount)}. Please check the amount.`
     : total && !strongTotal
       ? "We weren't sure which number is the total. Please check the amount."
-      : itemFixed
+      : symbolFixed
+        ? `${symbolFixed === 1 ? "One item price" : `${symbolFixed} item prices`} had the ₹ sign read as an extra digit and ${symbolFixed === 1 ? "was" : "were"} corrected so the items add up to the total. Please check the item amounts.`
+        : itemFixed
         ? "One item price looked wrong and was corrected so the items add up to the total. Please check the item amounts."
         : null;
 

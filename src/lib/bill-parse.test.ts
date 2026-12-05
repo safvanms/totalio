@@ -21,6 +21,76 @@ describe("parseAmount", () => {
   });
 });
 
+describe("₹ sign read as a digit", () => {
+  const bill = (lines: string[], sub: string, total: string) =>
+    `Sunrise Foods Pvt Ltd
+101 Riverfront Lane, Bengaluru
+Date: Time: Table: 109
+25/07/2026 23:42
+PAYMENT MODE - card
+${lines.join("\n")}
+SUBTOTAL: ${sub}
+CGST (0%): ₹0.00
+SGST (0%): ₹0.00
+TOTAL: ${total}
+THANK YOU. VISIT AGAIN.`;
+  const amounts = (r: ReturnType<typeof parseBillText>) => r.items.map((i) => i.amount);
+
+  it("some prices and the totals read with a leading 2", () => {
+    const r = parseBillText(
+      bill(
+        ["2 x Cold Coffee 2620.00", "1 x Paneer Butter ₹270.00", "Masala", "3 x Cold Coffee 2930.00", "1 x Butter Naan ₹80.00", "2 x Cold Coffee ₹310.00", "4 x Cold Coffee 2920.00"],
+        "23,130.00",
+        "23,130.00",
+      ),
+      "2026-12-05",
+    );
+    expect(r.total).toBe(3130);
+    expect(amounts(r)).toEqual([620, 270, 930, 80, 310, 920]);
+    expect(r.confidence).not.toBe("high");
+  });
+
+  it("prices misread but the totals read correctly", () => {
+    const r = parseBillText(
+      bill(["2 x Cold Coffee ₹620.00", "1 x Paneer Butter 2270.00", "3 x Cold Coffee ₹930.00", "1 x Butter Naan 280.00", "2 x Cold Coffee 2310.00", "4 x Cold Coffee ₹920.00"], "₹3,130.00", "₹3,130.00"),
+      "2026-12-05",
+    );
+    expect(r.total).toBe(3130);
+    expect(amounts(r)).toEqual([620, 270, 930, 80, 310, 920]);
+    expect(r.problem).toMatch(/3 item prices had the ₹ sign/);
+  });
+
+  it("real OCR output of a phone bill: every ₹ read as 2, the total's ₹ as ¥", () => {
+    const r = parseBillText(
+      `Sunrise Foods Pvt Ltd
+Date:         Time:     Table: 109
+25/07/2026 23:42
+PAYMENT                  card
+2 x Cold Coffee         2620.00
+1 x Paneer Butter       2270.00
+Masala
+3 x Cold Coffee        2930.00
+1 x Butter Naan          280.00
+2 x Cold Coffee         2310.00
+4 x Cold Coffee        2920.00
+SUBTOTAL:           23,130.00
+CGST (0%):              20.00
+SGST (0%):              20.00
+TOTAL:              ¥3,130.00
+THANK YOU. VISIT AGAIN.`,
+      "2026-12-05",
+    );
+    expect(r.total).toBe(3130);
+    expect(amounts(r)).toEqual([620, 270, 930, 80, 310, 920]);
+  });
+
+  it("leaves real prices that start with 2 alone", () => {
+    const r = parseBillText(bill(["Family Pack 2250.00", "Soft Drink 250.00"], "2,500.00", "2,500.00"), "2026-12-05");
+    expect(r.total).toBe(2500);
+    expect(amounts(r)).toEqual([2250, 250]);
+  });
+});
+
 describe("photo misreads of the total", () => {
   it("decimal point lost on the total: the items and the cash line show the real amount", () => {
     const r = parseBillText(
