@@ -232,7 +232,8 @@ function RecoveryKeyBox({ recoveryKey, email }: { recoveryKey: string; email: st
         `Recovery key: ${recoveryKey}`,
         `Made on: ${new Date().toLocaleString("en-GB")}`,
         "",
-        "Use this if you forget your encryption passphrase (Unlock screen > Forgot your passphrase?).",
+        "Your encryption passphrase is required every time you sign in, and on each new device.",
+        "Use this key if you forget that passphrase (Unlock screen > Forgot your passphrase?).",
         "Keep it somewhere safe and private. Anyone with this key and your sign-in can read your data.",
         "Totalio can't recover it for you.",
       ].join("\r\n"),
@@ -360,7 +361,10 @@ function SetupFlow() {
 
   if (vault) {
     return (
-      <Panel title="Save your recovery key" description="If you ever forget your passphrase, this key is the only other way into your data. Totalio can't reset it for you.">
+      <Panel
+        title="Save your recovery key"
+        description="Your passphrase is required every time you sign in. If you ever forget it, this key is the only other way into your data. Totalio can't reset either of them for you."
+      >
         <RecoveryKeyBox recoveryKey={vault.recoveryKey} email={user.email} />
         <div className="flex items-start gap-2.5">
           <Checkbox id="saved-key" checked={saved} onCheckedChange={(v) => setSaved(v === true)} className="mt-0.5" />
@@ -394,7 +398,7 @@ function SetupFlow() {
         {[
           "Names, amounts, notes and money sources are encrypted",
           "Your data stays exactly as it is: nothing is lost",
-          "You'll enter the passphrase once on each new device",
+          "You'll need this passphrase every time you sign in, and on each new device",
         ].map((t) => (
           <li key={t} className="flex gap-2.5">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -407,8 +411,9 @@ function SetupFlow() {
         <p className="flex gap-2 rounded-lg bg-warning/10 p-3 text-xs leading-5 text-muted-foreground">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
           <span>
-            Because only you hold the keys, a forgotten passphrase <strong className="font-semibold text-foreground">and</strong> lost recovery key can&apos;t be
-            undone by anyone. You&apos;ll get a recovery key next.
+            <strong className="font-semibold text-foreground">Remember this passphrase: it&apos;s required every time you sign in.</strong> Because only you hold the
+            keys, a forgotten passphrase <strong className="font-semibold text-foreground">and</strong> lost recovery key can&apos;t be undone by anyone. You&apos;ll
+            get a recovery key next.
           </span>
         </p>
         {error && <p className="text-sm text-destructive">{error}</p>}
