@@ -174,6 +174,47 @@ model AdminSession {
   userAgent String?
 }
 
+/// Site-wide switches set from /admin, one row per key. Value is JSON.
+/// "signins": { paused, message, since }: stops new sign-ins and sign-ups.
+model SiteSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+/// Message from the admin, shown as a banner between startsAt and endsAt.
+/// audience "users" = signed-in people only (inside the app); "everyone" = also the home page for visitors.
+model Notice {
+  id        String   @id @default(cuid())
+  title     String?
+  message   String
+  /// festival | info | important
+  tone      String   @default("info")
+  /// Banner background chosen by the admin ("#rrggbb"); null = the type's own colours
+  color     String?
+  audience  String   @default("users")
+  startsAt  DateTime
+  endsAt    DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([endsAt])
+}
+
+/// A festival logo uploaded by the admin; replaces the Totalio logo everywhere while it's set
+/// (and inside its optional dates). Only one row ("current").
+model FestivalLogo {
+  id        String    @id @default("current")
+  /// PNG / WebP / JPEG bytes, resized to at most 512×512 in the admin's browser
+  data      Bytes
+  mime      String
+  name      String?
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
 /// Failed /admin sign-ins, used to lock out repeated guessing per IP.
 model AdminLoginFailure {
   id        String   @id @default(cuid())

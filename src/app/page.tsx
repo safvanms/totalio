@@ -11,6 +11,8 @@ import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
 import { RETENTION_MONTHS } from "@/lib/dates";
 import { SITE } from "@/lib/site";
 import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
+import { NoticeBanners } from "@/components/shared/notice-banners";
+import { liveNotices } from "@/lib/server/site-controls";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -193,6 +195,8 @@ export default async function LandingPage() {
   const priceLine = startingPrice(offers); // "₹199 a year", or "from ₹29 a month" with several plans
   const hasFree = FREE_DAYS > 0 || FREE_ENTRIES > 0;
   const faq = faqs(priceLine, hasFree);
+  // Messages the admin posted for everyone (e.g. festival wishes).
+  const notices = await liveNotices(false);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -201,6 +205,7 @@ export default async function LandingPage() {
         // "<" is escaped so the JSON can never close the script tag.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(offers, faq)).replace(/</g, "\\u003c") }}
       />
+      <NoticeBanners notices={notices} />
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:h-16 sm:px-6">
           <Logo />

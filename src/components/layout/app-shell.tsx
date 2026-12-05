@@ -23,6 +23,8 @@ import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { BusinessBadge } from "@/components/billing/business-badge";
 import { useTerms, type Terms } from "@/hooks/use-terms";
 import { VaultGate, VaultHeaderMark, useVaultReady } from "@/components/vault/vault-gate";
+import { NoticeBanners } from "@/components/shared/notice-banners";
+import type { PublicNotice } from "@/lib/notices";
 
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
 
@@ -333,7 +335,7 @@ function ScrollToTop() {
   return null;
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, notices = [] }: { children: React.ReactNode; notices?: PublicNotice[] }) {
   // "locked" = plan ended (payment screen) or encrypted data not open yet: hide the add buttons.
   const vaultReady = useVaultReady();
   const locked = useLocked() || !vaultReady;
@@ -399,6 +401,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <AdminViewBanner />
         <DemoBanner />
         <PlanBanner />
+        <NoticeBanners notices={notices} />
         <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
           <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-2 px-4 sm:gap-3 sm:px-6 md:h-16 lg:px-8">
             <div className="md:hidden">

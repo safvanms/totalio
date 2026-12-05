@@ -88,6 +88,8 @@ export async function checkResetToken(token: string | undefined): Promise<{ vali
 
 export async function resetPassword(input: unknown): Promise<void> {
   const { token, newPassword } = resetPasswordSchema.parse(input);
+  // Resetting signs the person in, so it waits while the admin has paused sign-ins (the link stays valid).
+  await (await import("./site-controls")).assertSignInsOpen();
   const row = await findValid(token);
   if (!row) throw new HttpError(400, "This reset link is invalid or has expired. Please request a new one.");
   const passwordHash = await hashPassword(newPassword);

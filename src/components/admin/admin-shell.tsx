@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { usePathname } from "next/navigation";
-import { BarChart3, LogOut, Mail, ShieldCheck, Users } from "lucide-react";
+import { BarChart3, LogOut, Mail, Megaphone, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, Field, Input } from "@/components/ui/primitives";
@@ -19,8 +19,8 @@ function Brand() {
   return (
     <Link href="/admin" className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <BrandLogo className="h-9 w-9" />
-      <BrandWordmark className="truncate text-[17px]" />
-      <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+      <BrandWordmark className="text-[17px]" />
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
         <ShieldCheck className="h-3.5 w-3.5" /> Admin
       </span>
     </Link>
@@ -40,46 +40,105 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-background">
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
-        <div className="mx-auto flex h-16 w-full max-w-[1400px] items-center gap-2 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-14 w-full max-w-[1400px] items-center gap-2 px-4 sm:px-6 md:h-16 lg:px-8">
           <Brand />
-          <AdminNav />
-          <div className="ml-auto flex items-center gap-2">
+          {/* Tablets and computers: menu in the header. Phones: the tab bar at the bottom. */}
+          <TopNav />
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <ThemeToggle />
             <Button variant="outline" size="sm" onClick={signOut} loading={leaving} aria-label="Sign out of admin">
-              {!leaving && <LogOut />} <span className="hidden xs:inline">Sign out</span>
+              {!leaving && <LogOut />} <span className="hidden lg:inline">Sign out</span>
             </Button>
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pb-16 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">{children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pb-32 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{children}</main>
+      <BottomNav />
     </div>
   );
 }
 
-function AdminNav() {
+function useAdminNav() {
   const path = usePathname();
-  const items = [
+  return [
     { href: "/admin", label: "Users", icon: Users, active: path === "/admin" || path.startsWith("/admin/users") },
     { href: "/admin/insights", label: "Insights", icon: BarChart3, active: path.startsWith("/admin/insights") },
-    { href: "/admin/emails", label: "Email users", icon: Mail, active: path.startsWith("/admin/emails") },
+    { href: "/admin/messages", label: "Messages", icon: Megaphone, active: path.startsWith("/admin/messages") },
+    { href: "/admin/emails", label: "Email users", short: "Email", icon: Mail, active: path.startsWith("/admin/emails") },
+    { href: "/admin/site", label: "Site", icon: SlidersHorizontal, active: path.startsWith("/admin/site") },
   ];
+}
+
+function TopNav() {
+  const items = useAdminNav();
   return (
-    <nav aria-label="Admin" className="ml-2 flex items-center gap-1 sm:ml-4">
+    <nav aria-label="Admin" className="ml-2 hidden items-center gap-1 md:flex lg:ml-4">
       {items.map((i) => (
         <Link
           key={i.href}
           href={i.href}
           aria-current={i.active ? "page" : undefined}
           aria-label={i.label}
+          title={i.label}
           className={cn(
             "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
             i.active && "bg-accent text-foreground",
           )}
         >
-          <i.icon className="h-4 w-4" /> <span className="hidden md:inline">{i.label}</span>
+          <i.icon className="h-4 w-4" /> <span className="hidden xl:inline">{i.label}</span>
         </Link>
       ))}
     </nav>
+  );
+}
+
+/** Phones: floating glass tab bar, like the app's. */
+function BottomNav() {
+  const items = useAdminNav();
+  const index = items.findIndex((i) => i.active);
+  return (
+    <>
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-24 bg-gradient-to-t from-background/70 via-background/30 to-transparent md:hidden" />
+      <nav aria-label="Admin" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:hidden">
+        <div
+          className={cn(
+            "pointer-events-auto relative mx-auto max-w-md rounded-full border p-1",
+            "border-white/60 bg-white/40 backdrop-blur-xl backdrop-saturate-[1.8]",
+            "shadow-[0_16px_40px_-14px_rgba(15,23,42,0.35),0_2px_6px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]",
+            "dark:border-white/[0.09] dark:bg-[hsl(228_20%_14%/0.42)] dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]",
+          )}
+        >
+          <div className="relative grid grid-cols-5">
+            {index >= 0 && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute inset-y-0 left-0 w-1/5 rounded-full transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]",
+                  "bg-white/70 ring-1 ring-black/[0.04] shadow-[0_4px_14px_-4px_rgba(79,70,229,0.35),inset_0_1px_0_rgba(255,255,255,1)]",
+                  "dark:bg-white/[0.11] dark:ring-white/10",
+                )}
+                style={{ transform: `translateX(${index * 100}%)` }}
+              />
+            )}
+            {items.map((i) => (
+              <Link
+                key={i.href}
+                href={i.href}
+                aria-current={i.active ? "page" : undefined}
+                aria-label={i.label}
+                className={cn(
+                  "relative z-10 flex h-[3.25rem] flex-col items-center justify-center rounded-full transition-[color,transform] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-90",
+                  i.active ? "text-primary" : "text-foreground/60 hover:text-foreground/80",
+                )}
+              >
+                <i.icon className="h-[22px] w-[22px]" strokeWidth={i.active ? 2.25 : 1.9} />
+                <span className="mt-1 max-w-full truncate px-0.5 text-[10px] font-semibold leading-none tracking-tight">{i.short ?? i.label}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </nav>
+    </>
   );
 }
 

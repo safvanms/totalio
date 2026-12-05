@@ -7,6 +7,7 @@ import { audit } from "./audit";
 import { HttpError } from "./http";
 import { createUserTx } from "./accounts";
 import { getCurrentUser, startSession, type SessionUser } from "./auth";
+import { getSignInPause } from "./site-controls";
 
 /*
  * "Continue with Google / Apple" (OpenID Connect, authorization-code flow).
@@ -162,6 +163,7 @@ export async function startOAuth(req: Request, id: string): Promise<Response> {
 
   const p = getProvider(id);
   if (!p) return fail("oauth_unavailable");
+  if (mode === "login" && (await getSignInPause()).paused) return fail("oauth_paused");
 
   let userId: string | null = null;
   if (mode === "link") {
@@ -227,6 +229,7 @@ const LOGIN_ERRORS = new Set([
   "oauth_signups_closed",
   "oauth_linked_elsewhere",
   "oauth_not_here",
+  "oauth_paused",
 ]);
 
 class OAuthError extends Error {
@@ -289,6 +292,7 @@ export async function handleCallback(req: Request, id: string): Promise<Response
       await linkIdentity(row.userId, p.id, profile);
       return redirect(`${safeNext(row.next, "/settings#account").split("#")[0]}?linked=${p.id}#account`);
     }
+    if ((await getSignInPause()).paused) throw new OAuthError("oauth_paused");
     const userId = await signInWithIdentity(p.id, profile);
     await startSession(userId, { method: p.id === "apple" ? "apple" : "google" });
     return redirect(safeNext(row.next));

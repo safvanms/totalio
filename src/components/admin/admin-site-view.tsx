@@ -1,0 +1,369 @@
+"use client";
+
+/* eslint-disable @next/next/no-img-element -- previews of an uploaded image */
+import { useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { CalendarClock, ImagePlus, LogOut, PauseCircle, PlayCircle, Trash2, Upload, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Switch, Textarea } from "@/components/ui/primitives";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { PageHeader } from "@/components/shared/common";
+import { BrandWordmark } from "@/components/shared/brand-logo";
+import { DateTimeField } from "@/components/shared/date-time-field";
+import { api, errorMessage } from "@/lib/api-client";
+import { DEFAULT_PAUSE_MESSAGE, LOGO_MAX_BYTES, type FestivalLogoInfo, type SignInPause } from "@/lib/notices";
+import { formatWhen, fromLocalInput, toLocalInput } from "@/lib/local-datetime";
+import { cn, pluralize } from "@/lib/utils";
+
+interface SiteData {
+  signins: SignInPause;
+  signedIn: { sessions: number; people: number };
+  logo: FestivalLogoInfo | null;
+}
+
+const KEY = ["admin", "site"];
+
+export function AdminSiteView() {
+  const { data, isLoading } = useQuery({ queryKey: KEY, queryFn: () => api<SiteData>("/api/admin/site") });
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Site" description="Pause sign-ins when you need to, and show a festival logo in place of the Totalio logo." />
+      {isLoading || !data ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Skeleton className="h-80 rounded-2xl" />
+          <Skeleton className="h-80 rounded-2xl" />
+        </div>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <SignInsCard data={data} />
+          <FestivalLogoCard logo={data.logo} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Sign-ins                                                             */
+/* ------------------------------------------------------------------ */
+
+function SignInsCard({ data }: { data: SiteData }) {
+  const qc = useQueryClient();
+  const { signins, signedIn } = data;
+  const [message, setMessage] = useState(signins.message === DEFAULT_PAUSE_MESSAGE ? "" : signins.message);
+  const [confirmPause, setConfirmPause] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
+
+  const save = useMutation({
+    mutationFn: (paused: boolean) => api<SignInPause>("/api/admin/site", { method: "PUT", json: { paused, message: message.trim() || undefined } }),
+    onSuccess: (v) => {
+      qc.invalidateQueries({ queryKey: KEY });
+      toast.success(v.paused ? "Sign-ins are paused" : "Sign-ins are open again");
+      setConfirmPause(false);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const signOut = useMutation({
+    mutationFn: () => api<{ ended: number }>("/api/admin/site", { method: "POST", json: { action: "sign-out-everyone" } }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: KEY });
+      toast.success(`Signed everyone out (${pluralize(r.ended, "session")} ended)`);
+      setConfirmOut(false);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const changedMessage = signins.paused && (message.trim() || DEFAULT_PAUSE_MESSAGE) !== signins.message;
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2">
+            {signins.paused ? <PauseCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" /> : <PlayCircle className="h-5 w-5 text-success" />}
+            Sign-ins
+          </CardTitle>
+          {signins.paused ? <Badge variant="warning">Paused since {formatWhen(signins.since)}</Badge> : <Badge variant="success">Open</Badge>}
+        </div>
+        <CardDescription>
+          Pausing stops all new sign-ins and sign-ups: email and password, Google, Apple, password reset links and new accounts. People who are already signed in carry on as usual.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="flex items-start justify-between gap-4 rounded-xl border p-3.5">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Pause sign-ins and sign-ups</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Use it during maintenance, an incident, or whenever you need to stop people getting in.</p>
+          </div>
+          <Switch
+            checked={signins.paused}
+            disabled={save.isPending}
+            aria-label="Pause sign-ins and sign-ups"
+            onCheckedChange={(on) => (on ? setConfirmPause(true) : save.mutate(false))}
+          />
+        </div>
+
+        <Field
+          label="Message on the sign-in page"
+          htmlFor="pause-message"
+          hint={`Shown on the sign-in and sign-up pages while paused, and to anyone who tries. Leave empty for: “${DEFAULT_PAUSE_MESSAGE}”`}
+        >
+          <Textarea id="pause-message" rows={3} maxLength={200} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={DEFAULT_PAUSE_MESSAGE} />
+        </Field>
+        {changedMessage && (
+          <Button size="sm" variant="outline" loading={save.isPending} onClick={() => save.mutate(true)}>
+            Update the message
+          </Button>
+        )}
+
+        <div className="rounded-xl border border-destructive/25 bg-destructive/[0.03] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-sm font-medium">
+                <Users className="h-4 w-4 text-muted-foreground" />
+                {pluralize(signedIn.people, "person", "people")} signed in now
+                <span className="font-normal text-muted-foreground">({pluralize(signedIn.sessions, "device")})</span>
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Signing everyone out ends every session on every device. Pause sign-ins first so people can&apos;t sign straight back in. Your admin sign-in isn&apos;t affected.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmOut(true)}>
+              <LogOut /> Sign everyone out
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+
+      <ConfirmDialog
+        open={confirmPause}
+        onOpenChange={setConfirmPause}
+        title="Pause sign-ins?"
+        description={
+          <>
+            Nobody will be able to sign in or create an account until you turn this off. People already signed in stay signed in.
+            <span className="mt-2 block rounded-lg bg-muted px-3 py-2 text-foreground">“{message.trim() || DEFAULT_PAUSE_MESSAGE}”</span>
+          </>
+        }
+        confirmLabel="Pause sign-ins"
+        loading={save.isPending}
+        onConfirm={() => save.mutate(true)}
+      />
+      <ConfirmDialog
+        open={confirmOut}
+        onOpenChange={setConfirmOut}
+        title="Sign everyone out?"
+        description={
+          <>
+            This ends all {pluralize(signedIn.sessions, "session")} right away, on every device. Unsaved changes in open pages are lost.
+            {!signins.paused && <span className="mt-2 block font-medium text-foreground">Sign-ins are open, so people can sign back in straight away.</span>}
+          </>
+        }
+        confirmLabel="Sign everyone out"
+        loading={signOut.isPending}
+        onConfirm={() => signOut.mutate()}
+      />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Festival logo                                                        */
+/* ------------------------------------------------------------------ */
+
+/** Loads the chosen file and redraws it at most 512×512 (keeps its shape and transparency). */
+async function prepareImage(file: File): Promise<string> {
+  if (!/^image\/(png|webp|jpeg|gif)$/.test(file.type)) throw new Error("Choose a PNG, WebP or JPEG image.");
+  if (file.size > 10_000_000) throw new Error("That file is over 10 MB. Choose a smaller image.");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Couldn't open that image."));
+      i.src = url;
+    });
+    for (const max of [512, 384, 256]) {
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("This browser can't prepare the image.");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // WebP is smallest; browsers that can't make WebP give PNG instead.
+      const out = canvas.toDataURL("image/webp", 0.92);
+      if ((out.length * 3) / 4 <= LOGO_MAX_BYTES) return out;
+    }
+    throw new Error("That image is too detailed to use as a logo. Try a simpler one.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function logoStatus(logo: FestivalLogoInfo) {
+  const now = Date.now();
+  if (logo.live) return { label: "Showing now", variant: "success" as const };
+  if (logo.startsAt && new Date(logo.startsAt).getTime() > now) return { label: `Starts ${formatWhen(logo.startsAt)}`, variant: "default" as const };
+  return { label: "Ended", variant: "secondary" as const };
+}
+
+/** How the logo looks in the header, in light and dark. */
+function HeaderPreview({ src }: { src: string }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {[false, true].map((dark) => (
+        <div key={String(dark)} className={cn("flex items-center gap-2.5 rounded-xl border px-3 py-2.5", dark ? "dark border-white/10 bg-[hsl(228_20%_10%)] text-white" : "bg-white text-slate-900")}>
+          <img src={src} alt="" className="h-9 w-9 shrink-0 rounded-[22%] object-contain drop-shadow-[0_4px_12px_rgba(124,50,249,0.3)]" />
+          <BrandWordmark className="text-[17px]" />
+          <span className="ml-auto text-[11px] text-muted-foreground">{dark ? "Dark" : "Light"}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FestivalLogoCard({ logo }: { logo: FestivalLogoInfo | null }) {
+  const qc = useQueryClient();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [image, setImage] = useState<string | null>(null);
+  const [name, setName] = useState(logo?.name ?? "");
+  const [startsAt, setStartsAt] = useState(toLocalInput(logo?.startsAt));
+  const [endsAt, setEndsAt] = useState(toLocalInput(logo?.endsAt));
+  const [preparing, setPreparing] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  const save = useMutation({
+    mutationFn: () =>
+      api<FestivalLogoInfo>("/api/admin/festival-logo", {
+        method: "PUT",
+        json: { image: image ?? undefined, name: name.trim() || null, startsAt: fromLocalInput(startsAt), endsAt: fromLocalInput(endsAt) },
+      }),
+    onSuccess: (v) => {
+      qc.invalidateQueries({ queryKey: KEY });
+      setImage(null);
+      toast.success(v.live ? "Festival logo is live. Everyone sees it within a minute or two." : "Festival logo saved. It shows from the start date.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const remove = useMutation({
+    mutationFn: () => api("/api/admin/festival-logo", { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      setImage(null);
+      setName("");
+      setStartsAt("");
+      setEndsAt("");
+      setConfirmRemove(false);
+      toast.success("Removed. The usual Totalio logo is back within a minute or two.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setPreparing(true);
+    try {
+      setImage(await prepareImage(file));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setPreparing(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const shown = image ?? logo?.previewUrl ?? null;
+  const status = logo ? logoStatus(logo) : null;
+  const datesChanged = !!logo && (name.trim() !== (logo.name ?? "") || startsAt !== toLocalInput(logo.startsAt) || endsAt !== toLocalInput(logo.endsAt));
+  const canSave = !!image || datesChanged;
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2">
+            <ImagePlus className="h-5 w-5 text-primary" /> Festival logo
+          </CardTitle>
+          {status ? <Badge variant={status.variant}>{status.label}</Badge> : <Badge variant="secondary">Usual logo</Badge>}
+        </div>
+        <CardDescription>
+          Replaces the Totalio logo everywhere (home page, sign-in, the app and here) for Diwali, Eid, Onam, Christmas and other occasions. Remove it, or let it end, and the usual logo comes back.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="flex items-center gap-4">
+          <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl border bg-muted/40 p-2">
+            {shown ? <img src={shown} alt="Festival logo" className="max-h-full max-w-full rounded-[22%] object-contain" /> : <img src="/brand/logo-256.png" alt="Usual Totalio logo" className="h-16 w-16 object-contain" />}
+          </div>
+          <div className="min-w-0 space-y-2">
+            <input ref={fileRef} type="file" accept="image/png,image/webp,image/jpeg,image/gif" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} aria-label="Choose a festival logo image" />
+            <Button variant="outline" size="sm" loading={preparing} onClick={() => fileRef.current?.click()}>
+              {!preparing && <Upload />} {logo || image ? "Choose another image" : "Upload a logo"}
+            </Button>
+            <p className="text-xs text-muted-foreground">A square PNG or WebP with a transparent background works best, at least 256 × 256. It&apos;s resized to 512 × 512 at most.</p>
+          </div>
+        </div>
+
+        {shown && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">{image ? "Preview (not saved yet)" : "How it looks"}</p>
+            <HeaderPreview src={shown} />
+          </div>
+        )}
+
+        {(logo || image) && (
+          <>
+            <Field label="Occasion" htmlFor="logo-name" hint="For your reference, e.g. Diwali 2026.">
+              <Input id="logo-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Diwali" />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Show from" htmlFor="logo-from" hint="Empty = straight away">
+                <DateTimeField id="logo-from" value={startsAt} onChange={setStartsAt} placeholder="Straight away" />
+              </Field>
+              <Field label="Show until" htmlFor="logo-until" hint="Empty = until you remove it">
+                <DateTimeField id="logo-until" value={endsAt} onChange={setEndsAt} placeholder="Until you remove it" min={new Date()} />
+              </Field>
+            </div>
+            {logo && (
+              <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                <CalendarClock className="mt-px h-3.5 w-3.5 shrink-0" />
+                {logo.startsAt || logo.endsAt
+                  ? `Shows ${logo.startsAt ? `from ${formatWhen(logo.startsAt)}` : "now"}${logo.endsAt ? ` until ${formatWhen(logo.endsAt)}` : " until you remove it"}.`
+                  : "Shows until you remove it."}{" "}
+                Changes reach people&apos;s screens within a minute or two.
+              </p>
+            )}
+            {/* Actions last, as on every admin form */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-5">
+              {logo && !image && (
+                <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmRemove(true)}>
+                  <Trash2 /> Remove festival logo
+                </Button>
+              )}
+              {image && (
+                <Button variant="ghost" onClick={() => setImage(null)}>
+                  Cancel
+                </Button>
+              )}
+              <Button disabled={!canSave} loading={save.isPending} onClick={() => save.mutate()}>
+                {image ? (logo ? "Replace the logo" : "Use this logo") : "Save changes"}
+              </Button>
+            </div>
+          </>
+        )}
+      </CardContent>
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title="Remove the festival logo?"
+        description="The usual Totalio logo comes back everywhere within a minute or two."
+        confirmLabel="Remove"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate()}
+      />
+    </Card>
+  );
+}

@@ -5,6 +5,7 @@ import { conflict, HttpError } from "./http";
 import { dummyHash, hashPassword, verifyPassword } from "./password";
 import { endOtherSessions, endSession, startSession, type SessionUser } from "./auth";
 import { audit, quote } from "./audit";
+import { assertSignInsOpen } from "./site-controls";
 import { changePasswordSchema, deleteAccountSchema, loginSchema, nameSchema, signupSchema } from "@/lib/validation";
 
 const MAX_FAILED = 5;
@@ -42,6 +43,7 @@ export async function createUserTx(
 /** Email + password sign-up; signs the new account in. */
 export async function signup(input: unknown): Promise<(SessionUser & { claimed: number }) | { pending: true; email: string; retryIn: number }> {
   const data = signupSchema.parse(input);
+  await assertSignInsOpen();
   const passwordHash = await hashPassword(data.password);
   const { verificationRequired, startPendingSignup } = await import("./verify-email");
   if (verificationRequired()) {
@@ -76,6 +78,7 @@ async function checkPassword(password: string, hash: string | null): Promise<boo
 
 export async function login(input: unknown): Promise<SessionUser> {
   const { email, password } = loginSchema.parse(input);
+  await assertSignInsOpen();
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
     await verifyPassword(password, await dummyHash()); // same timing as a real check

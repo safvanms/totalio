@@ -1,0 +1,219 @@
+import "server-only";
+import { prisma } from "./db";
+import { HttpError, badRequest, notFound } from "./http";
+import {
+  DEFAULT_PAUSE_MESSAGE,
+  LOGO_MAX_BYTES,
+  LOGO_TYPES,
+  festivalLogoSchema,
+  noticeSchema,
+  signInPauseSchema,
+  type AdminNotice,
+  type FestivalLogoInfo,
+  type NoticeAudience,
+  type NoticeTone,
+  type PublicNotice,
+  type SignInPause,
+} from "@/lib/notices";
+
+/*
+ * Site-wide controls from /admin/site and /admin/messages:
+ *  - pausing new sign-ins (people already signed in carry on),
+ *  - messages shown as a banner to signed-in people, or to everyone,
+ *  - a festival logo that replaces the Totalio logo while it's set.
+ * None of this touches anyone's entries.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Sign-ins                                                             */
+/* ------------------------------------------------------------------ */
+
+const SIGNINS = "signins";
+
+export async function getSignInPause(): Promise<SignInPause> {
+  const row = await prisma.siteSetting.findUnique({ where: { key: SIGNINS } }).catch(() => null);
+  if (!row) return { paused: false, message: DEFAULT_PAUSE_MESSAGE, since: null };
+  try {
+    const v = JSON.parse(row.value) as Partial<SignInPause>;
+    return { paused: !!v.paused, message: v.message?.trim() || DEFAULT_PAUSE_MESSAGE, since: v.since ?? null };
+  } catch {
+    return { paused: false, message: DEFAULT_PAUSE_MESSAGE, since: null };
+  }
+}
+
+export async function setSignInPause(input: unknown): Promise<SignInPause> {
+  const { paused, message } = signInPauseSchema.parse(input);
+  const before = await getSignInPause();
+  const value: SignInPause = {
+    paused,
+    message: message?.trim() || DEFAULT_PAUSE_MESSAGE,
+    // Keep the original start time when only the message changes.
+    since: paused ? (before.paused && before.since ? before.since : new Date().toISOString()) : null,
+  };
+  await prisma.siteSetting.upsert({ where: { key: SIGNINS }, create: { key: SIGNINS, value: JSON.stringify(value) }, update: { value: JSON.stringify(value) } });
+  console.info(`[admin] sign-ins ${paused ? "paused" : "opened again"}`);
+  return value;
+}
+
+/** Throws 503 with the admin's message while sign-ins are paused. */
+export async function assertSignInsOpen() {
+  const p = await getSignInPause();
+  if (p.paused) throw new HttpError(503, p.message, { paused: true });
+}
+
+/** Ends every session of every account (the admin's own sign-in is separate and stays). */
+export async function signEveryoneOut(): Promise<number> {
+  const { count } = await prisma.session.deleteMany({});
+  console.info(`[admin] signed everyone out (${count} sessions)`);
+  return count;
+}
+
+export async function signedInNow(): Promise<{ sessions: number; people: number }> {
+  const rows = await prisma.session.findMany({
+    where: { expiresAt: { gt: new Date() }, viaAdmin: false, user: { isDemo: false } },
+    select: { userId: true },
+  });
+  return { sessions: rows.length, people: new Set(rows.map((r) => r.userId)).size };
+}
+
+/* ------------------------------------------------------------------ */
+/* Messages                                                             */
+/* ------------------------------------------------------------------ */
+
+type NoticeRow = Awaited<ReturnType<typeof prisma.notice.findFirstOrThrow>>;
+
+const toPublic = (n: NoticeRow): PublicNotice => ({
+  id: n.id,
+  title: n.title,
+  message: n.message,
+  tone: n.tone as NoticeTone,
+  color: n.color,
+  version: `${n.id}:${n.updatedAt.getTime()}`,
+});
+
+function toAdmin(n: NoticeRow, now = Date.now()): AdminNotice {
+  return {
+    ...toPublic(n),
+    audience: n.audience as NoticeAudience,
+    startsAt: n.startsAt.toISOString(),
+    endsAt: n.endsAt.toISOString(),
+    createdAt: n.createdAt.toISOString(),
+    status: n.startsAt.getTime() > now ? "scheduled" : n.endsAt.getTime() <= now ? "ended" : "live",
+  };
+}
+
+/** Messages showing right now. Visitors who aren't signed in only get the "everyone" ones. */
+export async function liveNotices(signedIn: boolean): Promise<PublicNotice[]> {
+  const now = new Date();
+  const rows = await prisma.notice
+    .findMany({
+      where: { startsAt: { lte: now }, endsAt: { gt: now }, ...(signedIn ? {} : { audience: "everyone" }) },
+      orderBy: { startsAt: "desc" },
+      take: 3,
+    })
+    .catch(() => []);
+  return rows.map(toPublic);
+}
+
+export async function listNotices(): Promise<AdminNotice[]> {
+  const rows = await prisma.notice.findMany({ orderBy: [{ endsAt: "desc" }], take: 100 });
+  const now = Date.now();
+  const order = { live: 0, scheduled: 1, ended: 2 } as const;
+  return rows.map((r) => toAdmin(r, now)).sort((a, b) => order[a.status] - order[b.status]);
+}
+
+export async function createNotice(input: unknown): Promise<AdminNotice> {
+  const v = noticeSchema.parse(input);
+  const row = await prisma.notice.create({ data: { ...v, title: v.title || null } });
+  return toAdmin(row);
+}
+
+export async function updateNotice(id: string, input: unknown): Promise<AdminNotice> {
+  if (!(await prisma.notice.findUnique({ where: { id }, select: { id: true } }))) throw notFound("Message");
+  const v = noticeSchema.parse(input);
+  return toAdmin(await prisma.notice.update({ where: { id }, data: { ...v, title: v.title || null } }));
+}
+
+/** Ends a message now (kept in the list as ended). */
+export async function endNotice(id: string): Promise<AdminNotice> {
+  const n = await prisma.notice.findUnique({ where: { id } });
+  if (!n) throw notFound("Message");
+  const now = new Date();
+  return toAdmin(await prisma.notice.update({ where: { id }, data: { endsAt: now, ...(n.startsAt > now ? { startsAt: now } : {}) } }));
+}
+
+export async function deleteNotice(id: string) {
+  await prisma.notice.delete({ where: { id } });
+}
+
+/* ------------------------------------------------------------------ */
+/* Festival logo                                                        */
+/* ------------------------------------------------------------------ */
+
+const LOGO_ID = "current";
+
+const isLive = (r: { startsAt: Date | null; endsAt: Date | null }, now = Date.now()) =>
+  (!r.startsAt || r.startsAt.getTime() <= now) && (!r.endsAt || r.endsAt.getTime() > now);
+
+/** The festival logo to show right now, or null for the usual Totalio logo. */
+export async function liveFestivalLogo(): Promise<{ data: Buffer; mime: string; updatedAt: Date } | null> {
+  const row = await prisma.festivalLogo.findUnique({ where: { id: LOGO_ID } }).catch(() => null);
+  if (!row || !isLive(row)) return null;
+  return { data: Buffer.from(row.data), mime: row.mime, updatedAt: row.updatedAt };
+}
+
+/** The uploaded image whatever its dates (for the admin preview). */
+export async function festivalLogoImage(): Promise<{ data: Buffer; mime: string } | null> {
+  const row = await prisma.festivalLogo.findUnique({ where: { id: LOGO_ID }, select: { data: true, mime: true } });
+  return row ? { data: Buffer.from(row.data), mime: row.mime } : null;
+}
+
+export async function festivalLogoInfo(): Promise<FestivalLogoInfo | null> {
+  const row = await prisma.festivalLogo.findUnique({
+    where: { id: LOGO_ID },
+    select: { name: true, startsAt: true, endsAt: true, updatedAt: true },
+  });
+  if (!row) return null;
+  return {
+    name: row.name,
+    startsAt: row.startsAt?.toISOString() ?? null,
+    endsAt: row.endsAt?.toISOString() ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+    live: isLive(row),
+    previewUrl: `/api/admin/festival-logo/image?v=${row.updatedAt.getTime()}`,
+  };
+}
+
+/** Checks the file really is the image type it claims (by its first bytes). */
+function sniff(buf: Buffer): (typeof LOGO_TYPES)[number] | null {
+  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
+  if (buf.length > 12 && buf.subarray(0, 4).toString("latin1") === "RIFF" && buf.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
+}
+
+export async function saveFestivalLogo(input: unknown): Promise<FestivalLogoInfo> {
+  const v = festivalLogoSchema.parse(input);
+  const dates = { name: v.name || null, startsAt: v.startsAt ?? null, endsAt: v.endsAt ?? null };
+  if (dates.endsAt && dates.endsAt.getTime() <= Date.now()) throw badRequest("The end date is already in the past.");
+  if (!v.image) {
+    const existing = await prisma.festivalLogo.findUnique({ where: { id: LOGO_ID }, select: { id: true } });
+    if (!existing) throw badRequest("Choose an image for the festival logo.");
+    await prisma.festivalLogo.update({ where: { id: LOGO_ID }, data: dates });
+  } else {
+    const m = /^data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(v.image);
+    if (!m) throw badRequest("Couldn't read that image. Try a PNG, WebP or JPEG file.");
+    const data = Buffer.from(m[2], "base64");
+    if (data.length > LOGO_MAX_BYTES) throw badRequest("The image is too large. Use one under 600 KB.");
+    const mime = sniff(data);
+    if (!mime) throw badRequest("Only PNG, WebP and JPEG images can be used.");
+    await prisma.festivalLogo.upsert({ where: { id: LOGO_ID }, create: { id: LOGO_ID, data, mime, ...dates }, update: { data, mime, ...dates } });
+  }
+  console.info("[admin] festival logo saved");
+  return (await festivalLogoInfo())!;
+}
+
+export async function removeFestivalLogo() {
+  await prisma.festivalLogo.deleteMany({ where: { id: LOGO_ID } });
+  console.info("[admin] festival logo removed");
+}

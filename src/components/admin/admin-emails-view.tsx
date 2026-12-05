@@ -412,14 +412,14 @@ export function AdminEmailsView() {
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
               <Button variant="ghost" onClick={() => setPreview((p) => !p)} disabled={!ready}>
                 <Eye /> {preview ? "Hide preview" : "Preview"}
               </Button>
               <Button variant="outline" onClick={() => run(true)} disabled={!ready || send.isPending} loading={send.isPending && send.variables === true}>
                 Send test to {SITE.email}
               </Button>
-              <Button className="sm:ml-auto" onClick={() => setConfirm(true)} disabled={!ready || !count || send.isPending}>
+              <Button onClick={() => setConfirm(true)} disabled={!ready || !count || send.isPending}>
                 <Send /> Send to {pluralize(count, "person", "people")}
               </Button>
             </div>

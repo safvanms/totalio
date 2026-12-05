@@ -48,6 +48,8 @@ export function cookieOptions(expires: Date) {
 export type SignInMethod = "password" | "signup" | "google" | "apple" | "reset" | "demo" | "admin";
 
 export async function startSession(userId: string, opts: { viaAdmin?: boolean; method?: SignInMethod } = {}) {
+  // Admin paused sign-ins: no new sessions (the admin's "Open their account" and the demo of someone already signed in still work).
+  if (!opts.viaAdmin && opts.method !== "demo") await (await import("./site-controls")).assertSignInsOpen();
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + (opts.viaAdmin ? ADMIN_VIEW_HOURS * 3_600_000 : SESSION_DAYS * 86_400_000));
   const ua = (await headers()).get("user-agent")?.slice(0, 200) ?? null;

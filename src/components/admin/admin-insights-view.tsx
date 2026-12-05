@@ -328,7 +328,8 @@ function Heatmap({ grid }: { grid: number[][] }) {
   const shown = hover ?? null;
   return (
     <div>
-      <div className="overflow-x-auto scrollbar-thin">
+      {/* relative: keeps the cells' screen-reader labels inside this scroll box (otherwise they widen the page on phones) */}
+      <div className="relative overflow-x-auto pb-1 scrollbar-thin">
         <table className="w-full min-w-[560px] border-separate" style={{ borderSpacing: 2 }} aria-label="Actions by weekday and hour">
           <thead>
             <tr>
@@ -400,7 +401,7 @@ function PeopleCard({ title, sub, users, metric }: { title: string; sub: string;
       {!users.length ? (
         <p className="px-4 py-8 text-center text-sm text-muted-foreground">No one yet in this range</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto scrollbar-thin">
           <Table>
             <TableHeader>
               <TableRow>

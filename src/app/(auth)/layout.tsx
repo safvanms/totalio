@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
-import { BarChart3, Calculator, ShieldCheck } from "lucide-react";
+import { BarChart3, Calculator, PauseCircle, ShieldCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/server/auth";
+import { getSignInPause, liveNotices } from "@/lib/server/site-controls";
+import { NoticeBanners } from "@/components/shared/notice-banners";
 import { LegalLinks } from "@/components/legal/legal";
 import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 
@@ -14,6 +16,7 @@ const FEATURES = [
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   if (await getCurrentUser()) redirect("/dashboard");
+  const [pause, notices] = await Promise.all([getSignInPause(), liveNotices(false)]);
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <aside className="relative hidden overflow-hidden bg-gradient-to-br from-indigo-600 via-violet-600 to-violet-800 p-10 text-white lg:flex lg:flex-col xl:p-14">
@@ -50,6 +53,13 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
           <div className="mb-3 flex justify-center">
             <BrandLogo className="h-14 w-14" label="Totalio" />
           </div>
+          {pause.paused && (
+            <p role="status" className="mb-4 flex gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-sm text-amber-900 dark:text-amber-200">
+              <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{pause.message}</span>
+            </p>
+          )}
+          <NoticeBanners notices={notices} variant="card" className="mb-4" />
           {children}
           {/* Phones/tablets (the side panel is hidden there) */}
           <LegalLinks className="mt-10 lg:hidden" />

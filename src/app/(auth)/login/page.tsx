@@ -28,6 +28,7 @@ const OAUTH_ERRORS: Record<string, string> = {
   oauth_signups_closed: "New sign-ups are closed on this site.",
   oauth_linked_elsewhere: "That account is already connected to a different Totalio account.",
   oauth_not_here: "That isn't available here.",
+  oauth_paused: "Sign-ins are paused right now. Please try again later.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ reason?: string; error?: string }> }) {
