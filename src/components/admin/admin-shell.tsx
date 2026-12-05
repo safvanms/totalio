@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { usePathname } from "next/navigation";
-import { LogOut, Mail, ShieldCheck, Users } from "lucide-react";
+import { BarChart3, LogOut, Mail, ShieldCheck, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, Field, Input } from "@/components/ui/primitives";
@@ -60,6 +60,7 @@ function AdminNav() {
   const path = usePathname();
   const items = [
     { href: "/admin", label: "Users", icon: Users, active: path === "/admin" || path.startsWith("/admin/users") },
+    { href: "/admin/insights", label: "Insights", icon: BarChart3, active: path.startsWith("/admin/insights") },
     { href: "/admin/emails", label: "Email users", icon: Mail, active: path.startsWith("/admin/emails") },
   ];
   return (

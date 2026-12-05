@@ -1,0 +1,443 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Activity, AlertTriangle, CalendarClock, IndianRupee, LogIn, MonitorSmartphone, Users, UserPlus, Crown } from "lucide-react";
+import { Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
+import { Segmented } from "@/components/ui/select";
+import { ErrorState, PageHeader, StatCard } from "@/components/shared/common";
+import { AXIS_LINE, AXIS_TICK, ChartBox, ChartEmpty, ChartTooltip, GRID_STROKE, LegendRow } from "@/components/charts/chart-kit";
+import { api } from "@/lib/api-client";
+import { cn, pluralize } from "@/lib/utils";
+import type { InsightUser, Insights } from "@/lib/server/admin-stats";
+import { relativeTime } from "./admin-shared";
+
+/*
+ * Admin → Insights. Colours: the validated categorical order (blue, orange, aqua,
+ * yellow, magenta, green), each with its own dark-mode step; "Other" is neutral grey;
+ * failed sign-ins use the reserved "critical" status red and are always labelled.
+ * Light mode has four slots under 3:1 contrast, so every chart has a legend or printed values.
+ */
+const VIZ_CSS = `
+.admin-viz{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--other:#9ca3af;--crit:#dc3c3d;
+--h0:hsl(var(--muted));--h1:#cce3fd;--h2:#9dc8f7;--h3:#6aabf1;--h4:#338ced;--h5:#2370cd;--h6:#1757ac;--h7:#0e3d7e}
+.dark .admin-viz{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--other:#6b7280;--crit:#dc3c3d;
+--h1:#0e3d7e;--h2:#0f4a96;--h3:#1757ac;--h4:#1b64be;--h5:#257de0;--h6:#519ced;--h7:#9dc8f7}`;
+const SLOTS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)"];
+const RANGES = [
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "180", label: "6 months" },
+  { value: "365", label: "1 year" },
+];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+const nf = new Intl.NumberFormat("en-IN");
+const rupees = (n: number) => `₹${nf.format(Math.round(n))}`;
+const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+
+export function AdminInsightsView() {
+  const [days, setDays] = useState("30");
+  const q = useQuery({
+    queryKey: ["admin", "insights", days],
+    queryFn: () => api<Insights>(`/api/admin/insights?days=${days}`),
+    placeholderData: keepPreviousData,
+    refetchInterval: 5 * 60_000,
+  });
+  const d = q.data;
+
+  return (
+    <div className="admin-viz">
+      <style>{VIZ_CSS}</style>
+      <PageHeader
+        title="Insights"
+        description={d ? `How people use Totalio · ${longDate(d.from)} – ${longDate(d.to)} (India time)` : "How people use Totalio"}
+      >
+        <Segmented value={days} onChange={setDays} options={RANGES} aria-label="Time range" />
+      </PageHeader>
+
+      {q.error ? (
+        <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      ) : (
+        <div className={cn("space-y-4 transition-opacity sm:space-y-5", q.isFetching && d && "opacity-70")}>
+          {d?.sampled && (
+            <p className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-warning">
+              This range has a lot of activity, so only the most recent 250,000 actions are counted. Pick a shorter range for exact numbers.
+            </p>
+          )}
+
+          {/* Headline numbers */}
+          <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+            <StatCard label="Total users" icon={Users} loading={!d} value={d && nf.format(d.kpis.totalUsers)} sub="all time, demo accounts excluded" />
+            <StatCard label="New users" icon={UserPlus} tone="success" loading={!d} value={d && nf.format(d.kpis.newUsers)} sub="signed up in this range" />
+            <StatCard label="Active users" icon={Activity} tone="sky" loading={!d} value={d && nf.format(d.kpis.activeUsers)} sub={d ? `${d.kpis.activeToday} active today` : ""} />
+            <StatCard label="Sign-ins" icon={LogIn} tone="violet" loading={!d} value={d && nf.format(d.kpis.logins)} sub={d ? `${nf.format(d.kpis.failedLogins)} failed attempts` : ""} />
+            <StatCard label="Actions" icon={CalendarClock} tone="amber" loading={!d} value={d && nf.format(d.kpis.actions)} sub="entries added, edited, imported…" />
+            <StatCard label="Multiple devices" icon={MonitorSmartphone} tone="rose" loading={!d} value={d && nf.format(d.kpis.multiDeviceUsers)} sub="people on 2+ devices" />
+            <StatCard label="Paying users" icon={Crown} tone="amber" loading={!d} value={d && nf.format(d.kpis.paidUsers)} sub="General or Business, right now" />
+            <StatCard label="Revenue" icon={IndianRupee} tone="success" loading={!d} value={d && rupees(d.kpis.revenue)} sub="Razorpay payments in this range" />
+            <StatCard
+              label="Failed sign-ins"
+              icon={AlertTriangle}
+              tone="rose"
+              loading={!d}
+              value={d && nf.format(d.kpis.failedLogins)}
+              sub="wrong passwords and blocked tries"
+              className="col-span-2 lg:col-span-2"
+            />
+          </section>
+
+          {d && (
+            <>
+              <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+                <ChartCard title="New users by date" sub="Sign-ups per day">
+                  <DailyBars data={d.daily} dataKey="signups" name="New users" />
+                </ChartCard>
+                <ChartCard
+                  title="Sign-ins by date"
+                  sub="Successful sign-ins and failed attempts per day"
+                  legend={[
+                    { label: "Sign-ins", color: "var(--s1)" },
+                    { label: "Failed attempts", color: "var(--crit)" },
+                  ]}
+                >
+                  <DailyLines
+                    data={d.daily}
+                    series={[
+                      { key: "logins", name: "Sign-ins", color: "var(--s1)" },
+                      { key: "failed", name: "Failed attempts", color: "var(--crit)", dashed: true },
+                    ]}
+                  />
+                </ChartCard>
+                <ChartCard title="Active users by date" sub="People who added, changed or imported something that day">
+                  <DailyLines data={d.daily} series={[{ key: "activeUsers", name: "Active users", color: "var(--s1)" }]} />
+                </ChartCard>
+                <ChartCard title="Activity by section" sub="Actions per day, by part of the app" legend={d.areas.map((a, i) => ({ label: a, color: areaColor(a, i) }))}>
+                  <StackedDaily data={d.dailyAreas} keys={d.areas} />
+                </ChartCard>
+              </div>
+
+              <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <ChartCard title="When people use Totalio" sub="Actions by weekday and hour (India time). Darker = busier.">
+                  <Heatmap grid={d.heatmap} />
+                </ChartCard>
+                <ChartCard title="What people do" sub="All actions in this range, by section">
+                  <BarList items={d.areaTotals.map((a) => ({ label: a.area, value: a.count }))} empty="No activity in this range" />
+                </ChartCard>
+              </div>
+
+              <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-4">
+                <ChartCard title="Devices" sub="People who signed in, by device type">
+                  <BarList items={d.devices.map((x) => ({ label: x.kind, value: x.users }))} unit="people" empty="No sign-ins in this range" />
+                </ChartCard>
+                <ChartCard title="Devices per person" sub="How many different devices each person used">
+                  <BarList items={d.deviceCounts.map((x) => ({ label: x.devices === "1" ? "1 device" : `${x.devices} devices`, value: x.users }))} unit="people" empty="No sign-ins in this range" />
+                </ChartCard>
+                <ChartCard title="Browsers" sub="People, by browser">
+                  <BarList items={d.browsers.map((x) => ({ label: x.name, value: x.users }))} unit="people" empty="No sign-ins in this range" />
+                </ChartCard>
+                <ChartCard title="Operating systems" sub="People, by system">
+                  <BarList items={d.systems.map((x) => ({ label: x.name, value: x.users }))} unit="people" empty="No sign-ins in this range" />
+                </ChartCard>
+              </div>
+
+              <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
+                <ChartCard title="Sign-in methods" sub="New sessions in this range">
+                  <BarList items={d.methods.map((x) => ({ label: x.method, value: x.count }))} unit="sessions" empty="No sign-ins in this range" />
+                </ChartCard>
+                <ChartCard title="Plans right now" sub="Every account (demo excluded)">
+                  <BarList items={d.plans.map((x) => ({ label: x.plan, value: x.users }))} unit="people" empty="No users yet" />
+                </ChartCard>
+                <ChartCard title="Revenue by month" sub="Razorpay payments, last 12 months (admin-granted access not counted)">
+                  <RevenueBars data={d.revenueByMonth} />
+                </ChartCard>
+              </div>
+
+              <div className="grid gap-4 sm:gap-5 xl:grid-cols-2">
+                <PeopleCard title="Most active" sub="Most actions in this range (frequent usage)" users={d.topActive} metric="actions" />
+                <PeopleCard title="Most frequent sign-ins" sub="Most sign-ins in this range" users={d.topLogins} metric="logins" />
+              </div>
+              <PeopleCard title="Signed in on several devices" sub="People who used 2 or more different devices in this range" users={d.multiDevice} metric="devices" />
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- building blocks ---------- */
+
+/** Fixed colour per area name (colour follows the entity), "Other" is grey. */
+function areaColor(area: string, index: number) {
+  return area === "Other" ? "var(--other)" : SLOTS[index % SLOTS.length];
+}
+
+function ChartCard({ title, sub, legend, children }: { title: string; sub?: string; legend?: { label: string; color: string }[]; children: React.ReactNode }) {
+  return (
+    <Card className="min-w-0 p-4 sm:p-5">
+      <h2 className="text-sm font-semibold">{title}</h2>
+      {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
+      {legend && legend.length > 1 && <LegendRow items={legend} />}
+      <div className="mt-3">{children}</div>
+    </Card>
+  );
+}
+
+const xTicks = (n: number) => Math.max(0, Math.ceil(n / 8) - 1);
+
+function DailyBars({ data, dataKey, name }: { data: Insights["daily"]; dataKey: "signups"; name: string }) {
+  if (!data.some((r) => r[dataKey] > 0)) return <ChartEmpty message="No sign-ups in this range" />;
+  return (
+    <ChartBox>
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+          <XAxis dataKey="date" tickFormatter={shortDate} tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} interval={xTicks(data.length)} />
+          <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+          <Tooltip cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }} content={<ChartTooltip labelFormatter={(l) => longDate(String(l))} />} />
+          <Bar dataKey={dataKey} name={name} fill="var(--s1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartBox>
+  );
+}
+
+function DailyLines({ data, series }: { data: Insights["daily"]; series: { key: keyof Insights["daily"][number]; name: string; color: string; dashed?: boolean }[] }) {
+  if (!data.some((r) => series.some((s) => Number(r[s.key]) > 0))) return <ChartEmpty message="Nothing in this range" />;
+  return (
+    <ChartBox>
+      <ResponsiveContainer>
+        <LineChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+          <XAxis dataKey="date" tickFormatter={shortDate} tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} interval={xTicks(data.length)} />
+          <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+          <Tooltip cursor={{ stroke: "hsl(var(--muted-foreground))", strokeDasharray: "3 3" }} content={<ChartTooltip labelFormatter={(l) => longDate(String(l))} />} />
+          {series.map((s) => (
+            <Line
+              key={s.key}
+              type="monotone"
+              dataKey={s.key}
+              name={s.name}
+              stroke={s.color}
+              strokeWidth={2}
+              strokeDasharray={s.dashed ? "5 4" : undefined}
+              dot={data.length <= 31 ? { r: 2.5, strokeWidth: 0, fill: s.color } : false}
+              activeDot={{ r: 5, strokeWidth: 2, stroke: "hsl(var(--chart-surface))" }}
+            />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+    </ChartBox>
+  );
+}
+
+function StackedDaily({ data, keys }: { data: Insights["dailyAreas"]; keys: string[] }) {
+  if (!keys.length) return <ChartEmpty message="No activity in this range" />;
+  return (
+    <ChartBox>
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+          <XAxis dataKey="date" tickFormatter={(v) => shortDate(String(v))} tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} interval={xTicks(data.length)} />
+          <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+          <Tooltip
+            cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }}
+            content={
+              <ChartTooltip
+                labelFormatter={(l) => longDate(String(l))}
+                footer={(p) => <span className="text-muted-foreground">Total: {nf.format(p.reduce((s, x) => s + Number(x.value ?? 0), 0))}</span>}
+              />
+            }
+          />
+          {keys.map((k, i) => (
+            <Bar key={k} dataKey={k} name={k} stackId="a" fill={areaColor(k, i)} stroke="hsl(var(--chart-surface))" strokeWidth={1} maxBarSize={28} radius={i === keys.length - 1 ? [4, 4, 0, 0] : 0} />
+          ))}
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartBox>
+  );
+}
+
+function RevenueBars({ data }: { data: Insights["revenueByMonth"] }) {
+  if (!data.some((r) => r.amount > 0)) return <ChartEmpty message="No payments in the last 12 months" />;
+  return (
+    <ChartBox>
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+          <XAxis dataKey="month" tickFormatter={monthLabel} tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} />
+          <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={(v) => rupees(Number(v))} width={64} />
+          <Tooltip
+            cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }}
+            content={
+              <ChartTooltip
+                valueFormatter={rupees}
+                labelFormatter={(l, p) => `${monthLabel(String(l))} · ${pluralize(Number(p[0]?.payload?.payments ?? 0), "payment")}`}
+              />
+            }
+          />
+          <Bar dataKey="amount" name="Revenue" fill="var(--s3)" radius={[4, 4, 0, 0]} maxBarSize={36} />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartBox>
+  );
+}
+
+/** Labelled horizontal bars with the number printed (no colour needed to read it). */
+function BarList({ items, unit, empty }: { items: { label: string; value: number }[]; unit?: string; empty: string }) {
+  const max = Math.max(0, ...items.map((i) => i.value));
+  const total = items.reduce((s, i) => s + i.value, 0);
+  if (!max) return <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>;
+  return (
+    <ul className="space-y-2.5">
+      {items.map((i) => (
+        <li key={i.label} title={`${i.label}: ${nf.format(i.value)}${unit ? ` ${unit}` : ""} (${Math.round((i.value / total) * 100)}%)`}>
+          <div className="flex items-baseline justify-between gap-2 text-xs">
+            <span className="min-w-0 truncate font-medium">{i.label}</span>
+            <span className="tabular shrink-0 text-muted-foreground">
+              <span className="font-semibold text-foreground">{nf.format(i.value)}</span> · {Math.round((i.value / total) * 100)}%
+            </span>
+          </div>
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full" style={{ width: `${Math.max(2, (i.value / max) * 100)}%`, backgroundColor: "var(--s1)" }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Weekday × hour grid, one blue ramp (sequential): light = quiet, dark = busy. */
+function Heatmap({ grid }: { grid: number[][] }) {
+  const max = Math.max(0, ...grid.flat());
+  const [hover, setHover] = useState<{ day: number; hour: number } | null>(null);
+  const busiest = useMemo(() => {
+    let best = { day: 0, hour: 0, v: -1 };
+    grid.forEach((row, day) => row.forEach((v, hour) => v > best.v && (best = { day, hour, v })));
+    return best;
+  }, [grid]);
+  if (!max) return <ChartEmpty message="No activity in this range" />;
+  const step = (v: number) => (v === 0 ? 0 : Math.min(7, 1 + Math.floor((v / max) * 6.999)));
+  const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
+  const shown = hover ?? null;
+  return (
+    <div>
+      <div className="overflow-x-auto scrollbar-thin">
+        <table className="w-full min-w-[560px] border-separate" style={{ borderSpacing: 2 }} aria-label="Actions by weekday and hour">
+          <thead>
+            <tr>
+              <th />
+              {Array.from({ length: 24 }, (_, h) => (
+                <th key={h} scope="col" className="pb-1 text-[10px] font-normal text-muted-foreground">
+                  {h % 3 === 0 ? hourLabel(h) : ""}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {grid.map((row, day) => (
+              <tr key={day}>
+                <th scope="row" className="pr-2 text-left text-[11px] font-normal text-muted-foreground">
+                  {WEEKDAYS[day]}
+                </th>
+                {row.map((v, hour) => (
+                  <td
+                    key={hour}
+                    onMouseEnter={() => setHover({ day, hour })}
+                    onMouseLeave={() => setHover(null)}
+                    title={`${WEEKDAYS[day]} ${hourLabel(hour)}–${hourLabel((hour + 1) % 24)}: ${nf.format(v)} actions`}
+                    className={cn("h-6 rounded-[4px] transition-shadow", hover?.day === day && hover?.hour === hour && "ring-2 ring-foreground/60")}
+                    style={{ backgroundColor: `var(--h${step(v)})` }}
+                  >
+                    <span className="sr-only">{v}</span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <p className="min-h-4">
+          {shown ? (
+            <>
+              <span className="font-medium text-foreground">
+                {WEEKDAYS[shown.day]} {hourLabel(shown.hour)}–{hourLabel((shown.hour + 1) % 24)}
+              </span>
+              : {nf.format(grid[shown.day][shown.hour])} actions
+            </>
+          ) : (
+            <>
+              Busiest: <span className="font-medium text-foreground">{WEEKDAYS[busiest.day]} {hourLabel(busiest.hour)}</span> ({nf.format(busiest.v)} actions)
+            </>
+          )}
+        </p>
+        <span className="flex items-center gap-1">
+          Quiet
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((s) => (
+            <span key={s} className="h-3 w-3 rounded-[3px]" style={{ backgroundColor: `var(--h${s})` }} />
+          ))}
+          Busy
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function PeopleCard({ title, sub, users, metric }: { title: string; sub: string; users: InsightUser[]; metric: "actions" | "logins" | "devices" }) {
+  return (
+    <Card className="min-w-0 overflow-hidden">
+      <div className="border-b px-4 py-3 sm:px-5">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
+      </div>
+      {!users.length ? (
+        <p className="px-4 py-8 text-center text-sm text-muted-foreground">No one yet in this range</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Person</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-right">Sign-ins</TableHead>
+                <TableHead className="text-right">Active days</TableHead>
+                <TableHead>{metric === "devices" ? "Devices" : "Devices used"}</TableHead>
+                <TableHead>Last active</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {users.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell className="max-w-[220px]">
+                    <Link href={`/admin/users/${u.id}`} className="block truncate font-medium hover:underline">
+                      {u.name || u.email}
+                    </Link>
+                    <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
+                  </TableCell>
+                  <TableCell className={cn("tabular text-right", metric === "actions" && "font-semibold")}>{nf.format(u.actions)}</TableCell>
+                  <TableCell className={cn("tabular text-right", metric === "logins" && "font-semibold")}>{nf.format(u.logins)}</TableCell>
+                  <TableCell className="tabular text-right">{u.activeDays}</TableCell>
+                  <TableCell className="max-w-[260px] text-xs">
+                    {metric === "devices" ? (
+                      <span className="text-foreground">{u.deviceList.join(" · ")}</span>
+                    ) : (
+                      <span className="text-muted-foreground">{u.devices || "—"}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{u.lastSeen ? relativeTime(u.lastSeen) : "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </Card>
+  );
+}
