@@ -18,6 +18,12 @@ import { cn } from "@/lib/utils";
 
 const KEY = ["admin", "notices"];
 
+/** "Show until" can't be before now or before "Show from" (five minutes after it at the least). */
+function untilMin(startsAt: string) {
+  const from = startsAt ? new Date(startsAt).getTime() + 300_000 : 0;
+  return new Date(Math.max(Date.now(), Number.isNaN(from) ? 0 : from));
+}
+
 const TONES: { value: NoticeTone; label: string }[] = [
   { value: "festival", label: "Festival wish" },
   { value: "info", label: "Information" },
@@ -248,7 +254,7 @@ export function AdminMessagesView() {
             <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
               <div className="order-1 space-y-5">
                 <Field label="Type">
-                  <Segmented ariaLabel="Type" value={draft.tone} onChange={(tone) => set({ tone })} options={TONES} />
+                  <Segmented fill ariaLabel="Type" value={draft.tone} onChange={(tone) => set({ tone })} options={TONES} />
                 </Field>
                 <Field
                   label="Background colour"
@@ -358,6 +364,7 @@ export function AdminMessagesView() {
                 </Field>
                 <Field label="Who can see it" hint={audienceHint}>
                   <Segmented
+                    fill
                     ariaLabel="Who can see it"
                     value={draft.audience}
                     onChange={(audience) => set({ audience })}
@@ -411,10 +418,26 @@ export function AdminMessagesView() {
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Show from" htmlFor="notice-from" hint="Empty = straight away">
-                    <DateTimeField id="notice-from" value={draft.startsAt} onChange={(startsAt) => set({ startsAt })} placeholder="Straight away" min={new Date()} />
+                    <DateTimeField
+                      id="notice-from"
+                      value={draft.startsAt}
+                      onChange={(startsAt) => {
+                        // An end that's no longer after the start moves to keep the same length (or a day by default).
+                        const from = startsAt ? new Date(startsAt).getTime() : null;
+                        const until = draft.endsAt ? new Date(draft.endsAt).getTime() : null;
+                        if (from !== null && until !== null && until <= from) {
+                          const before = draft.startsAt ? new Date(draft.startsAt).getTime() : Date.now();
+                          const length = until > before ? until - before : 86_400_000;
+                          return set({ startsAt, endsAt: toLocalInput(new Date(from + length)) });
+                        }
+                        set({ startsAt });
+                      }}
+                      placeholder="Straight away"
+                      min={new Date()}
+                    />
                   </Field>
                   <Field label="Show until" htmlFor="notice-until" required>
-                    <DateTimeField id="notice-until" value={draft.endsAt} onChange={(endsAt) => set({ endsAt })} clearable={false} min={new Date()} />
+                    <DateTimeField id="notice-until" value={draft.endsAt} onChange={(endsAt) => set({ endsAt })} clearable={false} min={untilMin(draft.startsAt)} />
                   </Field>
                 </div>
                 <div className="-mt-2 flex flex-wrap items-center gap-1.5">

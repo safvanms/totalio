@@ -25,6 +25,7 @@ import { useTerms, type Terms } from "@/hooks/use-terms";
 import { VaultGate, VaultHeaderMark, useVaultReady } from "@/components/vault/vault-gate";
 import { NoticeBanners } from "@/components/shared/notice-banners";
 import type { PublicNotice } from "@/lib/notices";
+import { PageSkeleton, type PageSkeletonKind } from "@/components/shared/page-skeleton";
 
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
 
@@ -74,18 +75,42 @@ const matches = (path: string, href: string) => path === href || path.startsWith
 function useActive() {
   const pathname = usePathname();
   const pending = useNavStore((s) => s.pending);
-  const current = pending ?? pathname;
+  const current = pending?.split("#")[0] ?? pathname;
   return (href: string) => matches(current, href);
 }
 
+/** The loading screen for each page, shown the moment its link is clicked. */
+const SKELETONS: [string, PageSkeletonKind][] = [
+  ["/dashboard", "dashboard"],
+  ["/cash", "cash"],
+  ["/expenses", "list"],
+  ["/categories", "cards"],
+  ["/formula-builder", "builder"],
+  ["/reports", "reports"],
+  ["/settings", "form"],
+];
+
+/**
+ * Switches to the clicked page straight away: while the server sends it, its
+ * skeleton replaces the old page (then the page's own skeletons cover its data).
+ */
+function AppPage({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const pending = useNavStore((s) => s.pending);
+  const target = pending?.split("#")[0];
+  const kind = target && target !== pathname ? SKELETONS.find(([h]) => target === h)?.[1] : undefined;
+  return kind ? <PageSkeleton kind={kind} /> : <>{children}</>;
+}
+
 /** Marks a tapped link as active right away (plain clicks only, not "open in new tab"). */
-function useTap() {
+export function useTap() {
   const pathname = usePathname();
   const setPending = useNavStore((s) => s.setPending);
   return (href: string) => (e: React.MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if (pathname === href) return;
+    if (pathname === href.split("#")[0]) return;
     setPending(href);
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
     // Safety net if the navigation is cancelled: don't keep a stale tab highlighted.
     window.setTimeout(() => useNavStore.getState().pending === href && setPending(null), 15000);
   };
@@ -93,9 +118,11 @@ function useTap() {
 
 function Brand({ compact }: { compact?: boolean }) {
   const t = useTerms();
+  const tap = useTap();
   return (
     <Link
       href="/dashboard"
+      onClick={tap("/dashboard")}
       className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={`${t.appName} home`}
     >
@@ -423,7 +450,9 @@ export function AppShell({ children, notices = [] }: { children: React.ReactNode
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{planLocked && plan ? <Paywall plan={plan} /> : <VaultGate>{children}</VaultGate>}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{planLocked && plan ? <Paywall plan={plan} /> : <VaultGate>
+            <AppPage>{children}</AppPage>
+          </VaultGate>}</main>
       </div>
       <CompactBarWatcher />
       <BottomBar />

@@ -1,7 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, ChevronDown, BarChart3, Banknote, Calculator, Check, FileSpreadsheet, HandCoins, Landmark, Gamepad2, LogIn, MoreHorizontal, Plane, ShoppingBag, Sparkles, Smartphone, UtensilsCrossed } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  BarChart3,
+  Banknote,
+  Calculator,
+  Camera,
+  Check,
+  FileSpreadsheet,
+  FileText,
+  HandCoins,
+  Landmark,
+  Gamepad2,
+  LogIn,
+  MoreHorizontal,
+  PenLine,
+  Plane,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Smartphone,
+  UtensilsCrossed,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { getCurrentUser } from "@/lib/server/auth";
@@ -48,6 +70,10 @@ function faqs(priceLine: string, hasFree: boolean) {
       a: hasFree
         ? `You can start free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries. After that it's ${priceLine}, a one-time payment with no auto-renewal.`
         : `${SITE.name} costs ${priceLine}, a one-time payment with no auto-renewal.`,
+    },
+    {
+      q: "Can I add expenses from a bill or a bank statement?",
+      a: `Yes. Take a photo of a bill or pick an image or PDF, and ${SITE.name} fills in the amount, date and shop, as one total or item by item. On the General and Business plans you can also upload a PDF, Excel or CSV statement from your bank to add months of expenses at once. Bills and statements are read on your device and never uploaded.`,
     },
     {
       q: "Can I track cash and bank accounts separately?",
@@ -118,7 +144,7 @@ const FEATURES = [
 
 const STEPS = [
   { n: 1, title: "Create your account", text: "Sign up with email or Google in under a minute." },
-  { n: 2, title: "Add money and expenses", text: "Add your income, then log expenses as they happen." },
+  { n: 2, title: "Add money and expenses", text: "Add your income, then snap bills, upload a statement or type expenses as they happen." },
   { n: 3, title: "See the picture", text: "Your dashboard shows balances, top categories and trends." },
 ];
 
@@ -141,7 +167,7 @@ function Preview() {
     { h: 12, c: "#94a3b8", p: "5%", name: "Others", icon: MoreHorizontal },
   ];
   return (
-    <div className="relative mx-auto w-full max-w-md" aria-hidden>
+    <div className="relative mx-auto w-full max-w-md pb-10" aria-hidden>
       <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-violet-500/20 via-indigo-500/10 to-transparent blur-2xl" />
       <div className="rounded-3xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 p-5 text-white shadow-xl shadow-violet-600/25">
         <p className="text-sm text-white/80">Total Balance</p>
@@ -185,7 +211,130 @@ function Preview() {
           ))}
         </div>
       </div>
+
+      {/* What just happened: a bill was read, a statement was imported */}
+      <div className="absolute -top-5 right-1 flex animate-float items-center gap-2.5 rounded-2xl border bg-card/95 py-2 pl-2 pr-3.5 shadow-elevated backdrop-blur sm:-right-8">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+          <Camera className="h-4 w-4" />
+        </span>
+        <div className="leading-tight">
+          <p className="text-[11px] font-semibold">Bill read · 3 items</p>
+          <p className="text-[10px] text-muted-foreground">₹1,240 added to Food</p>
+        </div>
+      </div>
+      <div className="absolute bottom-0 left-0 flex animate-float items-center gap-2.5 rounded-2xl border bg-card/95 py-2 pl-2 pr-3.5 shadow-elevated backdrop-blur [animation-delay:-2.5s] sm:-left-8">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
+          <FileText className="h-4 w-4" />
+        </span>
+        <div className="leading-tight">
+          <p className="text-[11px] font-semibold">Statement imported</p>
+          <p className="text-[10px] text-muted-foreground">42 expenses from SBI · March</p>
+        </div>
+      </div>
     </div>
+  );
+}
+
+/** The three ways to add expenses, each with a small picture of it. */
+function AddWays() {
+  return (
+    <section className="relative overflow-hidden border-t" aria-labelledby="add-title">
+      <div className="pointer-events-none absolute left-1/2 top-0 h-72 w-[40rem] -translate-x-1/2 rounded-full bg-violet-500/10 blur-3xl" aria-hidden />
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+        <p className="text-center text-xs font-semibold uppercase tracking-widest text-primary">No more typing every expense</p>
+        <h2 id="add-title" className="mt-2 text-balance text-center text-2xl font-semibold tracking-tight sm:text-3xl">
+          Add expenses in seconds
+        </h2>
+        <p className="mx-auto mt-3 max-w-xl text-balance text-center text-muted-foreground">Take a photo of a bill, upload your bank statement, or type a few in a row. Check them, and save.</p>
+
+        <ul className="mt-10 grid gap-4 md:grid-cols-3">
+          {/* Bill */}
+          <li className="group flex flex-col rounded-3xl border bg-card p-5 shadow-elevated transition hover:-translate-y-0.5 hover:border-emerald-500/40 sm:p-6">
+            <div className="relative mx-auto h-40 w-full max-w-[15rem] overflow-hidden rounded-2xl border bg-gradient-to-b from-muted/60 to-muted/20 p-4" aria-hidden>
+              <div className="mx-auto w-32 rounded-md bg-background p-3 shadow-sm">
+                <p className="text-center text-[9px] font-bold tracking-wide">CAFE MADRAS</p>
+                {[
+                  ["Masala dosa", "120"],
+                  ["Filter coffee", "40"],
+                  ["Idli (2)", "60"],
+                ].map(([a, b]) => (
+                  <p key={a} className="mt-1 flex justify-between text-[8px] text-muted-foreground">
+                    <span>{a}</span>
+                    <span>{b}</span>
+                  </p>
+                ))}
+                <p className="mt-1.5 flex justify-between border-t border-dashed pt-1 text-[9px] font-bold">
+                  <span>TOTAL</span>
+                  <span>₹220</span>
+                </p>
+              </div>
+              <span className="absolute inset-x-6 h-0.5 animate-scan rounded-full bg-emerald-500 shadow-[0_0_12px_2px_rgba(16,185,129,0.6)] motion-reduce:hidden" />
+            </div>
+            <span className="mt-5 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <Camera className="h-5 w-5" />
+            </span>
+            <h3 className="mt-3 font-semibold">Snap a bill</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              Take a photo or pick a bill (image or PDF). The amount, date and shop are filled in for you, as one total or item by item.
+            </p>
+          </li>
+
+          {/* Statement */}
+          <li className="group flex flex-col rounded-3xl border bg-card p-5 shadow-elevated transition hover:-translate-y-0.5 hover:border-sky-500/40 sm:p-6">
+            <div className="mx-auto flex h-40 w-full max-w-[15rem] flex-col justify-center gap-1.5 rounded-2xl border bg-gradient-to-b from-muted/60 to-muted/20 p-4" aria-hidden>
+              {[
+                ["Swiggy", "₹386", "2 Mar"],
+                ["Uber", "₹212", "3 Mar"],
+                ["Amazon", "₹1,499", "5 Mar"],
+                ["Electricity", "₹940", "8 Mar"],
+              ].map(([a, b, c], i) => (
+                <div key={a} className="flex items-center gap-2 rounded-lg bg-background px-2.5 py-1.5 text-[10px] shadow-sm">
+                  <Check className="h-3 w-3 shrink-0 text-sky-500" style={{ opacity: 1 - i * 0.15 }} />
+                  <span className="font-medium">{a}</span>
+                  <span className="rounded bg-muted px-1 text-[9px] text-muted-foreground">{c}</span>
+                  <span className="ml-auto font-semibold">{b}</span>
+                </div>
+              ))}
+            </div>
+            <span className="mt-5 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
+              <FileText className="h-5 w-5" />
+            </span>
+            <h3 className="mt-3 font-semibold">Upload your bank statement</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              Add a PDF, Excel or CSV statement from your bank and bring in months of spending and money in at once. Even password-protected PDFs.
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">On the General and Business plans.</p>
+          </li>
+
+          {/* Type */}
+          <li className="group flex flex-col rounded-3xl border bg-card p-5 shadow-elevated transition hover:-translate-y-0.5 hover:border-violet-500/40 sm:p-6">
+            <div className="mx-auto flex h-40 w-full max-w-[15rem] flex-col justify-center gap-1.5 rounded-2xl border bg-gradient-to-b from-muted/60 to-muted/20 p-4" aria-hidden>
+              {[
+                ["Groceries", "₹640"],
+                ["Auto", "₹80"],
+                ["Movie", "₹450"],
+              ].map(([a, b]) => (
+                <div key={a} className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-[10px]">
+                  <span className="flex-1 font-medium">{a}</span>
+                  <span className="font-semibold">{b}</span>
+                </div>
+              ))}
+              <div className="mt-1 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-600 py-1.5 text-center text-[10px] font-semibold text-white">Add 3 expenses</div>
+            </div>
+            <span className="mt-5 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
+              <PenLine className="h-5 w-5" />
+            </span>
+            <h3 className="mt-3 font-semibold">Or type a few at once</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Add several expenses in one go, each with its own category and where you paid from: cash or a bank.</p>
+          </li>
+        </ul>
+
+        <p className="mx-auto mt-8 flex max-w-xl items-start justify-center gap-2 text-balance text-center text-sm text-muted-foreground">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+          Bills and statements are read right on your device. They&apos;re never uploaded or shared.
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -236,7 +385,7 @@ export default async function LandingPage() {
                 Every expense, <span className="bg-gradient-to-r from-indigo-500 to-violet-600 bg-clip-text text-transparent">totalled</span> the way you think.
               </h1>
               <p className="mx-auto mt-5 max-w-xl text-balance text-base text-muted-foreground sm:text-lg lg:mx-0">
-                {SITE.name} is an AI-powered personal expense tracker. Add your income, log what you spend, and always know what&apos;s left in cash and in each bank, with smart insights on where your money goes.
+                Snap a bill or upload your bank statement, and {SITE.name} adds the expenses for you. Always know what&apos;s left in cash and in each bank, with smart insights on where your money goes.
               </p>
               <div className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center lg:justify-start">
                 <Button asChild size="lg" className="w-full px-3 sm:w-auto sm:px-8">
@@ -257,10 +406,23 @@ export default async function LandingPage() {
                   Free for your first {FREE_DAYS} days and {FREE_ENTRIES} entries. Then {priceLine}.
                 </p>
               )}
+              <ul className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground lg:justify-start">
+                {[
+                  { icon: Camera, t: "Bills read in seconds" },
+                  { icon: ShieldCheck, t: "Read on your device" },
+                  { icon: Smartphone, t: "Phone, tablet or computer" },
+                ].map((x) => (
+                  <li key={x.t} className="inline-flex items-center gap-1.5">
+                    <x.icon className="h-3.5 w-3.5 text-primary" /> {x.t}
+                  </li>
+                ))}
+              </ul>
             </div>
             <Preview />
           </div>
         </section>
+
+        <AddWays />
 
         {/* Features */}
         <section className="border-t bg-muted/30">
@@ -331,29 +493,33 @@ export default async function LandingPage() {
         </section>
 
         {/* Pricing teaser + CTA */}
-        <section className="border-t bg-muted/30">
-          <div className="mx-auto max-w-3xl px-4 py-14 text-center sm:px-6 sm:py-20">
-            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-              <Smartphone className="h-6 w-6" />
-            </span>
-            <h2 className="mt-5 text-balance text-2xl font-semibold tracking-tight sm:text-3xl">{offers.length > 1 ? `Simple plans, ${priceLine}` : `One simple plan: ${priceLine}`}</h2>
-            <ul className="mx-auto mt-6 grid max-w-lg gap-2 text-left text-sm sm:grid-cols-2">
-              {["Unlimited expenses & categories", "Cash and bank balances", "Charts and reports", "No auto-renewal"].map((x) => (
-                <li key={x} className="flex gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> {x}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center">
-              <Button asChild size="lg" className="w-full px-3 sm:w-auto sm:px-8">
-                <Link href="/signup">
-                  <span className="sm:hidden">Sign up free</span>
-                  <span className="hidden sm:inline">Create your free account</span> <ArrowRight />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="w-full px-3 sm:w-auto sm:px-8">
-                <Link href="/pricing">See pricing</Link>
-              </Button>
+        <section className="border-t">
+          <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 sm:py-20">
+            <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-indigo-700 via-violet-600 to-fuchsia-600 px-5 py-10 text-center text-white shadow-xl shadow-violet-600/25 sm:px-10 sm:py-14">
+              <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/10 blur-2xl" aria-hidden />
+              <div className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-amber-300/20 blur-3xl" aria-hidden />
+              <h2 className="relative text-balance text-2xl font-semibold tracking-tight sm:text-4xl">Take charge of your money today</h2>
+              <p className="relative mx-auto mt-3 max-w-lg text-balance text-sm text-white/85 sm:text-base">
+                {offers.length > 1 ? `Simple plans, ${priceLine}.` : `One simple plan: ${priceLine}.`} {hasFree ? `Try it free for ${FREE_DAYS} days first.` : ""}
+              </p>
+              <ul className="relative mx-auto mt-6 grid max-w-xl gap-2 text-left text-sm sm:grid-cols-2">
+                {["Add expenses from bills and statements", "Cash and bank balances", "Charts and reports", "No auto-renewal"].map((x) => (
+                  <li key={x} className="flex gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" /> {x}
+                  </li>
+                ))}
+              </ul>
+              <div className="relative mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center">
+                <Button asChild size="lg" className="w-full bg-white px-3 text-violet-700 shadow-lg hover:bg-white/90 sm:w-auto sm:px-8">
+                  <Link href="/signup">
+                    <span className="sm:hidden">Sign up free</span>
+                    <span className="hidden sm:inline">Create your free account</span> <ArrowRight />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-white/10 px-3 text-white hover:bg-white/20 hover:text-white sm:w-auto sm:px-8">
+                  <Link href="/pricing">See pricing</Link>
+                </Button>
+              </div>
             </div>
           </div>
         </section>

@@ -146,26 +146,31 @@ export function Segmented<T extends string>({
   className,
   size = "sm",
   ariaLabel,
+  fill = false,
 }: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: React.ReactNode }[];
+  options: { value: T; label: React.ReactNode; disabled?: boolean }[];
   className?: string;
   size?: "sm" | "xs";
   ariaLabel?: string;
+  /** Stretch to the full width, every option getting an equal share. */
+  fill?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5 scrollbar-thin", className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn(fill ? "flex w-full" : "inline-flex max-w-full", "items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5 scrollbar-thin", className)}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cn(
-            "whitespace-nowrap rounded-md font-medium text-muted-foreground transition-all hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "whitespace-nowrap rounded-md font-medium text-muted-foreground transition-all hover:text-foreground disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             size === "sm" ? "h-9 px-3 text-[13px] sm:h-8" : "h-8 px-2.5 text-xs sm:h-7",
+            fill && "inline-flex flex-1 basis-0 items-center justify-center",
             value === o.value && "bg-card text-foreground shadow-sm dark:bg-white/[0.12]",
           )}
         >

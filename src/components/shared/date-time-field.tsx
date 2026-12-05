@@ -51,7 +51,7 @@ export function DateTimeField({
   placeholder?: string;
   /** Show × to empty the field */
   clearable?: boolean;
-  /** Days before this can't be picked */
+  /** Nothing before this moment can be picked (earlier days, and earlier times on its day) */
   min?: Date;
   className?: string;
   invalid?: boolean;
@@ -60,12 +60,16 @@ export function DateTimeField({
   const current = parse(value);
   const [draft, setDraft] = useState<Date>(() => current ?? new Date());
 
+  // The earliest pickable moment, rounded up to the next 5 minutes (the minute list's steps).
+  const floor = min ? new Date(Math.ceil(min.getTime() / 300_000) * 300_000) : null;
+  const atLeastFloor = (d: Date) => (floor && d < floor ? new Date(floor) : d);
+
   const openPicker = (o: boolean) => {
     if (o) {
-      const base = current ?? new Date();
+      const base = current ? new Date(current) : new Date();
       // New values start at the next 5 minutes.
       if (!current) base.setMinutes(Math.ceil(base.getMinutes() / 5) * 5, 0, 0);
-      setDraft(base);
+      setDraft(atLeastFloor(base));
     }
     setOpen(o);
   };
@@ -75,14 +79,24 @@ export function DateTimeField({
   const h12 = String(h24 % 12 || 12);
   const minute = pad(draft.getMinutes());
   const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
+  // A change that lands before the earliest moment moves up to it (e.g. picking its day keeps the time valid).
   const update = (f: (d: Date) => void) =>
     setDraft((d) => {
       const x = new Date(d);
       f(x);
-      return x;
+      return atLeastFloor(x);
     });
 
-  const minDay = min ? new Date(min.getFullYear(), min.getMonth(), min.getDate()) : undefined;
+  const minDay = floor ? new Date(floor.getFullYear(), floor.getMonth(), floor.getDate()) : undefined;
+  // On the earliest day, hours, minutes and AM/PM before that moment are greyed out.
+  const tooEarly = (set: (d: Date) => void) => {
+    if (!floor) return false;
+    const x = new Date(draft);
+    set(x);
+    return x < floor;
+  };
+  const hourFor = (h: string, isPm = pm) => (Number(h) % 12) + (isPm ? 12 : 0);
+  const hourTooEarly = (h: string) => tooEarly((x) => x.setHours(hourFor(h), 59));
 
   return (
     <Popover open={open} onOpenChange={openPicker}>
@@ -125,13 +139,13 @@ export function DateTimeField({
         />
         <div className="mt-2 flex flex-wrap items-center gap-2 border-t px-1 pt-3">
           <span className="mr-1 text-xs font-medium text-muted-foreground">Time</span>
-          <Select value={h12} onValueChange={(h) => update((x) => x.setHours((Number(h) % 12) + (pm ? 12 : 0)))}>
+          <Select value={h12} onValueChange={(h) => update((x) => x.setHours(hourFor(h)))}>
             <SelectTrigger className="h-9 w-[4.25rem]" aria-label="Hour">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {HOURS.map((h) => (
-                <SelectItem key={h} value={h}>
+                <SelectItem key={h} value={h} disabled={hourTooEarly(h)}>
                   {h}
                 </SelectItem>
               ))}
@@ -144,7 +158,7 @@ export function DateTimeField({
             </SelectTrigger>
             <SelectContent>
               {minutes.map((m) => (
-                <SelectItem key={m} value={m}>
+                <SelectItem key={m} value={m} disabled={tooEarly((x) => x.setMinutes(Number(m)))}>
                   {m}
                 </SelectItem>
               ))}
@@ -156,7 +170,7 @@ export function DateTimeField({
             value={pm ? "pm" : "am"}
             onChange={(v) => update((x) => x.setHours((x.getHours() % 12) + (v === "pm" ? 12 : 0)))}
             options={[
-              { value: "am", label: "AM" },
+              { value: "am", label: "AM", disabled: tooEarly((x) => x.setHours(11, 59)) /* even 11:59 am is too early */ },
               { value: "pm", label: "PM" },
             ]}
           />
@@ -169,6 +183,7 @@ export function DateTimeField({
             </Button>
             <Button
               size="sm"
+              disabled={!!floor && draft < floor}
               onClick={() => {
                 onChange(toValue(draft));
                 setOpen(false);

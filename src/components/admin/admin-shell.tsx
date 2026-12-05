@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useNavStore } from "@/stores/nav-store";
 import { BarChart3, LogOut, Mail, Megaphone, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Card, Field, Input } from "@/components/ui/primitives";
+import { Card, Field, Input, Skeleton } from "@/components/ui/primitives";
 import { PasswordInput } from "@/components/auth/auth-forms";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { api, errorMessage } from "@/lib/api-client";
@@ -52,14 +53,94 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pb-32 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pb-32 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">
+        <AdminPage>{children}</AdminPage>
+      </main>
       <BottomNav />
+      <AdminRouting />
     </div>
   );
 }
 
+/** The page area's placeholder while a page is on its way (also app/admin/loading.tsx). */
+export function AdminPageSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading">
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-4 w-full max-w-md" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-24 rounded-2xl" />
+        ))}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Skeleton className="h-72 rounded-2xl" />
+        <Skeleton className="h-72 rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Clicking a tab switches at once: the skeleton replaces the old page straight away,
+ * whether or not the new page was loaded ahead, and the page's own skeletons take over
+ * once it arrives and fetches its data.
+ */
+function AdminPage({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const pending = useNavStore((s) => s.pending);
+  const switching = !!pending && pending.startsWith("/admin") && pending !== pathname;
+  return switching ? <AdminPageSkeleton /> : <>{children}</>;
+}
+
+const ADMIN_PAGES = ["/admin", "/admin/insights", "/admin/messages", "/admin/emails", "/admin/site"];
+
+/**
+ * Like the app: loads every admin page in the background once this one is idle,
+ * so a click switches straight away (the page's skeleton shows while its data loads).
+ * Also clears the "just clicked" tab once the page has arrived, and starts it at the top.
+ */
+function AdminRouting() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const setPending = useNavStore((s) => s.setPending);
+  useEffect(() => {
+    const run = () => ADMIN_PAGES.forEach((h) => router.prefetch(h));
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    const first = w.requestIdleCallback ? w.requestIdleCallback(run) : window.setTimeout(run, 1200);
+    const again = window.setInterval(run, 150_000);
+    return () => {
+      window.clearInterval(again);
+      if (!w.requestIdleCallback) window.clearTimeout(first);
+    };
+  }, [router]);
+  useEffect(() => {
+    setPending(null);
+  }, [pathname, setPending]);
+  return null;
+}
+
+/** Marks a clicked tab as active right away (plain clicks only, not "open in new tab"). */
+function useTap() {
+  const pathname = usePathname();
+  const setPending = useNavStore((s) => s.setPending);
+  return (href: string) => (e: React.MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (pathname === href) return;
+    setPending(href);
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+    // Safety net if the navigation is cancelled: don't keep a stale tab highlighted.
+    window.setTimeout(() => useNavStore.getState().pending === href && setPending(null), 15000);
+  };
+}
+
 function useAdminNav() {
-  const path = usePathname();
+  const pathname = usePathname();
+  const pending = useNavStore((s) => s.pending);
+  // The tab just clicked shows as active at once, before its page arrives.
+  const path = pending?.startsWith("/admin") ? pending : pathname;
   return [
     { href: "/admin", label: "Users", icon: Users, active: path === "/admin" || path.startsWith("/admin/users") },
     { href: "/admin/insights", label: "Insights", icon: BarChart3, active: path.startsWith("/admin/insights") },
@@ -71,12 +152,14 @@ function useAdminNav() {
 
 function TopNav() {
   const items = useAdminNav();
+  const tap = useTap();
   return (
     <nav aria-label="Admin" className="ml-2 hidden items-center gap-1 md:flex lg:ml-4">
       {items.map((i) => (
         <Link
           key={i.href}
           href={i.href}
+          onClick={tap(i.href)}
           aria-current={i.active ? "page" : undefined}
           aria-label={i.label}
           title={i.label}
@@ -95,6 +178,7 @@ function TopNav() {
 /** Phones: floating glass tab bar, like the app's. */
 function BottomNav() {
   const items = useAdminNav();
+  const tap = useTap();
   const index = items.findIndex((i) => i.active);
   return (
     <>
@@ -124,6 +208,7 @@ function BottomNav() {
               <Link
                 key={i.href}
                 href={i.href}
+                onClick={tap(i.href)}
                 aria-current={i.active ? "page" : undefined}
                 aria-label={i.label}
                 className={cn(

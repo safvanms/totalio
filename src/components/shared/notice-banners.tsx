@@ -146,16 +146,31 @@ export function NoticeItem({
       style={style}
       className={cn(
         "flex animate-fade-in items-start gap-2.5 text-[13px] leading-snug",
-        variant === "bar" ? cn("px-4 py-2.5 sm:px-6 lg:px-8", t.bar) : cn("rounded-xl border px-3.5 py-3 text-sm", t.card),
+        variant === "bar" ? cn("items-center px-4 py-2.5 sm:px-6 lg:px-8", t.bar) : cn("rounded-xl border px-3.5 py-3 text-sm", t.card),
         className,
       )}
     >
       <Icon className={cn("mt-px h-4 w-4 shrink-0", variant === "card" && !custom && CARD_ICON[n.tone])} style={variant === "card" && custom ? { color: custom } : undefined} />
-      <p className={cn("min-w-0 flex-1 whitespace-pre-line break-words", variant === "bar" && "sm:text-center")}>
-        {n.title && <strong className="font-semibold">{n.title}</strong>}
-        {n.title && <span aria-hidden className="mx-1.5 opacity-60">·</span>}
-        <Linked text={n.message} />
-      </p>
+      {variant === "bar" ? (
+        // Phones: title on top, message under it, both centred. Wider screens: one line, "Title · message".
+        <p className="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center sm:flex-row sm:justify-center sm:gap-x-1.5 sm:gap-y-0">
+          {n.title && <strong className="break-words font-semibold sm:max-w-[45%] sm:shrink-0">{n.title}</strong>}
+          {n.title && (
+            <span aria-hidden className="hidden shrink-0 opacity-60 sm:inline">
+              ·
+            </span>
+          )}
+          <span className="min-w-0 whitespace-pre-line break-words">
+            <Linked text={n.message} />
+          </span>
+        </p>
+      ) : (
+        <p className="min-w-0 flex-1 whitespace-pre-line break-words">
+          {n.title && <strong className="font-semibold">{n.title}</strong>}
+          {n.title && <span aria-hidden className="mx-1.5 opacity-60">·</span>}
+          <Linked text={n.message} />
+        </p>
+      )}
       {onClose && (
         <button
           type="button"

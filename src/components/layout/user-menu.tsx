@@ -17,6 +17,7 @@ import { exitDemo } from "./demo";
 import { BusinessBadge } from "@/components/billing/business-badge";
 import { useTerms } from "@/hooks/use-terms";
 import { forgetKey } from "@/lib/vault/key-store";
+import { useTap } from "./app-shell";
 
 export async function signOut(reason = "signedout") {
   await api("/api/auth/logout", { method: "POST" });
@@ -30,6 +31,7 @@ export function UserMenu() {
   const user = useUser();
   const t = useTerms();
   const [busy, setBusy] = useState(false);
+  const tap = useTap();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -44,7 +46,7 @@ export function UserMenu() {
       <DropdownMenuContent align="end" className="w-64">
         {/* Name + email open the account settings. */}
         <DropdownMenuItem asChild className="block py-2">
-          <Link href="/settings#account" aria-label={`Account settings for ${user.name}`}>
+          <Link href="/settings#account" onClick={tap("/settings#account")} aria-label={`Account settings for ${user.name}`}>
             <span className="flex min-w-0 items-center gap-2.5">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium" title={user.name}>
@@ -79,12 +81,12 @@ export function UserMenu() {
           </>
         )}
         <DropdownMenuItem asChild>
-          <Link href="/settings">
+          <Link href="/settings" onClick={tap("/settings")}>
             <Settings /> Settings
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="md:hidden">
-          <Link href="/formula-builder">
+          <Link href="/formula-builder" onClick={tap("/formula-builder")}>
             <Sigma /> {t.builder}
           </Link>
         </DropdownMenuItem>

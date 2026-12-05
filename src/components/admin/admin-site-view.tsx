@@ -321,10 +321,26 @@ function FestivalLogoCard({ logo }: { logo: FestivalLogoInfo | null }) {
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Show from" htmlFor="logo-from" hint="Empty = straight away">
-                <DateTimeField id="logo-from" value={startsAt} onChange={setStartsAt} placeholder="Straight away" />
+                <DateTimeField
+                  id="logo-from"
+                  value={startsAt}
+                  onChange={(v) => {
+                    setStartsAt(v);
+                    // An end that's no longer after the new start is cleared, to be picked again.
+                    if (v && endsAt && new Date(endsAt) <= new Date(v)) setEndsAt("");
+                  }}
+                  placeholder="Straight away"
+                  min={new Date()}
+                />
               </Field>
               <Field label="Show until" htmlFor="logo-until" hint="Empty = until you remove it">
-                <DateTimeField id="logo-until" value={endsAt} onChange={setEndsAt} placeholder="Until you remove it" min={new Date()} />
+                <DateTimeField
+                  id="logo-until"
+                  value={endsAt}
+                  onChange={setEndsAt}
+                  placeholder="Until you remove it"
+                  min={new Date(Math.max(Date.now(), startsAt ? new Date(startsAt).getTime() + 300_000 : 0))}
+                />
               </Field>
             </div>
             {logo && (
