@@ -18,8 +18,8 @@ interface UiState {
   setMobileNavOpen: (open: boolean) => void;
   /**
    * Range picked per page scope ("dashboard", "reports", "category"). Kept
-   * while moving around the app, but not across visits: every visit starts
-   * from the default range chosen in Settings.
+   * while moving around the app and across refreshes of the tab, but not
+   * across visits: every visit starts from the default range in Settings.
    */
   ranges: Record<string, RangeState>;
   setRange: (scope: string, r: RangeState) => void;
@@ -37,16 +37,45 @@ if (typeof window !== "undefined") {
   }
 }
 
+/*
+ * Ranges are kept for this browser tab (sessionStorage): a refresh keeps the
+ * period you were looking at (e.g. after a statement import widened it), while
+ * a new visit still starts from the default range in Settings.
+ */
+const RANGES_KEY = "totalio-ranges";
+function loadRanges(): Record<string, RangeState> {
+  if (typeof window === "undefined") return {};
+  try {
+    const v = JSON.parse(sessionStorage.getItem(RANGES_KEY) ?? "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+function saveRanges(ranges: Record<string, RangeState>) {
+  try {
+    sessionStorage.setItem(RANGES_KEY, JSON.stringify(ranges));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export const useUiStore = create<UiState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       sidebarCollapsed: false,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       mobileNavOpen: false,
       setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
-      ranges: {},
-      setRange: (scope, r) => set((s) => ({ ranges: { ...s.ranges, [scope]: r } })),
-      resetRanges: () => set({ ranges: {} }),
+      ranges: loadRanges(),
+      setRange: (scope, r) => {
+        set((s) => ({ ranges: { ...s.ranges, [scope]: r } }));
+        saveRanges(get().ranges);
+      },
+      resetRanges: () => {
+        set({ ranges: {} });
+        saveRanges({});
+      },
     }),
     {
       name: "totalio-ui",

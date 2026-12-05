@@ -303,7 +303,7 @@ const closeTo = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, b * 0.0
  * OCR often reads the ₹ sign as a "2" (sometimes "7") glued to the price: "₹620.00" → "2620.00",
  * "₹3,130.00" → "23,130.00". Returns the amount without that leading digit, or null when it can't be one.
  */
-function withoutSymbol(n: number): number | null {
+export function withoutSymbol(n: number): number | null {
   const [int, dec] = n.toFixed(2).split(".");
   if (int.length < 2 || !/^[27][1-9]/.test(int)) return null;
   return round2(Number(`${int.slice(1)}.${dec}`));

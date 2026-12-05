@@ -1,7 +1,9 @@
 "use client";
 
-import { memo, useCallback, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, FileSpreadsheet, KeyRound, Landmark, Loader2, ShieldCheck, Upload, XCircle } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { ChoosePlanAndPay, usePlan } from "@/components/billing/billing";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Check, Crown, FileSpreadsheet, KeyRound, Landmark, Loader2, ShieldCheck, Upload, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
@@ -47,16 +49,65 @@ const endOfMonth = (key: string) => {
   return `${y}-${String(m).padStart(2, "0")}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
 };
 
+/** Bank statements are a paid feature (General or Business): the Free plan is asked to upgrade first. */
 export function StatementImportButton() {
+  const plan = usePlan();
   const [open, setOpen] = useState(false);
+  const [upgrade, setUpgrade] = useState(false);
+  const needsPlan = plan?.state === "free" || plan?.state === "locked";
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" onClick={() => (needsPlan ? setUpgrade(true) : setOpen(true))}>
         <Landmark /> Upload statement
+        {needsPlan && <Crown className="text-amber-500" />}
       </Button>
       <StatementImportDialog open={open} onOpenChange={setOpen} />
+      {plan && (
+        <Dialog open={upgrade} onOpenChange={setUpgrade}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Crown className="h-5 w-5 text-amber-500" /> Upgrade to upload statements
+              </DialogTitle>
+              <DialogDescription>
+                Bank statement upload is part of the General and Business plans. You&apos;re on the Free plan. Upgrade to add months of expenses and money in from your statement in one go.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-4">
+              <ul className="space-y-2 text-sm">
+                {[
+                  "Upload a PDF, Excel or CSV statement from your bank",
+                  "Debits become expenses, credits become money in",
+                  "Read on your device: the statement is never uploaded",
+                  "Check and edit every row before saving",
+                ].map((f) => (
+                  <li key={f} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> {f}
+                  </li>
+                ))}
+              </ul>
+              {plan.canPay ? (
+                <ChoosePlanAndPay plan={plan} />
+              ) : (
+                <Button asChild className="w-full">
+                  <Link href="/pricing">See plans</Link>
+                </Button>
+              )}
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
+      )}
+      {/* Paid while the dialog was open: go straight on to the upload. */}
+      <PaidWatcher active={upgrade && !needsPlan} onPaid={() => (setUpgrade(false), setOpen(true))} />
     </>
   );
+}
+
+function PaidWatcher({ active, onPaid }: { active: boolean; onPaid: () => void }) {
+  useEffect(() => {
+    if (active) onPaid();
+  }, [active, onPaid]);
+  return null;
 }
 
 type Stage =
@@ -454,6 +505,8 @@ function Notes({ result }: { result: StatementResult }) {
   const notes: string[] = [];
   if (result.older) notes.push(`${pluralize(result.older, "row")} older than 13 months left out.`);
   if (result.future) notes.push(`${pluralize(result.future, "row")} dated after today left out.`);
+  if (result.corrected)
+    notes.push(`${pluralize(result.corrected, "amount")} had the ₹ sign read as an extra digit (e.g. ₹1,500 as 21,500) and ${result.corrected === 1 ? "was" : "were"} corrected using the balance column: marked "Check".`);
   if (result.unsure) notes.push(`${pluralize(result.unsure, "row")} didn't match the balance on the statement and may be misread: they're marked "Check".`);
   if (!result.checked) notes.push("The statement has no balance column, so amounts couldn't be double-checked. Please look them over.");
   const info = [

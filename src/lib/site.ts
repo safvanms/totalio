@@ -22,7 +22,7 @@ export const SITE: Readonly<Record<"name" | "url" | "owner" | "email" | "phone" 
   /** Payments are non-refundable; exceptional refunds (duplicate/failed payments) reach the original payment method within */
   refundProcessing: "5–7 working days",
   /** Date the policies were last changed */
-  updated: "4 December 2026",
+  updated: "5 December 2026",
 };
 
 export const LEGAL_LINKS = [

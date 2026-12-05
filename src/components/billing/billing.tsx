@@ -492,7 +492,7 @@ export function PricingPayButton({ plan, label, planId }: { plan: BillingStatus;
  * Plan choice (only when more than one plan is on sale), the terms checkbox
  * and the pay button. Used by the payment screen and Settings → Plan.
  */
-function ChoosePlanAndPay({ plan, renew = false, className }: { plan: BillingStatus; renew?: boolean; className?: string }) {
+export function ChoosePlanAndPay({ plan, renew = false, className }: { plan: BillingStatus; renew?: boolean; className?: string }) {
   const [agreed, setAgreed] = useState(true);
   // Default to the plan the account is on, so renewing never switches plans by accident.
   const [chosen, setChosen] = useState(plan.plans.find((x) => x.tier === (plan.tier ?? "general"))?.id ?? plan.plans[0]?.id);

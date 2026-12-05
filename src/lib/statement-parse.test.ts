@@ -27,6 +27,32 @@ describe("cells", () => {
   });
 });
 
+describe("₹ sign read as a digit", () => {
+  it("a separate stray 2 or ` before the amount is skipped", () => {
+    expect(amountCell("2 1,500.00")).toBe(1500);
+    expect(amountCell("`1,500.00")).toBe(1500);
+    expect(amountCell("₹ 1,500.00 Dr")).toBe(-1500);
+  });
+
+  it("glued to the amount or the balance: corrected with the balance column and marked Check", () => {
+    const r = parseStatementTable(
+      [
+        ["Date", "Narration", "Withdrawal", "Deposit", "Balance"],
+        ["01/11/26", "NEFT CR-SALARY NOV", "", "₹50,000.00", "₹60,000.00"],
+        ["02/11/26", "UPI-SWIGGY-433811112222", "21,500.00", "", "₹58,500.00"],
+        ["03/11/26", "UPI-RAVI TEXTILES-433811113333", "₹620.00", "", "257,880.00"],
+        ["04/11/26", "UPI-ZOMATO-433811114444", "2310.00", "", "257,570.00"],
+        ["05/11/26", "UPI-FAMILY PACK-433811115555", "2,250.00", "", "55,320.00"],
+      ],
+      opts,
+    );
+    expect(r.rows.map((x) => x.amount)).toEqual([50000, 1500, 620, 310, 2250]);
+    expect(r.corrected).toBe(3);
+    expect(r.unsure).toBe(0);
+    expect(r.rows.filter((x) => x.unsure).length).toBe(3);
+  });
+});
+
 describe("parseStatementTable", () => {
   it("HDFC-style export: withdrawal / deposit columns, old rows left out", () => {
     const r = parseStatementTable(

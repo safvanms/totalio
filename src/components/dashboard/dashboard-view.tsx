@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/select";
 import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader, StatCard } from "@/components/shared/common";
+import { EarlierEntriesHint } from "@/components/shared/earlier-entries";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import {
   CategoryDonut,
@@ -275,6 +276,7 @@ export function DashboardView() {
       {/* Borrowing & lending: combined amounts still open (details on the Account page) */}
       {!loading && <LoanSummaryCards className="mt-3 sm:mt-5" />}
 
+      {!loading && points.length === 0 && <EarlierEntriesHint range={range} onShow={setState} className="mt-4 sm:mt-5 lg:mt-6" />}
       {!loading && points.length === 0 && (
         <Card className="mt-4 sm:mt-5 lg:mt-6">
           <EmptyState

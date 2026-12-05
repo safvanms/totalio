@@ -23,6 +23,7 @@ import { useDialogs } from "@/stores/dialog-store";
 import type { Expense } from "@/lib/types";
 import { useTerms } from "@/hooks/use-terms";
 import { LoadingDots } from "@/components/shared/loading-dots";
+import { EarlierEntriesHint } from "@/components/shared/earlier-entries";
 
 export default function ExpensesByCategoryPage() {
   const { data: categories, isLoading, error, refetch } = useCategories();
@@ -148,6 +149,8 @@ export default function ExpensesByCategoryPage() {
   return (
     <>
       {header}
+      {/* Nothing in this period but older entries exist (e.g. last month's bank statement): offer to show them. */}
+      {!totalsLoading && points.length === 0 && <EarlierEntriesHint range={range} onShow={setRange} className="mb-4 sm:mb-5" />}
       <div className="grid min-w-0 gap-4 sm:gap-5 lg:grid-cols-[300px_minmax(0,1fr)] 2xl:grid-cols-[340px_minmax(0,1fr)]">
         {/* Category totals */}
         <Card className="min-w-0 self-start overflow-hidden">

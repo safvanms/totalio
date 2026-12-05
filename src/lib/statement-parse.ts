@@ -11,7 +11,7 @@
  * in the wrong column, and rows that weren't read properly.
  */
 
-import { findKind } from "@/lib/bill-parse";
+import { findKind, withoutSymbol } from "@/lib/bill-parse";
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
@@ -41,6 +41,8 @@ export interface StatementResult {
   bank: string | null;
   /** Rows the balance check flagged */
   unsure: number;
+  /** Rows whose ₹ sign was read as a digit, corrected with the balance (also marked unsure, so they're checked) */
+  corrected: number;
   /** Whether a balance column was there to check against */
   checked: boolean;
   /** The balance just before the first row that's added (on that row's date), when the statement shows it */
@@ -57,9 +59,12 @@ export function amountCell(v: Cell): number | null {
   const s = text(v);
   if (!s || /^[-–—]+$/.test(s)) return null;
   const neg = /^\(.*\)$/.test(s) || /^-/.test(s) || /\bdr\.?$/i.test(s);
-  const m = s.replace(/[₹$€£]|\b(rs|inr)\b\.?/gi, "").match(/\d[\d,]*(?:\.\d{1,2})?/);
-  if (!m) return null;
-  const n = Number(m[0].replace(/,/g, ""));
+  // A ₹ sign drawn by a special font can come out as a separate "2" or "`" before the number ("2 1,500.00"):
+  // when there are several numbers, the one with paise is the amount.
+  const found = s.replace(/[₹$€£`]|\b(rs|inr)\b\.?/gi, " ").match(/\d[\d,]*(?:\.\d{1,2})?/g);
+  if (!found) return null;
+  const m = [...found].reverse().find((x) => /\.\d{1,2}$/.test(x)) ?? found[found.length - 1];
+  const n = Number(m.replace(/,/g, ""));
   if (!Number.isFinite(n) || n === 0) return null;
   return neg ? -n : n;
 }
@@ -317,18 +322,43 @@ export function parseStatementTable(
   const checked = ordered.filter((r) => r.balance != null).length >= Math.min(3, ordered.length);
   let prev: number | null = opening;
   const flags = new Set<Raw>();
+  const corrected = new Set<Raw>();
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.015;
   for (const r of ordered) {
     if (checked && r.balance != null && prev != null) {
       const amt = (r.debit ?? 0) || (r.credit ?? 0);
       const asIs = prev - (r.debit ?? 0) + (r.credit ?? 0);
-      const near = (a: number, b: number) => Math.abs(a - b) < 0.015;
       if (!near(asIs, r.balance)) {
         if (near(prev - amt, r.balance) && r.credit != null && r.debit == null) [r.debit, r.credit] = [r.credit, null];
         else if (near(prev + amt, r.balance) && r.debit != null && r.credit == null) [r.credit, r.debit] = [r.debit, null];
+        else if (fixSymbol(r, prev)) corrected.add(r);
         else flags.add(r);
       }
     }
     if (r.balance != null) prev = r.balance;
+  }
+
+  /**
+   * The ₹ sign read as a "2" or "7" glued to a number ("₹1,500.00" → "21,500.00"), in the amount, the balance or both.
+   * Only fixed when the corrected numbers make the balance add up exactly.
+   */
+  function fixSymbol(r: Raw, before: number): boolean {
+    const isDebit = r.debit != null;
+    const amt = (isDebit ? r.debit : r.credit)!;
+    const bal = r.balance!;
+    const amts = [amt, withoutSymbol(amt)].filter((x): x is number => x != null);
+    const bals = [bal, withoutSymbol(bal)].filter((x): x is number => x != null);
+    for (const a of amts)
+      for (const b of bals) {
+        if (a === amt && b === bal) continue;
+        if (near(isDebit ? before - a : before + a, b)) {
+          if (isDebit) r.debit = a;
+          else r.credit = a;
+          r.balance = b;
+          return true;
+        }
+      }
+    return false;
   }
 
   // The balance before the first row inside the 13 months: the printed opening balance, carried past any older rows,
@@ -362,7 +392,7 @@ export function parseStatementTable(
         amount: Math.round(amount * 100) / 100,
         type,
         kind: type === "debit" ? findKind(narration) : "",
-        unsure: flags.has(r),
+        unsure: flags.has(r) || corrected.has(r),
       });
     };
     if (r.debit) push(r.debit, "debit");
@@ -375,7 +405,8 @@ export function parseStatementTable(
     older,
     future,
     bank: findBank(`${opts.context ?? ""} ${headerText}`),
-    unsure: rows.filter((r) => r.unsure).length,
+    unsure: ordered.filter((r) => flags.has(r) && r.date >= opts.cutoff && r.date <= opts.today).length,
+    corrected: ordered.filter((r) => corrected.has(r) && r.date >= opts.cutoff && r.date <= opts.today).length,
     checked,
     opening: windowOpening,
   };

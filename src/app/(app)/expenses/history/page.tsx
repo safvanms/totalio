@@ -33,16 +33,18 @@ function useDebounced<T>(value: T, ms = 300) {
 /** An active filter, styled like "Clear all": plain text with an ✕, no border or background. Click to remove it. */
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       onClick={onRemove}
       title={`Remove filter: ${label}`}
       aria-label={`Remove filter ${label}`}
-      className="inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+      className="h-8 max-w-full gap-1 border-0 bg-transparent px-1.5 text-xs text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground sm:gap-1.5 sm:px-2 sm:text-sm"
     >
-      <X className="h-3.5 w-3.5 shrink-0" />
+      <X className="shrink-0" />
       <span className="truncate">{label}</span>
-    </button>
+    </Button>
   );
 }
 
