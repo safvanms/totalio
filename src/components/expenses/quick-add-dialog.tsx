@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
@@ -9,7 +9,7 @@ import { CategorySelect } from "@/components/shared/pickers";
 import { useCategories, useCreateExpenses } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
-import { todayKey, retentionCutoffKey } from "@/lib/dates";
+import { formatDateKey, todayKey, retentionCutoffKey } from "@/lib/dates";
 import { sumMoney } from "@/lib/money";
 import { cn, uid } from "@/lib/utils";
 import { expenseInputSchema } from "@/lib/validation";
@@ -17,6 +17,8 @@ import { useDialogs } from "@/stores/dialog-store";
 import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
 import type { MoneySource } from "@/lib/sources";
 import { useTerms } from "@/hooks/use-terms";
+import { BillScan, matchCategory, type BillFillOptions } from "@/components/expenses/bill-scan";
+import type { BillScanResult } from "@/lib/bill-scan-types";
 
 interface Row {
   key: string;
@@ -27,6 +29,8 @@ interface Row {
 type RowErrors = Partial<Record<"particular" | "amount" | "expenseDate", string>>;
 
 const blank = (date = todayKey()): Row => ({ key: uid("r"), particular: "", amount: "", expenseDate: date });
+/** Phones start with 2 rows (less scrolling in the sheet), bigger screens with 3. */
+const startRows = () => (typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? 2 : 3);
 
 /**
  * Spreadsheet-like multi-row entry: type a particular, Tab to amount, Enter
@@ -47,14 +51,17 @@ export function QuickAddDialog() {
   const [rows, setRows] = useState<Row[]>([blank()]);
   const [errors, setErrors] = useState<Record<string, RowErrors>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  /** Rows the last bill filled, so switching "Full amount" / "Each item" replaces them. */
+  const billRows = useRef<string[]>([]);
 
   useEffect(() => {
     if (!quickAdd.open) return;
     setCategoryId(quickAdd.categoryId ?? normal[0]?.id ?? "");
     setSource({ sourceType: sources.fallback.sourceType, bankName: sources.fallback.bankName });
-    setRows([blank(), blank(), blank()]);
+    setRows(Array.from({ length: startRows() }, () => blank()));
     setErrors({});
     setFormError(null);
+    billRows.current = [];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickAdd.open]);
 
@@ -81,6 +88,58 @@ export function QuickAddDialog() {
       if (idx === rows.length - 1) addRow();
       else document.getElementById(`qa-${rows[idx + 1].key}-particular`)?.focus();
     }
+  };
+
+  /**
+   * A bill was read: one row for the whole bill, or one row per item. The rows go into the
+   * empty rows first (then new ones); switching mode swaps the rows this bill filled.
+   */
+  const fillFromBill = (r: BillScanResult, { mode, replace }: BillFillOptions): string[] => {
+    const notes: string[] = [];
+    const dateOk = !!r.date && r.date >= retentionCutoffKey() && r.date <= todayKey();
+    const isEmpty = (x: Row) => !x.particular.trim() && !x.amount.trim();
+
+    const mine = replace ? billRows.current : [];
+    let list = rows.filter((x) => !mine.includes(x.key));
+    const fallbackDate = list.find(isEmpty)?.expenseDate ?? todayKey();
+    const date = dateOk ? r.date! : fallbackDate;
+    const entries =
+      mode === "items"
+        ? r.items.filter((i) => i.amount != null).map((i) => ({ particular: i.name.slice(0, 120), amount: String(i.amount), expenseDate: date }))
+        : [{ particular: (r.title || r.merchant || "").slice(0, 120), amount: r.total != null ? String(r.total) : "", expenseDate: date }];
+    const fresh = entries.map((e) => ({ ...blank(), ...e }));
+    billRows.current = fresh.map((x) => x.key);
+
+    // Where they go: where this bill's rows were, else at the first empty row, else at the end.
+    let at = replace ? rows.findIndex((x) => mine.includes(x.key)) : -1;
+    if (at < 0) at = list.findIndex(isEmpty);
+    if (at < 0) at = list.length;
+    // Use up empty rows from that point on, so the list doesn't grow with blanks.
+    let reuse = fresh.length;
+    list = list.filter((x, i) => !(i >= at && isEmpty(x) && reuse-- > 0));
+    list.splice(Math.min(at, list.length), 0, ...fresh);
+    setRows(list);
+    setErrors({});
+
+    // The category is shared by every row: only pick one from the bill when nothing else is entered yet.
+    const others = list.filter((x) => !isEmpty(x) && !billRows.current.includes(x.key));
+    const cat = matchCategory(r, normal);
+    if (!others.length && cat) setCategoryId(cat.id);
+    else if (cat && cat.id !== categoryId) notes.push(`This bill looks like ${cat.name}. All rows here are saved under one ${t.category}.`);
+    else if (!cat && !categoryId) notes.push(`Choose a ${t.category}: we couldn't tell which one fits${r.categoryHint ? ` (looks like ${r.categoryHint})` : ""}.`);
+
+    if (mode === "items") {
+      const sum = sumMoney(entries.map((e) => Number(e.amount) || 0));
+      if (r.total != null && Math.abs(sum - r.total) >= 0.01)
+        notes.push(`The items add up to ${money(sum)}, the bill total is ${money(r.total)} (tax, charges or discounts). Adjust a row if needed.`);
+      notes.push("Check the item names: small print is often misread.");
+    } else if (r.total == null) notes.push("We couldn't read the total. Please enter the amount.");
+    if (r.currency && r.currency !== currency.code) notes.push(`The bill is in ${r.currency}, your amounts are in ${currency.code}. Convert the amount if needed.`);
+    if (r.date && !dateOk) notes.push(`The bill is dated ${formatDateKey(r.date, "dd MMM yyyy")}, outside the dates you can add, so another date is used.`);
+    else if (!r.date) notes.push("No date found on the bill. Please check the date.");
+    if (r.problem && mode === "total") notes.push(r.problem);
+    if (r.confidence === "low" && !r.problem) notes.push("Parts of the bill were hard to read. Please check the amount and date.");
+    return notes;
   };
 
   const save = async () => {
@@ -116,6 +175,8 @@ export function QuickAddDialog() {
           <DialogDescription>Enter several expenses at once. Press Enter to jump to a new row.</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4 pb-4">
+          {/* key: a fresh scanner each time the dialog opens */}
+          <BillScan key={String(quickAdd.open)} onResult={fillFromBill} allowItems />
           <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
             <Field label={t.Category} required>
               <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} />
@@ -198,7 +259,7 @@ export function QuickAddDialog() {
             </ul>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/30 px-3 py-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => addRow()}>
-                <Plus /> Add row
+                <Plus /> Add item
               </Button>
               <p className="text-sm text-muted-foreground">
                 {filled.length} {filled.length === 1 ? "entry" : "entries"} ·{" "}

@@ -1,0 +1,334 @@
+import type { BillScanResult } from "@/lib/bill-scan-types";
+
+/*
+ * Turns the text read from a bill (by on-device OCR, or a PDF's own text) into
+ * expense fields. Pure rules, no AI: it looks for the labelled total, a bill
+ * date, the shop name at the top, the bill number and the item lines.
+ *
+ * Bills come in every style, so every rule has a fallback, and anything it is
+ * unsure about lowers the confidence so the form asks the user to check.
+ */
+
+// ---------- amounts ----------
+
+/** "1,23,456.00", "1,250", "12,50" (comma decimal), "450". Spaces are column gaps on receipts ("1  165.00" is qty 1, ₹165), never thousands. */
+const AMOUNT_RE = /(?<![\d.,])(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d])/g;
+
+/** Parse one printed number; returns null when it isn't a sensible amount. */
+export function parseAmount(raw: string): number | null {
+  let s = raw.replace(/\s/g, "");
+  // Comma used as the decimal mark: "12,50" or "1.234,50"
+  if (/^\d{1,3}(\.\d{3})*,\d{1,2}$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(/,/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 && n < 1e9 ? Math.round(n * 100) / 100 : null;
+}
+
+/** Every amount on a line, left to right (skips things that look like dates, times, phone numbers, percentages). */
+function amountsIn(line: string): number[] {
+  const cleaned = line
+    .replace(/\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/g, " ") // dates
+    .replace(/\b\d{4}[/.-]\d{1,2}[/.-]\d{1,2}\b/g, " ")
+    .replace(/\b\d{1,2}(st|nd|rd|th)?[\s/.-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s/.,-]*\d{2,4}\b/gi, " ")
+    .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d{1,2}(st|nd|rd|th)?,?\s*\d{4}\b/gi, " ")
+    .replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, " ") // times
+    .replace(/\b\d+(\.\d+)?\s?%/g, " ") // 18%
+    .replace(/\+?\d[\d\s-]{9,}\d/g, (m) => (m.replace(/\D/g, "").length >= 10 && !/[.,]\d{2}$/.test(m) ? " " : m)); // phone numbers
+  const out: number[] = [];
+  for (const m of cleaned.matchAll(AMOUNT_RE)) {
+    const n = parseAmount(m[1]);
+    if (n != null) out.push(n);
+  }
+  return out;
+}
+
+// ---------- OCR clean-up ----------
+
+/** Common OCR slips in numbers: O→0, l/I→1, S→5 between digits; "Rs" variants; stray spaces in "1, 250". */
+export function normalizeOcr(text: string): string {
+  return text
+    .replace(/\r/g, "")
+    .replace(/(?<=\d)[oO](?=[\d.,])|(?<=\d[.,]?)[oO](?!\p{L})/gu, "0")
+    .replace(/(?<=\p{L})0(?=\p{L})/gu, "O")
+    .replace(/(?<=\d)[lI|](?=\d)/g, "1")
+    .replace(/(?<=\d)S(?=\d)/g, "5")
+    .replace(/(\d)\s*([.,])\s*(\d{2})(?!\d)/g, "$1$2$3") // "250 . 00" → "250.00"
+    .replace(/[“”]/g, '"')
+    .replace(/[ \t]+/g, " ");
+}
+
+// ---------- total ----------
+
+/** Labels for the amount actually paid, strongest first. */
+const TOTAL_LABELS: [RegExp, number][] = [
+  [/grand\s*total|g\.?\s*total/i, 10],
+  [/net\s*(amount|amt|payable|total|to\s*pay)/i, 9],
+  [/(total|amount|amt)\s*(payable|to\s*pay)|you\s*pay|to\s*pay/i, 9],
+  [/amount\s*paid|paid\s*amount|total\s*paid|payment\s*(successful|done|of)|paid\s*(successfully|to)|you\s*paid|debited/i, 8],
+  [/bill\s*(amount|amt|total)|invoice\s*(total|amount|value)|total\s*(amount|amt|value|rs|inr|₹)/i, 7],
+  [/\btotal\b|\btotl\b|\btota1\b/i, 5],
+  [/^\s*(sale\s*)?(amount|amt)\b\s*(\(?(rs|inr|₹)\.?\)?)?\s*[:.=-]/i, 6],
+  [/amount\s*due|balance\s*due|due\s*amount/i, 4],
+  [/\bcash\b|\bcard\b|\bupi\b|tendered/i, 2],
+];
+/** Lines that mention "total" but are not the amount paid. */
+const NOT_TOTAL = /sub\s*-?\s*total|total\s*(qty|quantity|items?|no\.?\s*of|savings?|saved|discount|tax|gst|weight|kgs?|pcs)|savings?|you\s*saved|discount|round(ed)?\s*off|cgst|sgst|igst|\bgst\b|\bvat\b|\btax\b|cess|change\s*(due|returned)?|balance\s*(amt|amount)?\s*$|tip|mrp\s*total/i;
+
+interface TotalPick {
+  amount: number;
+  strength: number;
+}
+
+function findTotal(lines: string[]): TotalPick | null {
+  let best: (TotalPick & { index: number }) | null = null;
+  lines.forEach((line, i) => {
+    if (NOT_TOTAL.test(line) && !/grand\s*total|net\s*(amount|payable)/i.test(line)) return;
+    const label = TOTAL_LABELS.find(([re]) => re.test(line));
+    if (!label) return;
+    // The amount is usually on the same line, else on the next one.
+    let nums = amountsIn(line.replace(label[0], " "));
+    // ...but only when that line is just an amount (not "3 Dec 2026, 4:12 pm" or another label).
+    const next = lines[i + 1];
+    const justAmount = (l: string) => !/\p{L}/u.test(l.replace(/\b(rs|inr)\b\.?/gi, ""));
+    if (!nums.length && next && justAmount(next)) nums = amountsIn(next);
+    if (!nums.length) return;
+    const amount = nums[nums.length - 1];
+    // Stronger label wins; on a tie the later line (totals sit at the bottom) and the bigger amount.
+    if (!best || label[1] > best.strength || (label[1] === best.strength && (i > best.index || amount > best.amount))) {
+      best = { amount, strength: label[1], index: i };
+    }
+  });
+  if (best) return { amount: (best as TotalPick).amount, strength: (best as TotalPick).strength };
+
+  // Payment screenshots: a big "₹ 1,250" with no label.
+  const withSymbol = lines.flatMap((l) => (/₹|\brs\.?|\binr\b|\$|€|£|\baed\b/i.test(l) ? amountsIn(l) : []));
+  if (withSymbol.length) return { amount: Math.max(...withSymbol), strength: 3 };
+
+  // Last resort: the largest amount with paise/cents.
+  const decimals = lines.flatMap((l) => (/\d[.,]\d{2}(?!\d)/.test(l) ? amountsIn(l) : []));
+  if (decimals.length) return { amount: Math.max(...decimals), strength: 1 };
+  return null;
+}
+
+// ---------- date ----------
+
+const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+const MON = "(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const fullYear = (y: number) => (y < 100 ? 2000 + y : y);
+
+function validDate(y: number, m: number, d: number, today: string): string | null {
+  y = fullYear(y);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCMonth() !== m - 1) return null; // 31 Feb
+  const key = `${y}-${pad(m)}-${pad(d)}`;
+  const t = Date.parse(today);
+  // A bill is not from the future, and not older than ~3 years.
+  if (key > today || Date.parse(key) < t - 3 * 366 * 864e5) return null;
+  return key;
+}
+
+/** Every date on a line, as YYYY-MM-DD (day-first for 03/04/2026). */
+function datesIn(line: string, today: string): string[] {
+  const out: string[] = [];
+  const push = (v: string | null) => v && out.push(v);
+  for (const m of line.matchAll(/\b(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})\b/g)) push(validDate(+m[1], +m[2], +m[3], today));
+  for (const m of line.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/g)) {
+    const a = +m[1], b = +m[2], y = +m[3];
+    // Day first; fall back to month first only when day-first is impossible (e.g. 04/23/2026).
+    push(validDate(y, b, a, today) ?? validDate(y, a, b, today));
+  }
+  for (const m of line.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s/.-]*${MON}[\\s/.,-]*(\\d{2,4})\\b`, "gi"))) {
+    push(validDate(+m[3], MONTHS[m[2].toLowerCase().slice(0, 3)], +m[1], today));
+  }
+  for (const m of line.matchAll(new RegExp(`\\b${MON}\\s*(\\d{1,2})(?:st|nd|rd|th)?,?\\s*(\\d{2,4})\\b`, "gi"))) {
+    push(validDate(+m[3], MONTHS[m[1].toLowerCase().slice(0, 3)], +m[2], today));
+  }
+  return out;
+}
+
+function findDate(lines: string[], today: string): string | null {
+  const labelled: string[] = [];
+  const others: string[] = [];
+  for (const line of lines) {
+    if (/due|valid|expir|exp\.?\s*date|best\s*before|use\s*by|warranty|next\s*(bill|reading)|last\s*date/i.test(line)) continue;
+    const found = datesIn(line, today);
+    if (!found.length) continue;
+    (/\b(date|dt|dated|bill\s*date|invoice\s*date|txn|transaction|paid\s*on|on)\b/i.test(line) ? labelled : others).push(...found);
+  }
+  return labelled[0] ?? others[0] ?? null;
+}
+
+// ---------- shop, bill number, items, kind ----------
+
+const HEADER_NOISE =
+  /tax\s*invoice|\binvoice|\breceipt|cash\s*memo|\bestimate|bill\s*of\s*supply|\bduplicate|\boriginal|\bcopy\b|\bgstin|\bgst\s*no|\bfssai|\bcin\b|\bpan\b|\bph(one)?\b|\bmob(ile)?\b|\btel\b|email|www\.|\.com\b|\bwelcome|\bthank|order\s*(no|id)|\btable\b|\bkot\b|\bcashier|\bcounter\b|\bdate\b|\btime\b|bill\s*no|payment\s*(successful|done)/i;
+
+function titleCase(s: string): string {
+  return /[a-z]/.test(s) ? s : s.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+}
+
+/** Words that look like real words (3+ letters with a vowel), not logo noise like "glo 4" or "SE ra". */
+const realWords = (s: string) => s.split(/[\s,.\-&]+/).filter((w) => /^\p{L}{3,}$/u.test(w) && /[aeiouy]/i.test(w) && !/^(.)\1+$/i.test(w));
+
+function findMerchant(lines: string[]): string | null {
+  // The shop name is near the top, above the date / bill no. Logos above it often read as junk,
+  // so score the top lines and take the one that looks most like a name (two or more real words).
+  const top: { line: string; score: number; i: number }[] = [];
+  for (const [i, raw] of lines.slice(0, 10).entries()) {
+    if (i > 0 && /\b(date|bill\s*no|invoice\s*no|cashier|token|table)\b/i.test(raw)) break;
+    const line = raw
+      .replace(/[^\p{L}\p{N}&'.,\- ]/gu, "")
+      .replace(/^[\s\-.,']+|[\s\-.,']+$/g, "")
+      .replace(/\s+[=~]\s+/g, " - ") // OCR often reads a dash as "=" or "~"
+      .trim();
+    const letters = (line.match(/\p{L}/gu) ?? []).length;
+    if (letters < 3 || letters / line.length < 0.6 || HEADER_NOISE.test(line)) continue;
+    const words = realWords(line);
+    if (!words.length) continue;
+    // Payment apps: "Paid to Ravi Stores" → "Ravi Stores"
+    const name = line.replace(/^(paid\s*to|to)\s+/i, "");
+    top.push({ line: name, score: Math.min(words.length, 4) * 3 + (words.length >= 2 ? 4 : 0) - i * 0.5, i });
+  }
+  if (top.length) {
+    let best = top.reduce((a, b) => (b.score > a.score ? b : a));
+    // A lost first letter ("heba Biriyani" when the logo above says "Sheba"): borrow it back.
+    const first = best.line.split(" ")[0];
+    const fuller = top.flatMap((t) => realWords(t.line)).find((w) => w.length === first.length + 1 && w.toLowerCase().endsWith(first.toLowerCase()));
+    if (fuller) best = { ...best, line: fuller + best.line.slice(first.length) };
+    return titleCase(best.line).slice(0, 80);
+  }
+  const paidTo = lines.map((l) => l.match(/(?:paid\s*to|to)\s*[:-]?\s*([\p{L}][\p{L}&'. ]{2,60})/iu)?.[1]).find(Boolean);
+  return paidTo ? titleCase(paidTo.trim()) : null;
+}
+
+function findBillNumber(text: string): string | null {
+  // Same line only ([ \t], not \s), first match that contains a digit (so words like "DATE" are skipped).
+  const re =
+    /\b(?:bill|invoice|inv|receipt|rcpt|order|txn|transaction|trans|ref(?:erence)?|utr|upi[ \t]*ref|pnr|ticket)[ \t]*(?:no\.?|number|num|#|id)?[ \t]*[:#.\-]?[ \t]*([A-Z0-9][A-Z0-9/\-]{2,24})\b/gi;
+  for (const m of text.matchAll(re)) {
+    const v = m[1].replace(/[-/]+$/, "");
+    if (/\d/.test(v)) return v;
+  }
+  return null;
+}
+
+const ITEM_SKIP = /total|amount|amt|tax|gst|vat|cess|discount|round|change|cash|card|upi|paid|balance|qty|rate|price|mrp|hsn|description|particulars|item\s*name|thank|visit|savings?|saved/i;
+
+function findItems(lines: string[], total: number | null): { name: string; amount: number | null }[] {
+  const items: { name: string; amount: number | null }[] = [];
+  const clean = (s: string) =>
+    s
+      .replace(AMOUNT_RE, " ")
+      .replace(/[₹$€£¢¥]|\brs\.?\b|\binr\b/gi, " ")
+      .replace(/\b(x|nos?|pcs?|kg|g|ml|l|ltr)\b\.?/gi, " ")
+      .replace(/[^\p{L}\p{N}&'.\- ]/gu, " ") // OCR often turns column lines into | [ ]
+      .replace(/\s+/g, " ")
+      .trim();
+  const withPaise = lines.filter((l) => /\d[.,]\d{2}(?!\d)/.test(l)).length >= 2;
+  for (const [i, line] of lines.entries()) {
+    // Items end where the totals start.
+    if (items.length && /sub\s*-?\s*total|grand\s*total|net\s*(amount|payable)|^total\b|total\s*qty/i.test(line)) break;
+    if (ITEM_SKIP.test(line)) continue;
+    // Header fields ("Token No.: 65", "Dine In: 3") are not items; nor are bare numbers on a bill that prints paise.
+    if (/\p{L}\.?\s*[:#]\s*\d/u.test(line)) continue;
+    if (withPaise && !/\d[.,]\d{1,2}(?!\d)/.test(line)) continue;
+    const nums = amountsIn(line);
+    if (!nums.length) continue;
+    let name = clean(line);
+    // Long names wrap: "Alfahm Mandhi  1 440.00 440.00" then "(Half)" on the next line.
+    const next = lines[i + 1];
+    if (next && !/\d/.test(next) && !ITEM_SKIP.test(next) && next.length <= 30) {
+      const extra = next
+        .replace(/[^\p{L}()&'.\- ]/gu, " ")
+        .split(/\s+/)
+        .filter((w) => /^\(?\p{L}{3,}\)?$/u.test(w) || /^\(\p{L}+\)$/u.test(w)) // drop OCR crumbs like "Ng", "|"
+        .join(" ");
+      if (extra) name = `${name} ${extra}`;
+    }
+    const letters = (name.match(/\p{L}/gu) ?? []).length;
+    if (letters < 3 || name.length > 60) continue;
+    const amount = nums[nums.length - 1];
+    if (total != null && amount > total) continue;
+    const nice = titleCase(name);
+    items.push({ name: nice.charAt(0).toUpperCase() + nice.slice(1), amount });
+    if (items.length >= 15) break;
+  }
+  return items;
+}
+
+/** Generic kind of spending, from words on the bill (used to pick the user's category). */
+const KINDS: [string, RegExp][] = [
+  ["Fuel", /petrol|diesel|\bfuel\b|\bhpcl\b|\bbpcl\b|indian\s*oil|\biocl?\b|nayara|shell|\bcng\b|filling\s*station|nozzle/i],
+  ["Electricity", /electricity|\bkseb\b|\bkwh\b|units?\s*consumed|bescom|tneb|msedcl|power\s*(bill|supply)|energy\s*charges/i],
+  ["Water", /water\s*(bill|charges|authority)|\bkwa\b/i],
+  ["Phone & internet", /recharge|prepaid|postpaid|broadband|airtel|\bjio\b|vodafone|\bvi\b|\bbsnl\b|internet|fibre|fiber|wifi|dth/i],
+  ["Medical", /pharma|medical|medicine|hospital|clinic|diagnostic|\blab\b|tablet|capsule|syrup|apollo|\bdr\.?\s/i],
+  ["Travel", /\birctc\b|\bpnr\b|train|railway|\bbus\b|ksrtc|redbus|flight|airline|indigo|air\s*india|\buber\b|\bola\b|rapido|\bcab\b|taxi|\bauto\b|metro|toll|fastag|parking/i],
+  ["Food", /restaurant|\bcafe\b|caf[eé]|hotel|biryani|\bmeals?\b|dine|swiggy|zomato|bakery|\btea\b|coffee|juice|pizza|burger|\bkot\b|table\s*no|\bveg\b|chicken|parotta|dosa/i],
+  ["Groceries", /supermarket|super\s*market|hypermarket|\bmart\b|grocer|provision|fresh|reliance\s*(fresh|smart)|d-?mart|more\s*retail|big\s*bazaar|\brice\b|\batta\b|\bmilk\b|\boil\b|sugar|vegetables?/i],
+  ["Shopping", /amazon|flipkart|myntra|meesho|ajio|\bmall\b|garments?|textiles?|fashion|footwear|electronics/i],
+  ["Rent", /\brent\b|lease/i],
+  ["Education", /school|college|tuition|\bfees?\b|academy|books?\b/i],
+];
+
+function findKind(text: string): string {
+  return KINDS.find(([, re]) => re.test(text))?.[0] ?? "";
+}
+
+function findCurrency(text: string): string | null {
+  if (/₹|\brs\.?\s?\d|\binr\b|\brupees?\b/i.test(text)) return "INR";
+  if (/\baed\b|dirham/i.test(text)) return "AED";
+  // Only written codes count: OCR often misreads ₹ as £, € or $, which would wrongly warn about the currency.
+  if (/\beur\b|\beuros?\b/i.test(text)) return "EUR";
+  if (/\bgbp\b/i.test(text)) return "GBP";
+  if (/\busd\b|\bus\s*dollars?\b/i.test(text)) return "USD";
+  return null;
+}
+
+// ---------- all together ----------
+
+export function parseBillText(rawText: string, today: string): BillScanResult {
+  const text = normalizeOcr(rawText);
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const letters = (text.match(/\p{L}/gu) ?? []).length;
+
+  if (letters < 6 && !/\d/.test(text)) {
+    return empty("We couldn't find any text. Try a sharper, well-lit photo with the whole bill in view.");
+  }
+
+  const total = findTotal(lines);
+  const date = findDate(lines, today);
+  const merchant = findMerchant(lines);
+  const kind = findKind(text);
+  const items = findItems(lines, total?.amount ?? null);
+  const title = merchant && kind ? `${kind} at ${merchant}` : merchant ?? (kind ? `${kind} bill` : "");
+
+  const strongTotal = (total?.strength ?? 0) >= 5;
+  const confidence: BillScanResult["confidence"] = strongTotal && date ? "high" : total && (strongTotal || date) ? "medium" : "low";
+
+  return {
+    isBill: true,
+    merchant,
+    title: title.slice(0, 120),
+    total: total?.amount ?? null,
+    currency: findCurrency(text),
+    date,
+    billNumber: findBillNumber(text),
+    category: null,
+    categoryHint: kind,
+    items,
+    confidence,
+    problem: total && !strongTotal ? "We weren't sure which number is the total. Please check the amount." : null,
+  };
+}
+
+function empty(problem: string): BillScanResult {
+  return { isBill: false, merchant: null, title: "", total: null, currency: null, date: null, billNumber: null, category: null, categoryHint: "", items: [], confidence: "low", problem };
+}

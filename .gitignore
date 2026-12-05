@@ -9,3 +9,6 @@ prisma/*.db-journal
 .env*.local
 !.env.example
 .vercel
+
+# On-device bill reader files (copied from node_modules on install)
+/public/ocr

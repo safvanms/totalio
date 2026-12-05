@@ -11,13 +11,15 @@ import { EmptyState } from "@/components/shared/common";
 import { useCategories, useCreateExpenses, useUpdateExpense } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
-import { todayKey, retentionCutoffKey } from "@/lib/dates";
+import { formatDateKey, todayKey, retentionCutoffKey } from "@/lib/dates";
 import { expenseInputSchema, type ExpenseInput, type ExpenseValues } from "@/lib/validation";
 import { useDialogs } from "@/stores/dialog-store";
 import { Shapes } from "lucide-react";
 import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
 import { normalizeSource } from "@/lib/sources";
 import { useTerms } from "@/hooks/use-terms";
+import { BillScan, matchCategory } from "@/components/expenses/bill-scan";
+import type { BillScanResult } from "@/lib/bill-scan-types";
 
 export function MoneyInput({ currencySymbol, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { currencySymbol: string }) {
   return (
@@ -89,6 +91,30 @@ export function ExpenseFormDialog() {
       }
     });
 
+  /** A bill was read: fill the form, and list anything the user should check. */
+  const fillFromBill = (r: BillScanResult): string[] => {
+    const notes: string[] = [];
+    const opts = { shouldDirty: true, shouldValidate: true } as const;
+    const cat = matchCategory(r, normal);
+    if (cat) form.setValue("categoryId", cat.id, opts);
+    else if (!form.getValues("categoryId")) notes.push(`Choose a ${t.category}: we couldn't tell which one fits${r.categoryHint ? ` (looks like ${r.categoryHint})` : ""}.`);
+    const name = (r.title || r.merchant || "").slice(0, 120);
+    if (name) form.setValue("particular", name, opts);
+    if (r.total != null) form.setValue("amount", r.total, opts);
+    else notes.push("We couldn't read the total. Please enter the amount.");
+    if (r.currency && r.currency !== currency.code) notes.push(`The bill is in ${r.currency}, your amounts are in ${currency.code}. Convert the amount if needed.`);
+    if (r.date && r.date >= retentionCutoffKey() && r.date <= todayKey()) form.setValue("expenseDate", r.date, opts);
+    else if (r.date) notes.push(`The bill is dated ${formatDateKey(r.date, "dd MMM yyyy")}, outside the dates you can add, so today's date is used.`);
+    else notes.push("No date found on the bill, so today's date is used.");
+    const desc = [r.merchant && r.merchant !== name ? r.merchant : null, r.billNumber ? `Bill no. ${r.billNumber}` : null].filter(Boolean).join(" · ");
+    form.setValue("description", desc.slice(0, 500), opts);
+    const items = r.items.map((i) => (i.amount != null ? `${i.name}: ${i.amount}` : i.name)).join("\n");
+    form.setValue("notes", items.slice(0, 1000), opts);
+    if (r.problem) notes.push(r.problem);
+    if (r.confidence === "low" && !r.problem) notes.push("Parts of the bill were hard to read. Please check the amount and date.");
+    return notes;
+  };
+
   const err = form.formState.errors;
   const [srcType, srcBank] = form.watch(["sourceType", "bankName"]);
   const source = normalizeSource(srcType, srcBank);
@@ -126,6 +152,12 @@ export function ExpenseFormDialog() {
               <DialogDescription>{editing ? "Changes update every total, chart and formula instantly." : "Record a single expense entry."}</DialogDescription>
             </DialogHeader>
             <DialogBody className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-2 [&>*]:min-w-0">
+              {!editing && (
+                <div className="sm:col-span-2">
+                  {/* key: a fresh scanner each time the dialog opens */}
+                  <BillScan key={String(state.open)} onResult={fillFromBill} />
+                </div>
+              )}
               <Field label={t.Category} error={err.categoryId?.message} required className="sm:col-span-2">
                 <Controller
                   control={form.control}
