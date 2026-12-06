@@ -51,6 +51,18 @@ export function usePlan(): BillingStatus | null {
   return useBilling().data?.billing ?? null;
 }
 
+/**
+ * Can this account use a paid feature (bank statement upload and future ones)?
+ * "demo": never in the demo, which only shows the free features with sample data.
+ * "upgrade": on the Free plan or locked, so it has to pay first.
+ */
+export function usePaidAccess(): "ok" | "demo" | "upgrade" {
+  const user = useUser();
+  const plan = usePlan();
+  if (user.isDemo) return "demo";
+  return plan?.state === "free" || plan?.state === "locked" ? "upgrade" : "ok";
+}
+
 /** True when the app must show the payment screen instead of its pages. */
 export function useLocked(): boolean {
   const user = useUser();

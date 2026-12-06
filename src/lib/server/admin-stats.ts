@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/server/db";
+import { HttpError } from "@/lib/server/http";
 import { BUSINESS_PLAN_ID } from "@/lib/plans";
 
 /*
@@ -15,7 +16,10 @@ const DAY_MS = 86_400_000;
 /** Activity rows read at most (keeps the page fast on very large ranges) */
 const MAX_ROWS = 250_000;
 
-export const INSIGHT_RANGES = [7, 30, 90, 180, 365] as const;
+export const INSIGHT_RANGES = [1, 7, 30, 90, 180, 365] as const;
+/** Longest custom range, in days (activity history is kept for 13 months). */
+export const MAX_CUSTOM_DAYS = 400;
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 export type InsightRange = (typeof INSIGHT_RANGES)[number];
 
 export type DeviceKind = "Phone" | "Tablet" | "Computer" | "Other";
@@ -29,6 +33,8 @@ export interface InsightUser {
   activeDays: number;
   devices: number;
   deviceList: string[];
+  /** Sessions still signed in right now (not expired, not an admin "open account"). */
+  liveSessions: number;
   lastSeen: string | null;
 }
 
@@ -131,13 +137,33 @@ function topN<T>(map: Map<string, T>, n: number, by: (v: T) => number) {
   return [...map.entries()].sort((a, b) => by(b[1]) - by(a[1])).slice(0, n);
 }
 
-export async function getInsights(daysIn: number): Promise<Insights> {
-  const days = (INSIGHT_RANGES as readonly number[]).includes(daysIn) ? daysIn : 30;
+/**
+ * The range: the last `days` days (today included, 1 = today only), or a custom
+ * from–to pair of India-time dates ("yyyy-MM-dd"), both ends included.
+ */
+export async function getInsights(range: { days?: number; from?: string | null; to?: string | null }): Promise<Insights> {
   const now = new Date();
   const todayIst = dayKey(now);
-  // Start at IST midnight, `days` days back (today included).
-  const fromIst = new Date(Date.parse(`${todayIst}T00:00:00.000Z`) - (days - 1) * DAY_MS);
-  const since = new Date(fromIst.getTime() - IST_MS);
+  const todayMs = Date.parse(`${todayIst}T00:00:00.000Z`);
+  let fromMs: number;
+  let toMs: number;
+  const custom = range.from && range.to && DATE_KEY.test(range.from) && DATE_KEY.test(range.to);
+  if (custom) {
+    fromMs = Date.parse(`${range.from}T00:00:00.000Z`);
+    toMs = Math.min(Date.parse(`${range.to}T00:00:00.000Z`), todayMs);
+    if (Number.isNaN(fromMs) || Number.isNaN(toMs)) throw new HttpError(400, "Pick a valid date range.");
+    if (fromMs > toMs) [fromMs, toMs] = [toMs, fromMs];
+    fromMs = Math.max(fromMs, toMs - (MAX_CUSTOM_DAYS - 1) * DAY_MS);
+  } else {
+    const days = (INSIGHT_RANGES as readonly number[]).includes(range.days ?? 0) ? range.days! : 30;
+    toMs = todayMs;
+    fromMs = todayMs - (days - 1) * DAY_MS;
+  }
+  const days = Math.round((toMs - fromMs) / DAY_MS) + 1;
+  // IST midnight at the start of the first day, and at the end of the last day.
+  const fromIst = new Date(fromMs);
+  const since = new Date(fromMs - IST_MS);
+  const until = new Date(toMs + DAY_MS - IST_MS);
 
   const realUser = { isDemo: false };
   const [users, logs, sessions, payments] = await Promise.all([
@@ -146,13 +172,13 @@ export async function getInsights(daysIn: number): Promise<Insights> {
       select: { id: true, name: true, email: true, createdAt: true, lastLoginAt: true, paidUntil: true, trialEndedAt: true },
     }),
     prisma.auditLog.findMany({
-      where: { createdAt: { gte: since }, user: realUser },
+      where: { createdAt: { gte: since, lt: until }, user: realUser },
       select: { userId: true, actor: true, action: true, area: true, userAgent: true, createdAt: true },
       orderBy: { createdAt: "desc" },
       take: MAX_ROWS,
     }),
     prisma.session.findMany({
-      where: { createdAt: { gte: since }, viaAdmin: false, user: realUser },
+      where: { createdAt: { gte: since, lt: until }, viaAdmin: false, user: realUser },
       select: { userId: true, userAgent: true, method: true },
     }),
     prisma.payment.findMany({
@@ -270,7 +296,7 @@ export async function getInsights(daysIn: number): Promise<Insights> {
     if (m === "admin" || m === "demo") continue;
     methodCount.set(m, (methodCount.get(m) ?? 0) + 1);
   }
-  const METHOD_LABELS: Record<string, string> = { password: "Password", signup: "New sign-up", google: "Google", apple: "Apple", reset: "Password reset", unknown: "Unknown" };
+  const METHOD_LABELS: Record<string, string> = { password: "Password", signup: "New sign-up", google: "Google", apple: "Apple", reset: "Password reset", unknown: "Email Login" };
 
   // ---- plans (now) and revenue
   const lastPlan = new Map<string, string | null>();
@@ -294,7 +320,7 @@ export async function getInsights(daysIn: number): Promise<Insights> {
       r.amount += p.amount / 100;
       r.payments++;
     }
-    if (at >= since) revenueInRange += p.amount / 100;
+    if (at >= since && at < until) revenueInRange += p.amount / 100;
   }
 
   // ---- people
@@ -312,14 +338,28 @@ export async function getInsights(daysIn: number): Promise<Insights> {
       activeDays: s.days.size,
       devices: s.devices.size,
       deviceList: [...new Set(s.devices.values())],
+      liveSessions: 0,
       lastSeen: (s.last ?? u.lastLoginAt)?.toISOString() ?? null,
     };
   };
   const list = (entries: [string, unknown][]) => entries.map(([id]) => toUser(id)).filter((x): x is InsightUser => !!x);
 
   const multi = [...perUser.entries()].filter(([, s]) => s.devices.size >= 2);
-  const todayActive = activeByDay.get(todayIst)?.size ?? 0;
+  // Active on the last day of the range (today, unless a custom range ends earlier).
+  const todayActive = activeByDay.get(dayList[dayList.length - 1])?.size ?? 0;
   const activeIds = new Set([...perUser.entries()].filter(([, s]) => s.actions > 0 || s.logins > 0).map(([id]) => id));
+
+  // Of the people on several devices, how many sessions are still signed in right now.
+  const multiDevice = list(multi.sort((a, b) => b[1].devices.size - a[1].devices.size).slice(0, 20));
+  if (multiDevice.length) {
+    const live = await prisma.session.groupBy({
+      by: ["userId"],
+      where: { userId: { in: multiDevice.map((u) => u.id) }, expiresAt: { gt: new Date() }, viaAdmin: false },
+      _count: { _all: true },
+    });
+    const count = new Map(live.map((r) => [r.userId, r._count._all]));
+    for (const u of multiDevice) u.liveSessions = count.get(u.id) ?? 0;
+  }
 
   return {
     days,
@@ -355,6 +395,6 @@ export async function getInsights(daysIn: number): Promise<Insights> {
     revenueByMonth: [...revenue.values()].map((r) => ({ ...r, amount: Math.round(r.amount * 100) / 100 })),
     topActive: list(topN(perUser, 10, (s) => s.actions).filter(([, s]) => s.actions > 0)),
     topLogins: list(topN(perUser, 10, (s) => s.logins).filter(([, s]) => s.logins > 0)),
-    multiDevice: list(multi.sort((a, b) => b[1].devices.size - a[1].devices.size).slice(0, 20)),
+    multiDevice,
   };
 }

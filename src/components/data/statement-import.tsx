@@ -2,8 +2,9 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChoosePlanAndPay, usePlan } from "@/components/billing/billing";
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Check, Crown, FileSpreadsheet, KeyRound, Landmark, Loader2, ShieldCheck, Upload, XCircle } from "lucide-react";
+import { ChoosePlanAndPay, usePaidAccess, usePlan } from "@/components/billing/billing";
+import { exitDemo } from "@/components/layout/demo";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Check, Crown, FileSpreadsheet, FlaskConical, KeyRound, Landmark, Loader2, ShieldCheck, Upload, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
@@ -49,19 +50,25 @@ const endOfMonth = (key: string) => {
   return `${y}-${String(m).padStart(2, "0")}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
 };
 
-/** Bank statements are a paid feature (General or Business): the Free plan is asked to upgrade first. */
+/**
+ * Bank statements are a paid feature (General or Business): the Free plan is asked to upgrade first,
+ * and the demo never opens it.
+ */
 export function StatementImportButton() {
   const plan = usePlan();
+  const access = usePaidAccess();
   const [open, setOpen] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
-  const needsPlan = plan?.state === "free" || plan?.state === "locked";
+  const [demoNote, setDemoNote] = useState(false);
+  const needsPlan = access === "upgrade";
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => (needsPlan ? setUpgrade(true) : setOpen(true))}>
+      <Button variant="outline" size="sm" onClick={() => (access === "demo" ? setDemoNote(true) : needsPlan ? setUpgrade(true) : setOpen(true))}>
         <Landmark /> Upload statement
-        {needsPlan && <Crown className="text-amber-500" />}
+        {access !== "ok" && <Crown className="text-amber-500" />}
       </Button>
-      <StatementImportDialog open={open} onOpenChange={setOpen} />
+      {access === "ok" && <StatementImportDialog open={open} onOpenChange={setOpen} />}
+      <DemoOnlyNote open={demoNote} onOpenChange={setDemoNote} feature="Bank statement upload" />
       {plan && (
         <Dialog open={upgrade} onOpenChange={setUpgrade}>
           <DialogContent className="sm:max-w-md">
@@ -100,6 +107,44 @@ export function StatementImportButton() {
       {/* Paid while the dialog was open: go straight on to the upload. */}
       <PaidWatcher active={upgrade && !needsPlan} onPaid={() => (setUpgrade(false), setOpen(true))} />
     </>
+  );
+}
+
+/** Shown in the demo instead of a paid feature. */
+function DemoOnlyNote({ open, onOpenChange, feature }: { open: boolean; onOpenChange: (o: boolean) => void; feature: string }) {
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Crown className="h-5 w-5 text-amber-500" /> Not available in the demo
+          </DialogTitle>
+          <DialogDescription>
+            {feature} is part of the General and Business plans, so it&apos;s turned off in the demo. Exit the demo to use it in your own account.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Keep exploring
+          </Button>
+          <Button
+            disabled={leaving}
+            onClick={async () => {
+              setLeaving(true);
+              try {
+                await exitDemo();
+              } catch (err) {
+                toast.error(errorMessage(err));
+                setLeaving(false);
+              }
+            }}
+          >
+            {leaving ? <Loader2 className="animate-spin" /> : <FlaskConical />} Exit demo
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

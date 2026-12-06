@@ -2,17 +2,23 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, AlertTriangle, CalendarClock, IndianRupee, LogIn, MonitorSmartphone, Users, UserPlus, Crown } from "lucide-react";
+import type { DateRange as DayRange } from "react-day-picker";
+import { Activity, AlertTriangle, CalendarClock, CalendarRange, IndianRupee, LogIn, LogOut, MonitorSmartphone, Users, UserPlus, Crown } from "lucide-react";
 import { Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlays";
 import { ErrorState, PageHeader, StatCard } from "@/components/shared/common";
 import { AXIS_LINE, AXIS_TICK, ChartBox, ChartEmpty, ChartTooltip, GRID_STROKE, LegendRow } from "@/components/charts/chart-kit";
-import { api } from "@/lib/api-client";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { api, errorMessage } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
 import type { InsightUser, Insights } from "@/lib/server/admin-stats";
-import { relativeTime } from "./admin-shared";
+import { relativeTime, useAdminAction } from "./admin-shared";
 
 /*
  * Admin → Insights. Colours: the validated categorical order (blue, orange, aqua,
@@ -27,12 +33,22 @@ const VIZ_CSS = `
 --h1:#0e3d7e;--h2:#0f4a96;--h3:#1757ac;--h4:#1b64be;--h5:#257de0;--h6:#519ced;--h7:#9dc8f7}`;
 const SLOTS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)"];
 const RANGES = [
+  { value: "1", label: "Today" },
   { value: "7", label: "7 days" },
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
   { value: "180", label: "6 months" },
   { value: "365", label: "1 year" },
+  { value: "custom", label: "Custom" },
 ];
+/** Oldest day a custom range can start: activity history is kept for 13 months. */
+const OLDEST_DAYS = 399;
+const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dateOf = (key: string) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const nf = new Intl.NumberFormat("en-IN");
@@ -42,10 +58,22 @@ const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateStrin
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
 
 export function AdminInsightsView() {
-  const [days, setDays] = useState("30");
+  const [days, setDaysRaw] = useState("30");
+  /** The applied custom range ("yyyy-MM-dd", India time); null until one is picked. */
+  const [custom, setCustom] = useState<{ from: string; to: string } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const setDays = (v: string) => {
+    if (v === "custom") {
+      setPicking(true);
+      if (custom) setDaysRaw(v);
+      return;
+    }
+    setDaysRaw(v);
+  };
+  const query = days === "custom" && custom ? `from=${custom.from}&to=${custom.to}` : `days=${days === "custom" ? "30" : days}`;
   const q = useQuery({
-    queryKey: ["admin", "insights", days],
-    queryFn: () => api<Insights>(`/api/admin/insights?days=${days}`),
+    queryKey: ["admin", "insights", query],
+    queryFn: () => api<Insights>(`/api/admin/insights?${query}`),
     placeholderData: keepPreviousData,
     refetchInterval: 5 * 60_000,
   });
@@ -56,9 +84,21 @@ export function AdminInsightsView() {
       <style>{VIZ_CSS}</style>
       <PageHeader
         title="Insights"
-        description={d ? `How people use Totalio · ${longDate(d.from)} – ${longDate(d.to)} (India time)` : "How people use Totalio"}
+        description={d ? `How people use Totalio · ${d.from === d.to ? longDate(d.from) : `${longDate(d.from)} – ${longDate(d.to)}`} (India time)` : "How people use Totalio"}
       >
-        <Segmented value={days} onChange={setDays} options={RANGES} aria-label="Time range" />
+        <div className="flex min-w-0 flex-col items-stretch gap-2 sm:items-end">
+          <Segmented value={days} onChange={setDays} options={RANGES} ariaLabel="Time range" />
+          <CustomRange
+            open={picking}
+            onOpenChange={setPicking}
+            value={custom}
+            onApply={(r) => {
+              setCustom(r);
+              setDaysRaw("custom");
+              setPicking(false);
+            }}
+          />
+        </div>
       </PageHeader>
 
       {q.error ? (
@@ -75,7 +115,7 @@ export function AdminInsightsView() {
           <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
             <StatCard label="Total users" icon={Users} loading={!d} value={d && nf.format(d.kpis.totalUsers)} sub="all time, demo accounts excluded" />
             <StatCard label="New users" icon={UserPlus} tone="success" loading={!d} value={d && nf.format(d.kpis.newUsers)} sub="signed up in this range" />
-            <StatCard label="Active users" icon={Activity} tone="sky" loading={!d} value={d && nf.format(d.kpis.activeUsers)} sub={d ? `${d.kpis.activeToday} active today` : ""} />
+            <StatCard label="Active users" icon={Activity} tone="sky" loading={!d} value={d && nf.format(d.kpis.activeUsers)} sub={d ? (d.to === istToday() ? `${d.kpis.activeToday} active today` : `${d.kpis.activeToday} active on ${shortDate(d.to)}`) : ""} />
             <StatCard label="Sign-ins" icon={LogIn} tone="violet" loading={!d} value={d && nf.format(d.kpis.logins)} sub={d ? `${nf.format(d.kpis.failedLogins)} failed attempts` : ""} />
             <StatCard label="Actions" icon={CalendarClock} tone="amber" loading={!d} value={d && nf.format(d.kpis.actions)} sub="entries added, edited, imported…" />
             <StatCard label="Multiple devices" icon={MonitorSmartphone} tone="rose" loading={!d} value={d && nf.format(d.kpis.multiDeviceUsers)} sub="people on 2+ devices" />
@@ -136,7 +176,12 @@ export function AdminInsightsView() {
                   <BarList items={d.devices.map((x) => ({ label: x.kind, value: x.users }))} unit="people" empty="No sign-ins in this range" />
                 </ChartCard>
                 <ChartCard title="Devices per person" sub="How many different devices each person used">
-                  <BarList items={d.deviceCounts.map((x) => ({ label: x.devices === "1" ? "1 device" : `${x.devices} devices`, value: x.users }))} unit="people" empty="No sign-ins in this range" />
+                  <BarList items={d.deviceCounts.map((x) => ({
+                    label: x.devices === "1" ? "1 device" : `${x.devices} devices`,
+                    value: x.users,
+                    // 3 devices: worth a look (yellow); 4 or more: unusual (red).
+                    color: x.devices === "3" ? "var(--s4)" : x.devices === "4+" ? "var(--crit)" : undefined,
+                  }))} unit="people" empty="No sign-ins in this range" />
                 </ChartCard>
                 <ChartCard title="Browsers" sub="People, by browser">
                   <BarList items={d.browsers.map((x) => ({ label: x.name, value: x.users }))} unit="people" empty="No sign-ins in this range" />
@@ -151,7 +196,7 @@ export function AdminInsightsView() {
                   <BarList items={d.methods.map((x) => ({ label: x.method, value: x.count }))} unit="sessions" empty="No sign-ins in this range" />
                 </ChartCard>
                 <ChartCard title="Plans right now" sub="Every account (demo excluded)">
-                  <BarList items={d.plans.map((x) => ({ label: x.plan, value: x.users }))} unit="people" empty="No users yet" />
+                  <BarList items={d.plans.map((x) => ({ label: x.plan, value: x.users, color: x.plan === "Business" ? "var(--s6)" : undefined }))} unit="people" empty="No users yet" />
                 </ChartCard>
                 <ChartCard title="Revenue by month" sub="Razorpay payments, last 12 months (admin-granted access not counted)">
                   <RevenueBars data={d.revenueByMonth} />
@@ -290,7 +335,7 @@ function RevenueBars({ data }: { data: Insights["revenueByMonth"] }) {
 }
 
 /** Labelled horizontal bars with the number printed (no colour needed to read it). */
-function BarList({ items, unit, empty }: { items: { label: string; value: number }[]; unit?: string; empty: string }) {
+function BarList({ items, unit, empty }: { items: { label: string; value: number; color?: string }[]; unit?: string; empty: string }) {
   const max = Math.max(0, ...items.map((i) => i.value));
   const total = items.reduce((s, i) => s + i.value, 0);
   if (!max) return <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>;
@@ -305,7 +350,7 @@ function BarList({ items, unit, empty }: { items: { label: string; value: number
             </span>
           </div>
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full" style={{ width: `${Math.max(2, (i.value / max) * 100)}%`, backgroundColor: "var(--s1)" }} />
+            <div className="h-full rounded-full" style={{ width: `${Math.max(2, (i.value / max) * 100)}%`, backgroundColor: i.color ?? "var(--s1)" }} />
           </div>
         </li>
       ))}
@@ -401,31 +446,46 @@ function PeopleCard({ title, sub, users, metric }: { title: string; sub: string;
       {!users.length ? (
         <p className="px-4 py-8 text-center text-sm text-muted-foreground">No one yet in this range</p>
       ) : (
-        <div className="relative overflow-x-auto scrollbar-thin">
-          <Table>
+        <div className="relative">
+          {/* Wide screens: fixed column widths so the table always fits its card (no sideways scroll). */}
+          <Table className="xl:table-fixed [&_th]:xl:whitespace-normal [&_th]:xl:leading-tight">
+            <colgroup>
+              <col className={metric === "devices" ? "xl:w-[25%]" : "xl:w-[31%]"} />
+              <col className={metric === "devices" ? "xl:w-[9%]" : "xl:w-[12%]"} />
+              <col className={metric === "devices" ? "xl:w-[9%]" : "xl:w-[13%]"} />
+              <col className={metric === "devices" ? "xl:w-[9%]" : "xl:w-[12%]"} />
+              <col className={metric === "devices" ? "xl:w-[30%]" : "xl:w-[12%]"} />
+              <col className={metric === "devices" ? "xl:w-[13%]" : "xl:w-[20%]"} />
+              {metric === "devices" && <col className="w-14 xl:w-[5%]" />}
+            </colgroup>
             <TableHeader>
               <TableRow>
                 <TableHead>Person</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
-                <TableHead className="text-right">Sign-ins</TableHead>
+                <TableHead className="text-right">Sign‑ins</TableHead>
                 <TableHead className="text-right">Active days</TableHead>
                 <TableHead>{metric === "devices" ? "Devices" : "Devices used"}</TableHead>
                 <TableHead>Last active</TableHead>
+                {metric === "devices" && (
+                  <TableHead>
+                    <span className="sr-only">Sign out</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
               {users.map((u) => (
                 <TableRow key={u.id}>
-                  <TableCell className="max-w-[220px]">
+                  <TableCell className="max-w-[220px] xl:max-w-none">
                     <Link href={`/admin/users/${u.id}`} className="block truncate font-medium hover:underline">
                       {u.name || u.email}
                     </Link>
-                    <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
+                    <span className="block truncate text-xs text-muted-foreground" title={u.email}>{u.email}</span>
                   </TableCell>
                   <TableCell className={cn("tabular text-right", metric === "actions" && "font-semibold")}>{nf.format(u.actions)}</TableCell>
                   <TableCell className={cn("tabular text-right", metric === "logins" && "font-semibold")}>{nf.format(u.logins)}</TableCell>
                   <TableCell className="tabular text-right">{u.activeDays}</TableCell>
-                  <TableCell className="max-w-[260px] text-xs">
+                  <TableCell className="max-w-[260px] text-xs xl:max-w-none">
                     {metric === "devices" ? (
                       <span className="text-foreground">{u.deviceList.join(" · ")}</span>
                     ) : (
@@ -433,6 +493,11 @@ function PeopleCard({ title, sub, users, metric }: { title: string; sub: string;
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{u.lastSeen ? relativeTime(u.lastSeen) : "—"}</TableCell>
+                  {metric === "devices" && (
+                    <TableCell className="text-right">
+                      {u.liveSessions >= 2 && <SignOutEverywhere user={u} />}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
@@ -440,5 +505,109 @@ function PeopleCard({ title, sub, users, metric }: { title: string; sub: string;
         </div>
       )}
     </Card>
+  );
+}
+
+/** Icon button: end every session of someone who is signed in on 2+ devices right now (asks first). */
+function SignOutEverywhere({ user }: { user: InsightUser }) {
+  const act = useAdminAction();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const who = user.name || user.email;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-destructive"
+        title={`Sign ${who} out everywhere (${user.liveSessions} devices signed in now)`}
+        aria-label={`Sign ${who} out everywhere`}
+        onClick={() => setOpen(true)}
+      >
+        <LogOut />
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Sign out everywhere?"
+        description={`${who} is signed in on ${user.liveSessions} devices right now. They'll be signed out on all of them and will need to sign in again.`}
+        confirmLabel="Sign out everywhere"
+        loading={act.isPending}
+        onConfirm={async () => {
+          try {
+            await act.mutateAsync({ id: user.id, action: "signout" });
+            await qc.invalidateQueries({ queryKey: ["admin", "insights"] });
+            toast.success(`${who} was signed out everywhere`);
+            setOpen(false);
+          } catch (err) {
+            toast.error(errorMessage(err));
+          }
+        }}
+      />
+    </>
+  );
+}
+
+/** "Custom" range: a two-month range calendar (India-time dates), applied with a button. */
+function CustomRange({
+  open,
+  onOpenChange,
+  value,
+  onApply,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  value: { from: string; to: string } | null;
+  onApply: (r: { from: string; to: string }) => void;
+}) {
+  const today = dateOf(istToday());
+  const oldest = new Date(today.getFullYear(), today.getMonth(), today.getDate() - OLDEST_DAYS);
+  const [draft, setDraft] = useState<DayRange | undefined>();
+  const openChange = (o: boolean) => {
+    onOpenChange(o);
+    if (o) setDraft(value ? { from: dateOf(value.from), to: dateOf(value.to) } : undefined);
+  };
+  const wide = typeof window !== "undefined" && window.innerWidth >= 768;
+  return (
+    <Popover open={open} onOpenChange={openChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            "inline-flex h-8 items-center gap-1.5 self-end rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground",
+            !value && !open && "hidden",
+          )}
+        >
+          <CalendarRange className="h-3.5 w-3.5" />
+          {value ? `${longDate(value.from)} – ${longDate(value.to)}` : "Pick a custom range"}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-auto p-3">
+        <Calendar
+          mode="range"
+          selected={draft}
+          onSelect={setDraft}
+          numberOfMonths={wide ? 2 : 1}
+          defaultMonth={draft?.from ?? (wide ? new Date(today.getFullYear(), today.getMonth() - 1, 1) : today)}
+          startMonth={oldest}
+          endMonth={today}
+          disabled={[{ before: oldest }, { after: today }]}
+          weekStartsOn={1}
+        />
+        <div className="mt-3 flex flex-col gap-2 border-t pt-3 xs:flex-row xs:items-center xs:justify-between">
+          <p className="text-xs text-muted-foreground">
+            {draft?.from ? `${longDate(keyOf(draft.from))} – ${longDate(keyOf(draft.to ?? draft.from))}` : "Pick a start and end date"}
+          </p>
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" disabled={!draft?.from} onClick={() => draft?.from && onApply({ from: keyOf(draft.from), to: keyOf(draft.to ?? draft.from) })}>
+              Apply
+            </Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
