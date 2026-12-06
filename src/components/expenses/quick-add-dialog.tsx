@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2, Zap } from "lucide-react";
+import { Plus, Split, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
-import { Field, Input } from "@/components/ui/primitives";
+import { Field, Input, Switch } from "@/components/ui/primitives";
 import { CategorySelect } from "@/components/shared/pickers";
 import { useCategories, useCreateExpenses } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
@@ -19,6 +19,7 @@ import type { MoneySource } from "@/lib/sources";
 import { useTerms } from "@/hooks/use-terms";
 import { BillScan, matchCategory, type BillFillOptions } from "@/components/expenses/bill-scan";
 import type { BillScanResult } from "@/lib/bill-scan-types";
+import { SplitPanel, emptySplit, splitResult, type SplitState } from "@/components/expenses/split-expense";
 
 interface Row {
   key: string;
@@ -37,7 +38,7 @@ const startRows = () => (typeof window !== "undefined" && window.matchMedia("(ma
  * adds the next row. All rows are validated and saved in one transaction.
  */
 export function QuickAddDialog() {
-  const { quickAdd, closeQuickAdd } = useDialogs();
+  const { quickAdd, closeQuickAdd, openCategory } = useDialogs();
   const { data: categories = [] } = useCategories();
   const normal = useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
   const t = useTerms();
@@ -53,6 +54,14 @@ export function QuickAddDialog() {
   const [formError, setFormError] = useState<string | null>(null);
   /** Rows the last bill filled, so switching "Full amount" / "Each item" replaces them. */
   const billRows = useRef<string[]>([]);
+  /** Split mode: one amount shared between several categories (null = normal rows). */
+  const [split, setSplit] = useState<SplitState | null>(null);
+  const [one, setOne] = useState<Omit<Row, "key">>({ particular: "", amount: "", expenseDate: todayKey() });
+  const [oneErrors, setOneErrors] = useState<RowErrors>({});
+  const lastBill = useRef<BillScanResult | null>(null);
+  const splitTotal = Number(one.amount) || 0;
+  const splitCheck = split ? splitResult(split, splitTotal) : null;
+  const canSplit = normal.length >= 1;
 
   useEffect(() => {
     if (!quickAdd.open) return;
@@ -62,6 +71,10 @@ export function QuickAddDialog() {
     setErrors({});
     setFormError(null);
     billRows.current = [];
+    setSplit(null);
+    setOne({ particular: "", amount: "", expenseDate: todayKey() });
+    setOneErrors({});
+    lastBill.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickAdd.open]);
 
@@ -94,7 +107,32 @@ export function QuickAddDialog() {
    * A bill was read: one row for the whole bill, or one row per item. The rows go into the
    * empty rows first (then new ones); switching mode swaps the rows this bill filled.
    */
-  const fillFromBill = (r: BillScanResult, { mode, replace }: BillFillOptions): string[] => {
+  const fillFromBill = (r: BillScanResult, opts: BillFillOptions): string[] => {
+    lastBill.current = r;
+    return split ? fillSplitFromBill(r) : fillRowsFromBill(r, opts);
+  };
+
+  /** Split mode: the bill's total is the amount to share (its items can't be split one by one). */
+  const fillSplitFromBill = (r: BillScanResult): string[] => {
+    const notes: string[] = [];
+    const dateOk = !!r.date && r.date >= retentionCutoffKey() && r.date <= todayKey();
+    setOne((o) => ({
+      particular: (r.title || r.merchant || o.particular).slice(0, 120),
+      amount: r.total != null ? String(r.total) : o.amount,
+      expenseDate: dateOk ? r.date! : o.expenseDate,
+    }));
+    setOneErrors({});
+    const cat = matchCategory(r, normal);
+    if (cat && split && !split.ids.includes(cat.id)) setSplit({ ...split, ids: [...split.ids, cat.id] });
+    if (r.total == null) notes.push("We couldn't read the total. Please enter the amount.");
+    if (r.currency && r.currency !== currency.code) notes.push(`The bill is in ${r.currency}, your amounts are in ${currency.code}. Convert the amount if needed.`);
+    if (r.date && !dateOk) notes.push(`The bill is dated ${formatDateKey(r.date, "dd MMM yyyy")}, outside the dates you can add, so another date is used.`);
+    else if (!r.date) notes.push("No date found on the bill. Please check the date.");
+    if (r.confidence === "low") notes.push("Parts of the bill were hard to read. Please check the amount and date.");
+    return notes;
+  };
+
+  const fillRowsFromBill = (r: BillScanResult, { mode, replace }: BillFillOptions): string[] => {
     const notes: string[] = [];
     const dateOk = !!r.date && r.date >= retentionCutoffKey() && r.date <= todayKey();
     const isEmpty = (x: Row) => !x.particular.trim() && !x.amount.trim();
@@ -142,7 +180,41 @@ export function QuickAddDialog() {
     return notes;
   };
 
+  const toggleSplit = (on: boolean) => {
+    setFormError(null);
+    if (!on) return setSplit(null);
+    setSplit(emptySplit());
+    // Start from the bill's total if one was read, else from the first row typed.
+    const b = lastBill.current;
+    const first = filled[0];
+    if (b && b.total != null) setOne({ particular: (b.title || b.merchant || "").slice(0, 120), amount: String(b.total), expenseDate: b.date && b.date >= retentionCutoffKey() && b.date <= todayKey() ? b.date : todayKey() });
+    else if (first) setOne({ particular: first.particular, amount: first.amount, expenseDate: first.expenseDate });
+    setTimeout(() => document.getElementById("qa-split-amount")?.focus(), 0);
+  };
+
+  const saveSplit = async () => {
+    if (!split || !splitCheck) return;
+    setFormError(null);
+    const base = expenseInputSchema.safeParse({ categoryId: split.ids[0] ?? "x", particular: one.particular, amount: one.amount, expenseDate: one.expenseDate, ...source });
+    if (!base.success) {
+      const fe = base.error.flatten().fieldErrors;
+      setOneErrors({ particular: fe.particular?.[0], amount: fe.amount?.[0], expenseDate: fe.expenseDate?.[0] });
+      return setFormError("Fix the highlighted fields.");
+    }
+    setOneErrors({});
+    if (!splitCheck.ready) return setFormError(`Pick 2 or more ${t.categories} and make the amounts add up to the total.`);
+    const names = split.ids.map((id) => normal.find((c) => c.id === id)?.name ?? "").join(", ");
+    const notes = `Split of ${money(base.data.amount)} between ${names}`.slice(0, 1000);
+    try {
+      await create.mutateAsync(split.ids.map((id, i) => ({ ...base.data, categoryId: id, amount: splitCheck.amounts[i], notes })));
+      closeQuickAdd();
+    } catch (e) {
+      setFormError(errorMessage(e));
+    }
+  };
+
   const save = async () => {
+    if (split) return saveSplit();
     setFormError(null);
     if (!categoryId) return setFormError(`Choose a ${t.category} for these expenses.`);
     if (!filled.length) return setFormError("Fill in at least one row.");
@@ -176,7 +248,67 @@ export function QuickAddDialog() {
         </DialogHeader>
         <DialogBody className="space-y-4 pb-4">
           {/* key: a fresh scanner each time the dialog opens */}
-          <BillScan key={String(quickAdd.open)} onResult={fillFromBill} allowItems />
+          <BillScan key={String(quickAdd.open)} onResult={fillFromBill} allowItems={!split} />
+          {canSplit && (
+            <label htmlFor="qa-split" className="flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Split className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">Split expense</span>
+                <span className="block text-xs text-muted-foreground">Share one amount between several {t.categories}</span>
+              </span>
+              <Switch id="qa-split" checked={!!split} onCheckedChange={toggleSplit} />
+            </label>
+          )}
+          {split ? (
+            <>
+              {/* The total, big and centred: it's what everything below is split from. */}
+              <div className="text-center">
+                <label htmlFor="qa-split-amount" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Total amount <span className="text-destructive">*</span>
+                </label>
+                <div
+                  className={cn(
+                    "mt-1.5 flex h-16 cursor-text items-center justify-center gap-1 rounded-xl border bg-background px-4 transition-shadow focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/30",
+                    oneErrors.amount && "border-destructive",
+                  )}
+                  onClick={() => document.getElementById("qa-split-amount")?.focus()}
+                >
+                  <span className="text-2xl font-medium text-muted-foreground">{currency.symbol}</span>
+                  <input
+                    id="qa-split-amount"
+                    inputMode="decimal"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0"
+                    aria-invalid={!!oneErrors.amount}
+                    value={one.amount}
+                    onChange={(e) => setOne({ ...one, amount: e.target.value })}
+                    style={{ width: `${Math.max(1, one.amount.length || 1) + 0.5}ch` }}
+                    className="tabular max-w-full bg-transparent text-3xl font-semibold outline-none placeholder:text-muted-foreground/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                </div>
+                {oneErrors.amount && <p className="mt-1 text-xs text-destructive">{oneErrors.amount}</p>}
+              </div>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-3 [&>*]:min-w-0">
+                <Field label="Date" htmlFor="qa-split-date" error={oneErrors.expenseDate} required>
+                  <Input id="qa-split-date" type="date" min={retentionCutoffKey()} max={todayKey()} value={one.expenseDate} aria-invalid={!!oneErrors.expenseDate} onChange={(e) => setOne({ ...one, expenseDate: e.target.value })} />
+                </Field>
+                <Field label="Particular" htmlFor="qa-split-particular" error={oneErrors.particular} required>
+                  <Input id="qa-split-particular" placeholder="e.g. Dinner" maxLength={120} value={one.particular} aria-invalid={!!oneErrors.particular} onChange={(e) => setOne({ ...one, particular: e.target.value })} />
+                </Field>
+              </div>
+              <SplitPanel categories={normal} value={split} onChange={setSplit} total={splitTotal} currencySymbol={currency.symbol} money={money} term={{ one: t.category, many: t.categories }} onCreate={() => openCategory({ type: "NORMAL" })} />
+              {showSource && (
+                <Field label="Paid from" htmlFor="qa-source">
+                  <SourceSelect id="qa-source" value={source} onChange={setSource} />
+                </Field>
+              )}
+            </>
+          ) : (
+          <>
           <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
             <Field label={t.Category} required>
               <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} />
@@ -267,6 +399,8 @@ export function QuickAddDialog() {
               </p>
             </div>
           </div>
+          </>
+          )}
           {formError && (
             <p role="alert" className={cn("rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive")}>
               {formError}
@@ -277,9 +411,15 @@ export function QuickAddDialog() {
           <Button type="button" variant="outline" onClick={closeQuickAdd}>
             Cancel
           </Button>
-          <Button type="button" onClick={save} loading={create.isPending}>
-            Save {filled.length > 0 ? filled.length : ""} {filled.length === 1 ? "expense" : "expenses"}
-          </Button>
+          {split ? (
+            <Button type="button" onClick={save} loading={create.isPending} disabled={!splitCheck?.ready}>
+              <Split /> Add split expense
+            </Button>
+          ) : (
+            <Button type="button" onClick={save} loading={create.isPending}>
+              Save {filled.length > 0 ? filled.length : ""} {filled.length === 1 ? "expense" : "expenses"}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
