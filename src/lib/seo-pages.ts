@@ -21,10 +21,10 @@ export type SeoPage = {
 const moneyManagement: SeoPage = {
   path: "/money-management-app",
   name: "Money management app",
-  title: "Money Management App for India · Track Money Online | Totalio",
+  title: "Money Management App · Track Money Online | Totalio",
   description:
-    "Totalio is a simple online money management and money tracking app for India. Track income, expenses, cash in hand and every bank account, borrowing and lending, with charts and reports. Works on any phone or computer.",
-  h1: "A simple money management app for India",
+    "Totalio is a simple online money management and money tracking app. Track income, expenses, cash in hand and every bank account, borrowing and lending, with charts and reports. Works on any phone or computer.",
+  h1: "A simple money management app",
   intro: [
     "Good money management starts with one question: where did my money go? Totalio answers it. Add what you earn, log what you spend, and Totalio keeps a running total of what's left in cash and in each of your bank accounts, so you always know where you stand.",
     "It works online in your browser on any phone, tablet or computer, and you can add it to your home screen to use it like an app. No spreadsheets, no complicated accounting.",
@@ -96,9 +96,9 @@ const moneyManagement: SeoPage = {
 const expenseTracker: SeoPage = {
   path: "/expense-tracker",
   name: "Expense tracker",
-  title: "Daily Expense Tracker Online for India · Track Expenses Free | Totalio",
+  title: "Daily Expense Tracker Online · Track Expenses Free | Totalio",
   description:
-    "Track daily expenses online with Totalio, an easy expense tracker for India. Add expenses from bills or bank statements, keep cash and bank balances apart, and see where your money goes with charts.",
+    "Track daily expenses online with Totalio, an easy expense tracker. Add expenses from bills or bank statements, keep cash and bank balances apart, and see where your money goes with charts.",
   h1: "Daily expense tracker that does the adding for you",
   intro: [
     "Totalio is an online expense tracker for people in India who want to know exactly where their money goes. Log daily expenses in seconds, sort them into categories, and watch your cash and bank balances update automatically.",

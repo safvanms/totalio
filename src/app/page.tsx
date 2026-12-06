@@ -39,9 +39,9 @@ import { liveNotices } from "@/lib/server/site-controls";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: { absolute: "Totalio · Money Management & Expense Tracker App for India" },
+  title: { absolute: "Totalio · Money Management & Expense Tracker App" },
   description:
-    "Totalio is a simple online money management and money tracking app for India. Track daily expenses and income, cash and every bank balance, borrowing and lending, with charts and reports, for personal or business use. Totalio Business is end-to-end encrypted. Start free.",
+    "Totalio is a simple online money management and money tracking app. Track daily expenses and income, cash and every bank balance, borrowing and lending, with charts and reports, for personal or business use. Totalio Business is end-to-end encrypted. Start free.",
   alternates: { canonical: "/" },
   // Page-level openGraph replaces the root one, so the shared fields are repeated here.
   openGraph: {
@@ -49,7 +49,7 @@ export const metadata: Metadata = {
     siteName: "Totalio",
     locale: "en_IN",
     url: "/",
-    title: "Totalio · Money Management & Expense Tracker App for India",
+    title: "Totalio · Money Management & Expense Tracker App",
     description:
       "Manage personal and business money in one place: expenses, income, cash and bank balances, borrowing and lending, ledgers, charts and reports. Business plan is end-to-end encrypted. Start free.",
   },
