@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
+import { TopicLinks } from "@/components/marketing/seo-page";
 import { getCurrentUser } from "@/lib/server/auth";
 import { plans as getPlans } from "@/lib/server/billing";
 import { startingPrice } from "@/lib/plans";
@@ -38,9 +39,9 @@ import { liveNotices } from "@/lib/server/site-controls";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: { absolute: "Totalio · Personal & Business Expense Tracker and Money Manager for India" },
+  title: { absolute: "Totalio · Money Management & Expense Tracker App for India" },
   description:
-    "Totalio is a simple, AI-powered expense tracker and money manager for India, for your personal money and your business. Track daily expenses and income, cash and bank balances, borrowing and lending, with ledgers, charts and reports. Totalio Business is end-to-end encrypted. Start free.",
+    "Totalio is a simple online money management and money tracking app for India. Track daily expenses and income, cash and every bank balance, borrowing and lending, with charts and reports, for personal or business use. Totalio Business is end-to-end encrypted. Start free.",
   alternates: { canonical: "/" },
   // Page-level openGraph replaces the root one, so the shared fields are repeated here.
   openGraph: {
@@ -48,7 +49,7 @@ export const metadata: Metadata = {
     siteName: "Totalio",
     locale: "en_IN",
     url: "/",
-    title: "Totalio · Personal & Business Expense Tracker and Money Manager",
+    title: "Totalio · Money Management & Expense Tracker App for India",
     description:
       "Manage personal and business money in one place: expenses, income, cash and bank balances, borrowing and lending, ledgers, charts and reports. Business plan is end-to-end encrypted. Start free.",
   },
@@ -382,10 +383,10 @@ export default async function LandingPage() {
                 <Sparkles className="h-3.5 w-3.5" /> AI Powered
               </span>
               <h1 className="text-balance text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
-                Every expense, <span className="bg-gradient-to-r from-indigo-500 to-violet-600 bg-clip-text text-transparent">totalled</span> the way you think.
+                Money management, <span className="bg-gradient-to-r from-indigo-500 to-violet-600 bg-clip-text text-transparent">totalled</span> the way you think.
               </h1>
               <p className="mx-auto mt-5 max-w-xl text-balance text-base text-muted-foreground sm:text-lg lg:mx-0">
-                Snap a bill or upload your bank statement, and {SITE.name} adds the expenses for you. Always know what&apos;s left in cash and in each bank, with smart insights on where your money goes.
+                {SITE.name} is a simple money tracking and expense tracker app. Snap a bill or upload your bank statement, and it adds the expenses for you. Always know what&apos;s left in cash and in each bank, with smart insights on where your money goes.
               </p>
               <div className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center lg:justify-start">
                 <Button asChild size="lg" className="w-full px-3 sm:w-auto sm:px-8">
@@ -527,6 +528,7 @@ export default async function LandingPage() {
 
       <footer className="border-t">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-8 text-center sm:px-6">
+          <TopicLinks />
           <LegalLinks />
           <p className="text-xs text-muted-foreground">
             © {new Date().getFullYear()} {SITE.name} ·{" "}

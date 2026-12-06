@@ -11,6 +11,9 @@ const NAMES: Record<string, string> = {
   "/refunds": "Refunds & Cancellation",
   "/shipping": "Delivery",
   "/contact": "Contact",
+  "/money-management-app": "Money management app",
+  "/expense-tracker": "Expense tracker",
+  "/business-expense-tracker": "Business expense tracker",
 };
 
 /** The name of the page being viewed, in the header on large screens. */

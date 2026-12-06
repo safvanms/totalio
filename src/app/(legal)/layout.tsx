@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
+import { TopicLinks } from "@/components/marketing/seo-page";
 import { getCurrentUser } from "@/lib/server/auth";
 import { SITE } from "@/lib/site";
 import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
@@ -50,6 +51,7 @@ export default async function LegalLayout({ children }: { children: React.ReactN
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 sm:py-14">{children}</main>
       <footer className="border-t">
         <div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-4 py-8 text-center sm:px-6">
+          <TopicLinks />
           <LegalLinks />
           <p className="text-xs text-muted-foreground">
             © {new Date().getFullYear()} {SITE.name} ·{" "}

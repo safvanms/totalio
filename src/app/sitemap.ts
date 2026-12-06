@@ -13,6 +13,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
   });
   return [
     page("", 1, "weekly"),
+    page("/money-management-app", 0.9, "monthly"),
+    page("/expense-tracker", 0.9, "monthly"),
+    page("/business-expense-tracker", 0.9, "monthly"),
     page("/pricing", 0.9, "monthly"),
     page("/signup", 0.8, "monthly"),
     page("/login", 0.5, "monthly"),

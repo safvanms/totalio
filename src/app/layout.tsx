@@ -30,8 +30,8 @@ function siteUrl(): URL {
 }
 
 const description =
-  "Totalio is an expense tracker and money manager for India, for personal and business use. Track daily expenses and income, cash and bank balances, borrowing and lending, with ledgers, charts and reports. Totalio Business adds end-to-end encryption.";
-const title = "Totalio · Personal & Business Expense Tracker and Money Manager";
+  "Totalio is an online money management and money tracking app for India, for personal and business use. Track daily expenses and income, cash and bank balances, borrowing and lending, with ledgers, charts and reports. Totalio Business adds end-to-end encryption.";
+const title = "Totalio · Money Management & Expense Tracker App for India";
 
 const indexable = process.env.VERCEL_ENV !== "preview";
 
@@ -41,6 +41,12 @@ export const metadata: Metadata = {
   description,
   applicationName: "Totalio",
   keywords: [
+    "money management",
+    "money management app",
+    "online money management",
+    "money tracking",
+    "money tracking app",
+    "money tracker",
     "expense tracker",
     "personal expense tracker",
     "expense tracker India",
