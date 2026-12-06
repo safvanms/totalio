@@ -30,7 +30,7 @@ type Audience = (typeof AUDIENCES)[number]["value"];
 
 /*
  * Templates hold only the body: every email already starts with "Hi <first name>,"
- * and ends with "— The Totalio team", an "Open Totalio" button and the website.
+ * and ends with "— Totalio", an "Open Totalio" button and the website.
  */
 const TEMPLATES: { label: string; subject: string; message: string; audience?: Audience }[] = [
   {
@@ -356,7 +356,7 @@ export function AdminEmailsView() {
               <Mail className="h-4 w-4 text-primary" /> Message
             </CardTitle>
             <CardDescription>
-              Each person gets their own email. &ldquo;Hi &lt;first name&gt;,&rdquo; and &ldquo;— The {SITE.name} team&rdquo; are added for you, so write only
+              Each person gets their own email. &ldquo;Hi &lt;first name&gt;,&rdquo; and &ldquo;— {SITE.name}&rdquo; are added for you, so write only
               the body. Replies go to {SITE.email}.
             </CardDescription>
           </CardHeader>
@@ -413,7 +413,7 @@ export function AdminEmailsView() {
                   {body.split(/\n{2,}/).map((p, i) => (
                     <p key={i}>{p}</p>
                   ))}
-                  <p>— The {SITE.name} team</p>
+                  <p>— {SITE.name}</p>
                 </div>
               </div>
             )}

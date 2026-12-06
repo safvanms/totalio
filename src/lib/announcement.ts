@@ -1,6 +1,6 @@
 /*
  * Admin announcement emails add their own greeting ("Hi <first name>,") and
- * sign-off ("— The Totalio team" + website). If the admin also typed a greeting
+ * sign-off ("— Totalio" + website). If the admin also typed a greeting
  * or a sign-off into the message, they'd show up twice, so they're removed here.
  * Used by the server (the real email) and the admin preview, so both match.
  */

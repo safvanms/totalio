@@ -65,7 +65,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 export function announcementEmail(opts: { name: string; subject: string; message: string }) {
   const greeting = `Hi ${firstName(opts.name)},`;
   const message = cleanAnnouncement(opts.message);
-  const signOff = `— The ${SITE.name} team`;
+  const signOff = `— ${SITE.name}`;
   const paragraphs = message
     .split(/\n{2,}/)
     .map((p) =>
