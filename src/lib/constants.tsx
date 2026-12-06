@@ -90,6 +90,20 @@ import {
   Package,
   Store,
   Footprints,
+  User,
+  Users,
+  PersonStanding,
+  Contact,
+  HeartHandshake,
+  Accessibility,
+  Bird,
+  Rabbit,
+  Squirrel,
+  Turtle,
+  Bone,
+  Egg,
+  Milk,
+  Bug,
   type LucideIcon,
 } from "lucide-react";
 
@@ -185,6 +199,22 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   package: Package,
   store: Store,
   footprints: Footprints,
+  // people
+  person: User,
+  people: Users,
+  "person-standing": PersonStanding,
+  contact: Contact,
+  "heart-handshake": HeartHandshake,
+  accessibility: Accessibility,
+  // animals and pet care
+  bird: Bird,
+  rabbit: Rabbit,
+  squirrel: Squirrel,
+  turtle: Turtle,
+  bone: Bone,
+  egg: Egg,
+  milk: Milk,
+  bug: Bug,
 };
 
 export const ICON_NAMES = Object.keys(CATEGORY_ICONS);

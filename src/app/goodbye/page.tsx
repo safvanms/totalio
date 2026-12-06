@@ -40,13 +40,13 @@ export default function GoodbyePage() {
               ))}
             </ul>
 
-            <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse">
-              <Button asChild className="flex-1">
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row-reverse">
+              <Button asChild size="lg" className="w-full sm:flex-1">
                 <Link href="/signup">
                   Create a new account <ArrowRight />
                 </Link>
               </Button>
-              <Button asChild variant="outline" className="flex-1">
+              <Button asChild size="lg" variant="outline" className="w-full sm:flex-1">
                 <Link href="/">Back to home</Link>
               </Button>
             </div>
