@@ -41,6 +41,12 @@ const TEMPLATES: { label: string; subject: string; message: string; audience?: A
       "Thank you for signing up for Totalio. We noticed you haven't added anything yet, so we wanted to share how easy it is to begin.\n\nGetting started takes less than two minutes:\n\n1. Create your first category, such as Groceries, Rent or Travel\n2. Add an expense: just a name, an amount and a date\n3. Open the dashboard to see where your money goes, by day, month or category\n\nThat's all it takes. Every entry you add makes your reports and charts clearer, and a few minutes a week is enough to stay on top of your spending.\n\nWould you like to look around first? Try the demo, a separate sample account with realistic data, so you can see Totalio in action before adding anything of your own. Open Settings and choose \"Try the demo\":\n\nhttps://www.totalio.in/settings?highlight=demo#demo\n\nIf anything is unclear or you need a hand, simply reply to this email. We read every message and are happy to help.\n\nWe're glad to have you with us, and we look forward to helping you take control of your money, starting today.",
   },
   {
+    label: "Expense reminder",
+    subject: "Quick reminder: note down today's expenses",
+    message:
+      "Just a friendly reminder: don't forget to note down your expenses in Totalio.\n\nSmall payments are the easiest to forget: a cup of tea, an auto ride, a quick snack or an online order. Missing a few each day adds up to a big gap by the end of the month.\n\nIt only takes a minute:\n\n• Snap a photo of a bill and Totalio fills in the amount, date and shop for you\n• Upload your bank statement to add many expenses at once (General and Business plans)\n• Or simply type the name and amount\n\nTip: pick a fixed time each day, like after dinner, to add the day's expenses. A one-minute habit keeps your balances right and your reports accurate.\n\nYour dashboard will then show exactly where your money is going, by day, month and category.\n\nHappy tracking!",
+  },
+  {
     label: "New version live",
     subject: "A new version of Totalio is live",
     message:
