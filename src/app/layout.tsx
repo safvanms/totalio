@@ -76,7 +76,8 @@ export const metadata: Metadata = {
   },
   // Set GOOGLE_SITE_VERIFICATION / BING_SITE_VERIFICATION to the codes from Search Console / Bing Webmaster Tools.
   verification: {
-    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    // Public code from Search Console (not a secret); the env var can override it.
+    google: process.env.GOOGLE_SITE_VERIFICATION || "MASEr3SSeJt16D57wuBw7_EfPvr_Ugojl0neyVl3zVU",
     ...(process.env.BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION } } : {}),
   },
   openGraph: {
