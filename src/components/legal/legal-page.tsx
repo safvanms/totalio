@@ -12,6 +12,11 @@ import { plans as getPlans } from "@/lib/server/billing";
 
 const docs = () => legalDocuments(getPlans());
 
+/** "Acceptable use" -> "acceptable-use", so footer links can point at a section. */
+function sectionId(title: string) {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
 export function legalMetadata(slug: LegalSlug): Metadata {
   const d = docs()[slug];
   return { title: d.title, description: d.description, alternates: { canonical: `/${slug}` } };
@@ -24,7 +29,7 @@ export function LegalPage({ slug }: { slug: LegalSlug }) {
   return (
     <LegalDoc title={doc.title} intro={doc.intro.map((b, i) => <BlockView key={i} block={b} ctx={ctx} />)}>
       {doc.sections.map((s, i) => (
-        <Section key={i} title={`${i + 1}. ${s.title}`}>
+        <Section key={i} id={sectionId(s.title)} title={`${i + 1}. ${s.title}`}>
           {s.blocks.map((b, k) => (
             <BlockView key={k} block={b} ctx={ctx} />
           ))}

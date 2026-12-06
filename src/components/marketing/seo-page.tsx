@@ -4,6 +4,7 @@ import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SEO_PAGES, type SeoPage } from "@/lib/seo-pages";
 import { SITE } from "@/lib/site";
+import { FOOTER_LINK, FOOTER_ROW } from "@/components/legal/legal";
 import { cn } from "@/lib/utils";
 
 export function seoMetadata(page: SeoPage): Metadata {
@@ -145,9 +146,9 @@ export function SeoArticle({ page }: { page: SeoPage }) {
 /** Footer row of links to the topic pages, so search engines and people can find them. */
 export function TopicLinks({ className }: { className?: string }) {
   return (
-    <nav aria-label="Topics" className={cn("flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs", className)}>
+    <nav aria-label="Topics" className={cn(FOOTER_ROW, className)}>
       {SEO_PAGES.map((p) => (
-        <Link key={p.path} href={p.path} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+        <Link key={p.path} href={p.path} className={FOOTER_LINK}>
           {p.name}
         </Link>
       ))}

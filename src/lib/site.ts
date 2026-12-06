@@ -26,10 +26,14 @@ export const SITE: Readonly<Record<"name" | "url" | "owner" | "email" | "phone" 
 };
 
 export const LEGAL_LINKS = [
+  { href: "/contact", label: "Contact Us" },
   { href: "/pricing", label: "Pricing" },
-  { href: "/terms", label: "T&C" },
-  { href: "/privacy", label: "Privacy" },
-  { href: "/refunds", label: "Refunds & cancellation" },
-  { href: "/shipping", label: "Delivery" },
-  { href: "/contact", label: "Contact" },
+  // Sections that already exist inside the policy pages, linked directly.
+  { href: "/privacy#security", label: "Security" },
+  { href: "/terms#acceptable-use", label: "Acceptable Use Policy" },
+  { href: "/terms", label: "Terms & Conditions" },
+  { href: "/privacy", label: "Privacy Policy" },
+  { href: "/refunds", label: "Refund Policy" },
+  { href: "/shipping", label: "Delivery Policy" },
+  { href: "/privacy#cookies", label: "Cookie Policy" },
 ] as const;
