@@ -75,8 +75,8 @@ const moneyManagement: SeoPage = {
   ],
   faq: [
     {
-      q: "What is the best money management app in India?",
-      a: "The best app is one you will actually use every day. Totalio is built for India: it tracks cash and each bank account separately, reads bills and bank statements on your device, shows amounts in rupees, and works in any browser without a heavy download.",
+      q: "What is the best money management app?",
+      a: "The best app is one you will actually use every day. Totalio tracks cash and each bank account separately, reads bills and bank statements on your device, shows amounts in your own currency, and works in any browser without a heavy download.",
     },
     {
       q: "Can I manage my money online with Totalio?",
@@ -101,7 +101,7 @@ const expenseTracker: SeoPage = {
     "Track daily expenses online with Totalio, an easy expense tracker. Add expenses from bills or bank statements, keep cash and bank balances apart, and see where your money goes with charts.",
   h1: "Daily expense tracker that does the adding for you",
   intro: [
-    "Totalio is an online expense tracker for people in India who want to know exactly where their money goes. Log daily expenses in seconds, sort them into categories, and watch your cash and bank balances update automatically.",
+    "Totalio is an online expense tracker for anyone who wants to know exactly where their money goes. Log daily expenses in seconds, sort them into categories, and watch your cash and bank balances update automatically.",
     "Snap a bill, upload a bank statement or type an amount. Totalio totals everything, so at the end of the month you see the full picture instead of guessing.",
   ],
   sections: [
@@ -164,7 +164,7 @@ const businessExpenseTracker: SeoPage = {
   name: "Business expense tracker",
   title: "Business Expense Tracker & Money Management for Small Business | Totalio",
   description:
-    "Totalio Business is a simple business expense tracker and money management app for shops, freelancers and small businesses in India. Track business income and expenses, cash and bank balances, with ledgers, reports and end-to-end encryption.",
+    "Totalio Business is a simple business expense tracker and money management app for shops, freelancers and small businesses. Track business income and expenses, cash and bank balances, with ledgers, reports and end-to-end encryption.",
   h1: "Business expense tracker for shops and small businesses",
   intro: [
     "Running a shop, a small business or freelancing means money moves every day: stock purchases, rent, salaries, sales in cash and through the bank. Totalio Business keeps track of all of it without the complexity of full accounting software.",

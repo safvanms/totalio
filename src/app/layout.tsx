@@ -49,7 +49,6 @@ export const metadata: Metadata = {
     "money tracker",
     "expense tracker",
     "personal expense tracker",
-    "expense tracker India",
     "daily expense tracker",
     "money manager",
     "budget app",
