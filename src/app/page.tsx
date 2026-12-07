@@ -2,39 +2,50 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  ArrowDownLeft,
   ArrowRight,
-  ChevronDown,
+  ArrowUpRight,
   BarChart3,
   Banknote,
+  Briefcase,
   Calculator,
   Camera,
   Check,
+  Clock,
+  Download,
   FileSpreadsheet,
   FileText,
+  Frown,
   HandCoins,
+  HelpCircle,
+  Home,
   Landmark,
-  Gamepad2,
-  LogIn,
-  MoreHorizontal,
-  PenLine,
-  Plane,
+  Layers,
+  Lock,
+  Mail,
+  Plus,
+  Repeat,
+  Search,
   ShieldCheck,
-  ShoppingBag,
   Sparkles,
   Smartphone,
-  UtensilsCrossed,
+  Split,
+  Wallet,
+  Zap,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { LegalLinks } from "@/components/legal/legal";
-import { TopicLinks } from "@/components/marketing/seo-page";
 import { getCurrentUser } from "@/lib/server/auth";
 import { plans as getPlans } from "@/lib/server/billing";
-import { startingPrice } from "@/lib/plans";
+import { durationLabel, startingPrice, type PlanOffer } from "@/lib/plans";
+import { FeatureList } from "@/components/billing/feature-list";
 import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
 import { RETENTION_MONTHS } from "@/lib/dates";
-import { SITE } from "@/lib/site";
+import { LEGAL_LINKS, SITE } from "@/lib/site";
+import { SEO_PAGES } from "@/lib/seo-pages";
+import { cn } from "@/lib/utils";
 import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { NoticeBanners } from "@/components/shared/notice-banners";
+import { LandingEffects } from "@/components/marketing/landing-effects";
+import { ExpensesScreen, HeroPhones, MoneyScreen, PhoneFrame, ReportsScreen, RingPhone, SpinBadge } from "@/components/marketing/landing-visuals";
 import { liveNotices } from "@/lib/server/site-controls";
 
 export const dynamic = "force-dynamic";
@@ -128,138 +139,298 @@ function structuredData(offers: ReturnType<typeof getPlans>, faq: { q: string; a
   };
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Content                                                              */
+/* ------------------------------------------------------------------ */
+
+const PROBLEMS = [
+  { title: "Salary gone by the 20th", text: "Money comes in, small spends happen everywhere, and by month-end you can't say where it all went." },
+  { title: "Cash and banks mixed up", text: "Some in your wallet, some in SBI, some in HDFC. Nobody knows what's really left to spend." },
+  { title: "Writing every expense is tiring", text: "A notebook or a spreadsheet is slow, so most expenses never get written down at all." },
+  { title: "Who owes whom?", text: "Money lent to a friend or borrowed for rent is easy to forget, until the day it isn't." },
+];
+
 const AI_FEATURE = {
   icon: Sparkles,
   title: "AI-powered insights",
-  text: "Get plain-language summaries of where your money went, spot unusual spending early, and see smart tips to help you save more each month.",
+  text: "Simple summaries of where your money went, early alerts on unusual spends, and tips to save more.",
 };
 
 const FEATURES = [
-  { icon: Banknote, title: "Know what's left", text: "Add your salary for the month and see what's left to spend, day by day." },
-  { icon: Landmark, title: "Cash and banks", text: "Keep cash in hand and each bank (SBI, HDFC…) apart, and pick where each expense was paid from." },
-  { icon: BarChart3, title: "Clear charts", text: "Top categories, monthly totals and trends, built from your own entries." },
-  { icon: Calculator, title: "Your own totals", text: "Combine categories with simple formulas, like Train + Bus + Flight = Travel." },
-  { icon: HandCoins, title: "Borrowing & lending", text: "Remember who owes you and whom you owe, with due dates." },
-  { icon: FileSpreadsheet, title: "Export any time", text: "Download everything as CSV, Excel or JSON whenever you like." },
+  { icon: Banknote, title: "Know what's left", text: "Add your salary. See what's left to spend, every day." },
+  { icon: Landmark, title: "Cash and banks", text: "Cash and each bank kept apart. Pick where you paid from." },
+  { icon: BarChart3, title: "Clear charts", text: "See where your money goes, month by month." },
+  { icon: Calculator, title: "Your own totals", text: "Make your own, like Train + Bus + Flight = Travel." },
+  { icon: HandCoins, title: "Borrowing & lending", text: "Who owes you, whom you owe, and by when." },
+  { icon: FileSpreadsheet, title: "Export any time", text: "Download it all as CSV, Excel or JSON." },
 ];
 
 const STEPS = [
-  { n: 1, title: "Create your account", text: "Sign up with email or Google in under a minute." },
-  { n: 2, title: "Add money and expenses", text: "Add your income, then snap bills, upload a statement or type expenses as they happen." },
-  { n: 3, title: "See the picture", text: "Your dashboard shows balances, top categories and trends." },
+  { title: "Create your account", text: "Sign up with email or Google in under a minute." },
+  { title: "Add money and expenses", text: "Add your income, then snap bills, upload a statement or type expenses as they happen." },
+  { title: "See the picture", text: "Your dashboard shows balances, top categories and trends." },
 ];
 
-function Logo() {
+const BAND = [
+  { icon: Camera, t: "Snap a bill" },
+  { icon: FileText, t: "Upload a statement" },
+  { icon: Landmark, t: "Cash & every bank" },
+  { icon: BarChart3, t: "Charts & reports" },
+  { icon: HandCoins, t: "Borrowing & lending" },
+  { icon: Lock, t: "Encrypted Business" },
+  { icon: Smartphone, t: "Phone, tablet & computer" },
+];
+
+/* ------------------------------------------------------------------ */
+/* Type scale and small pieces                                          */
+/* ------------------------------------------------------------------ */
+
+/** Section titles: large and tight, the second line in the brand colour. */
+const H2 = "text-balance text-[36px] font-[650] leading-[1.05] tracking-[-0.05em] sm:text-[50px] lg:text-[62px]";
+const LEAD = "text-[16px] leading-[1.75] text-muted-foreground sm:text-[17px]";
+const CARD_TITLE = "text-[19px] font-[650] leading-snug tracking-[-0.025em]";
+const CARD_TEXT = "mt-2 text-[14.5px] leading-[1.65] text-muted-foreground";
+const WRAP = "mx-auto w-full max-w-6xl px-5 sm:px-6";
+/** The brand gradient for the hero's second line. */
+const GRADIENT_TEXT = "bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500 bg-clip-text text-transparent";
+
+type IconType = React.ComponentType<{ className?: string }>;
+
+/** The small label above each section title. */
+function Eyebrow({ icon: Icon, children, className }: { icon: IconType; children: React.ReactNode; className?: string }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label={`${SITE.name} home`}>
-      <BrandLogo className="h-9 w-9" />
-      <BrandWordmark className="text-lg" />
-    </Link>
+    <span className={cn("inline-flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3.5 text-[13.5px] font-semibold shadow-sm", className)}>
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      {children}
+    </span>
   );
 }
 
-/** Small illustration of the app: balance card and category bars. */
-function Preview() {
-  const bars = [
-    { h: 100, c: "#8b5cf6", p: "42%", name: "Fun", icon: Gamepad2 },
-    { h: 67, c: "#6366f1", p: "28%", name: "Food", icon: UtensilsCrossed },
-    { h: 36, c: "#0ea5e9", p: "15%", name: "Travel", icon: Plane },
-    { h: 24, c: "#10b981", p: "10%", name: "Shopping", icon: ShoppingBag },
-    { h: 12, c: "#94a3b8", p: "5%", name: "Others", icon: MoreHorizontal },
-  ];
+function SectionHead({ id, icon, eyebrow, title, accent, sub }: { id: string; icon: IconType; eyebrow: string; title: string; accent: string; sub?: string }) {
   return (
-    <div className="relative mx-auto w-full max-w-md pb-10" aria-hidden>
-      <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-violet-500/20 via-indigo-500/10 to-transparent blur-2xl" />
-      <div className="rounded-3xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 p-5 text-white shadow-xl shadow-violet-600/25">
-        <p className="text-sm text-white/80">Total Balance</p>
-        <p className="mt-1 text-3xl font-bold tracking-tight">₹18,420</p>
-        <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-          <div className="rounded-xl bg-white/15 px-3 py-2">
-            <p className="text-white/75">Cash in hand</p>
-            <p className="font-semibold">₹4,120</p>
-          </div>
-          <div className="rounded-xl bg-white/15 px-3 py-2">
-            <p className="text-white/75">SBI</p>
-            <p className="font-semibold">₹14,300</p>
-          </div>
-        </div>
-      </div>
-      <div className="-mt-3 ml-6 rounded-2xl border bg-card p-4 shadow-elevated">
-        <p className="text-sm font-semibold">Expenses by Category</p>
-        <div className="mt-3 flex gap-2 sm:gap-3">
-          {bars.map((b, i) => (
-            <div key={b.name} className="flex min-w-0 flex-1 flex-col items-center">
-              {/* Fixed-height track so the bar's % height has something to measure against */}
-              <div className="flex h-28 w-full flex-col items-center justify-end">
-                <span className={`mb-1 text-[10px] font-semibold ${i === 0 ? "text-foreground" : "text-muted-foreground"}`}>{b.p}</span>
-                <div
-                  className="w-full max-w-[44px] rounded-t-md rounded-b-sm"
-                  style={{
-                    height: `${b.h * 0.8}%`,
-                    background: `linear-gradient(180deg, ${b.c}, ${b.c}b3)`,
-                    boxShadow: i === 0 ? `0 8px 20px -6px ${b.c}99` : undefined,
-                  }}
-                />
-              </div>
-              <span
-                className="mt-2 flex h-7 w-7 items-center justify-center rounded-lg"
-                style={{ backgroundColor: `${b.c}1f`, color: b.c, boxShadow: `inset 0 0 0 1px ${b.c}2e` }}
-              >
-                <b.icon className="h-3.5 w-3.5" strokeWidth={2.2} />
-              </span>
-              <span className="mt-1 w-full truncate text-center text-[10px] text-muted-foreground">{b.name}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* What just happened: a bill was read, a statement was imported */}
-      <div className="absolute -top-5 right-1 flex animate-float items-center gap-2.5 rounded-2xl border bg-card/95 py-2 pl-2 pr-3.5 shadow-elevated backdrop-blur sm:-right-8">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-          <Camera className="h-4 w-4" />
-        </span>
-        <div className="leading-tight">
-          <p className="text-[11px] font-semibold">Bill read · 3 items</p>
-          <p className="text-[10px] text-muted-foreground">₹1,240 added to Food</p>
-        </div>
-      </div>
-      <div className="absolute bottom-0 left-0 flex animate-float items-center gap-2.5 rounded-2xl border bg-card/95 py-2 pl-2 pr-3.5 shadow-elevated backdrop-blur [animation-delay:-2.5s] sm:-left-8">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
-          <FileText className="h-4 w-4" />
-        </span>
-        <div className="leading-tight">
-          <p className="text-[11px] font-semibold">Statement imported</p>
-          <p className="text-[10px] text-muted-foreground">42 expenses from SBI · March</p>
-        </div>
-      </div>
+    <div data-reveal className="mx-auto max-w-3xl text-center">
+      <Eyebrow icon={icon}>{eyebrow}</Eyebrow>
+      <h2 id={id} className={cn(H2, "mt-5")}>
+        {title} <span className="text-primary">{accent}</span>
+      </h2>
+      {sub && <p className={cn(LEAD, "mx-auto mt-5 max-w-xl text-balance")}>{sub}</p>}
     </div>
   );
 }
 
-/** The three ways to add expenses, each with a small picture of it. */
-function AddWays() {
+/** The dark pill button with a round arrow, used under cards and panels. */
+function PillLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className="relative overflow-hidden border-t" aria-labelledby="add-title">
-      <div className="pointer-events-none absolute left-1/2 top-0 h-72 w-[40rem] -translate-x-1/2 rounded-full bg-violet-500/10 blur-3xl" aria-hidden />
-      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
-        <p className="text-center text-xs font-semibold uppercase tracking-widest text-primary">No more typing every expense</p>
-        <h2 id="add-title" className="mt-2 text-balance text-center text-2xl font-semibold tracking-tight sm:text-3xl">
-          Add expenses in seconds
-        </h2>
-        <p className="mx-auto mt-3 max-w-xl text-balance text-center text-muted-foreground">Take a photo of a bill, upload your bank statement, or type a few in a row. Check them, and save.</p>
+    <Link
+      href={href}
+      className={cn(
+        "group inline-flex items-center gap-3 rounded-full bg-slate-900 py-1.5 pl-6 pr-1.5 text-[15px] font-semibold text-white shadow-[0_14px_30px_-12px_rgba(15,23,42,0.6)] transition hover:-translate-y-0.5 dark:bg-white dark:text-slate-900",
+        className,
+      )}
+    >
+      {children}
+      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-900 transition-transform group-hover:translate-x-0.5 dark:bg-slate-900 dark:text-white">
+        <ArrowRight className="h-4 w-4" />
+      </span>
+    </Link>
+  );
+}
 
-        <ul className="mt-10 grid gap-4 md:grid-cols-3">
+const delay = (i: number, step = 90) => ({ ["--reveal-delay" as string]: `${i * step}ms` });
+
+function Logo() {
+  return (
+    <Link href="/" className="flex items-center gap-2.5" aria-label={`${SITE.name} home`}>
+      <BrandLogo className="h-9 w-9 lg:h-11 lg:w-11" />
+      <BrandWordmark className="text-lg lg:text-[24px]" />
+    </Link>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Sections                                                             */
+/* ------------------------------------------------------------------ */
+
+function Header() {
+  return (
+    <header className="sticky top-0 z-40 bg-background/70 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl">
+      <div className={cn(WRAP, "flex h-16 items-center gap-3 sm:h-[76px]")}>
+        <Logo />
+        <nav aria-label="Sections" className="absolute left-1/2 hidden -translate-x-1/2 items-center rounded-full bg-muted/60 p-1 text-[15px] backdrop-blur lg:flex">
+          {[
+            ["#add", "Add expenses"],
+            ["#features", "Features"],
+            ["#how", "How it works"],
+            ["#pricing", "Pricing"],
+            ["#faq", "FAQ"],
+          ].map(([href, label]) => (
+            <a key={href} href={href} className="rounded-full px-4 py-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground hover:shadow-sm">
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <Link href="/login" className="rounded-full px-3.5 py-2 text-[15px] font-medium text-muted-foreground transition-colors hover:text-foreground">
+            Log in
+          </Link>
+          <Link
+            href="/signup"
+            className="rounded-full bg-slate-900 px-4 py-2.5 text-[14px] font-semibold text-white shadow-lg shadow-slate-900/20 transition hover:-translate-y-px dark:bg-white dark:text-slate-900 sm:px-5"
+          >
+            Get started
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Hero({ hasFree, priceLine }: { hasFree: boolean; priceLine: string }) {
+  return (
+    <section className="relative overflow-hidden pt-10 sm:pt-14">
+      <div className="pointer-events-none absolute -left-40 top-0 h-[34rem] w-[34rem] rounded-full bg-indigo-300/25 blur-[120px] dark:bg-indigo-500/15" aria-hidden />
+      <div className="pointer-events-none absolute -right-40 top-10 h-[34rem] w-[34rem] rounded-full bg-violet-200/40 blur-[120px] dark:bg-violet-500/10" aria-hidden />
+      {hasFree && (
+        <SpinBadge text={`Free ${FREE_DAYS} days · No auto-renewal · Start today ·`} className="absolute right-[7%] top-10 hidden xl:block" />
+      )}
+
+      <div className={cn(WRAP, "relative text-center")}>
+        <div className="landing-rise inline-flex items-center gap-3 rounded-full border bg-card/80 py-1.5 pl-1.5 pr-1.5 shadow-sm backdrop-blur">
+          <span className="flex -space-x-2">
+            {[
+              ["A", "from-violet-300 to-purple-600"],
+              ["R", "from-sky-300 to-indigo-500"],
+              ["S", "from-indigo-300 to-violet-600"],
+            ].map(([l, g]) => (
+              <span key={l} className={cn("flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br text-[11px] font-bold text-white ring-2 ring-card", g)} aria-hidden>
+                {l}
+              </span>
+            ))}
+          </span>
+          <span className="hidden text-[14px] font-medium sm:inline">For you, your home and your business</span>
+          <Link href="/signup" className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-[13px] font-semibold text-primary-foreground transition hover:brightness-110">
+            Start free <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <h1 className="landing-rise mx-auto mt-7 max-w-4xl text-balance text-[42px] font-[550] leading-[1.06] tracking-[-0.05em] [--rise-delay:80ms] sm:text-[60px] lg:text-[68px]">
+          Money management,
+          <span className={cn(GRADIENT_TEXT, "block pb-2 font-[650]")}>totalled the way you think.</span>
+        </h1>
+        <p className={cn(LEAD, "landing-rise mx-auto mt-5 max-w-2xl text-balance [--rise-delay:160ms]")}>
+          Snap a bill or upload a bank statement. {SITE.name} adds the expenses for you, so you always know what&apos;s left in cash and in every bank.
+        </p>
+        <div className="landing-rise mt-9 flex flex-col items-center justify-center gap-3 [--rise-delay:240ms] sm:flex-row">
+          <Link
+            href="/signup"
+            className="group inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-8 text-[16px] font-semibold text-white shadow-xl shadow-slate-900/25 transition hover:-translate-y-0.5 dark:bg-white dark:text-slate-900 sm:w-auto"
+          >
+            Get started free <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </Link>
+          <Link
+            href="/login"
+            className="inline-flex h-14 w-full items-center justify-center rounded-2xl border bg-card/80 px-8 text-[16px] font-semibold shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:bg-card sm:w-auto"
+          >
+            I already have an account
+          </Link>
+        </div>
+        {hasFree && (
+          <p className="landing-rise mt-4 text-[13px] text-muted-foreground [--rise-delay:300ms]">
+            Free for your first {FREE_DAYS} days and {FREE_ENTRIES} entries. Then {priceLine}.
+          </p>
+        )}
+      </div>
+
+      <div className="relative mt-14 px-5">
+        <HeroPhones />
+      </div>
+    </section>
+  );
+}
+
+/** The bold feature band that scrolls sideways over the bottom of the hero. */
+function FeatureBand() {
+  const row = [...BAND, ...BAND];
+  return (
+    <section aria-label="What Totalio does" className="relative z-10 -mt-20 bg-primary py-5 text-primary-foreground shadow-[0_24px_60px_-20px_hsl(var(--primary)/0.6)] sm:py-6">
+      <div className="overflow-hidden">
+        <ul className="landing-marquee flex w-max items-center">
+          {row.map((b, i) => (
+            <li key={i} aria-hidden={i >= BAND.length} className="flex items-center whitespace-nowrap">
+              <span className="flex items-center gap-3 px-7 text-[22px] font-[650] tracking-[-0.03em] sm:text-[28px]">
+                <b.icon className="h-6 w-6 opacity-90" /> {b.t}
+              </span>
+              <Sparkles className="h-5 w-5 text-violet-300" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function Problems() {
+  return (
+    <section className="relative bg-gradient-to-b from-violet-50/70 via-background to-background py-20 dark:from-violet-500/[0.04] sm:py-28" aria-labelledby="problems-title">
+      <div className={WRAP}>
+        <SectionHead id="problems-title" icon={Frown} eyebrow="Sound familiar?" title="The money worries Totalio" accent="takes off your mind" />
+        <ul className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {PROBLEMS.map((p, i) => (
+            <li
+              key={p.title}
+              data-reveal
+              style={delay(i)}
+              className="relative overflow-hidden rounded-3xl border bg-card p-6 shadow-[0_20px_50px_-30px_rgba(15,23,42,0.35)] transition-transform duration-300 hover:-translate-y-1"
+            >
+              <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-violet-400/10 blur-2xl" aria-hidden />
+              <div className="flex items-center justify-between">
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/10 text-violet-500">
+                  <Frown className="h-5 w-5" />
+                </span>
+                <span className="text-[14px] font-semibold text-violet-400/80">0{i + 1}</span>
+              </div>
+              <h3 className={cn(CARD_TITLE, "mt-6")}>{p.title}</h3>
+              <p className={CARD_TEXT}>{p.text}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/** The three ways to add expenses: tinted cards, each with a small picture and a button. */
+function AddWays() {
+  const card = "relative flex flex-col rounded-[2rem] border p-3 shadow-[0_24px_60px_-36px_rgba(15,23,42,0.45)] transition duration-300 hover:-translate-y-1";
+  const stage = "relative h-52 overflow-hidden rounded-[1.5rem] border bg-card/70 p-5";
+  const body = "flex flex-1 flex-col px-4 pb-4 pt-6";
+  return (
+    <section id="add" className="relative scroll-mt-24 overflow-hidden py-20 sm:py-28" aria-labelledby="add-title">
+      <div className={WRAP}>
+        <SectionHead
+          id="add-title"
+          icon={Zap}
+          eyebrow="No more typing every expense"
+          title="Add expenses"
+          accent="in seconds."
+          sub="Take a photo of a bill, upload your bank statement, or type a few in a row. Check them, and save."
+        />
+
+        <ul className="mt-14 grid gap-5 md:grid-cols-3">
           {/* Bill */}
-          <li className="group flex flex-col rounded-3xl border bg-card p-5 shadow-elevated transition hover:-translate-y-0.5 hover:border-emerald-500/40 sm:p-6">
-            <div className="relative mx-auto h-40 w-full max-w-[15rem] overflow-hidden rounded-2xl border bg-gradient-to-b from-muted/60 to-muted/20 p-4" aria-hidden>
-              <div className="mx-auto w-32 rounded-md bg-background p-3 shadow-sm">
+          <li data-reveal style={delay(0)} className={cn(card, "bg-card")}>
+            <div className={stage} aria-hidden>
+              <div className="mx-auto w-40 rounded-md bg-background p-3 shadow-md">
                 <p className="text-center text-[9px] font-bold tracking-wide">CAFE MADRAS</p>
                 {[
                   ["Masala dosa", "120"],
                   ["Filter coffee", "40"],
                   ["Idli (2)", "60"],
                 ].map(([a, b]) => (
-                  <p key={a} className="mt-1 flex justify-between text-[8px] text-muted-foreground">
+                  <p key={a} className="mt-1 flex justify-between text-[8.5px] text-muted-foreground">
                     <span>{a}</span>
                     <span>{b}</span>
                   </p>
@@ -269,20 +440,23 @@ function AddWays() {
                   <span>₹220</span>
                 </p>
               </div>
-              <span className="absolute inset-x-6 h-0.5 animate-scan rounded-full bg-emerald-500 shadow-[0_0_12px_2px_rgba(16,185,129,0.6)] motion-reduce:hidden" />
+              <span className="absolute inset-x-8 h-0.5 animate-scan rounded-full bg-emerald-500 shadow-[0_0_12px_2px_rgba(16,185,129,0.6)] motion-reduce:hidden" />
+              <span className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-semibold text-white shadow">
+                <Check className="h-3 w-3" /> ₹220 · Food
+              </span>
             </div>
-            <span className="mt-5 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-              <Camera className="h-5 w-5" />
-            </span>
-            <h3 className="mt-3 font-semibold">Snap a bill</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              Take a photo or pick a bill (image or PDF). The amount, date and shop are filled in for you, as one total or item by item.
-            </p>
+            <div className={body}>
+              <h3 className={CARD_TITLE}>Snap a bill.</h3>
+              <p className={CARD_TEXT}>Take a photo or pick a bill (image or PDF). The amount, date and shop are filled in for you, as one total or item by item.</p>
+              <div className="mt-auto pt-6">
+                <PillLink href="/signup">Try it free</PillLink>
+              </div>
+            </div>
           </li>
 
           {/* Statement */}
-          <li className="group flex flex-col rounded-3xl border bg-card p-5 shadow-elevated transition hover:-translate-y-0.5 hover:border-sky-500/40 sm:p-6">
-            <div className="mx-auto flex h-40 w-full max-w-[15rem] flex-col justify-center gap-1.5 rounded-2xl border bg-gradient-to-b from-muted/60 to-muted/20 p-4" aria-hidden>
+          <li data-reveal style={delay(1)} className={cn(card, "border-indigo-200/70 bg-[#eef0ff] dark:border-indigo-500/20 dark:bg-[#16163a]")}>
+            <div className={cn(stage, "flex flex-col justify-center gap-1.5")} aria-hidden>
               {[
                 ["Swiggy", "₹386", "2 Mar"],
                 ["Uber", "₹212", "3 Mar"],
@@ -290,52 +464,615 @@ function AddWays() {
                 ["Electricity", "₹940", "8 Mar"],
               ].map(([a, b, c], i) => (
                 <div key={a} className="flex items-center gap-2 rounded-lg bg-background px-2.5 py-1.5 text-[10px] shadow-sm">
-                  <Check className="h-3 w-3 shrink-0 text-sky-500" style={{ opacity: 1 - i * 0.15 }} />
+                  <Check className="h-3 w-3 shrink-0 text-primary" style={{ opacity: 1 - i * 0.15 }} />
                   <span className="font-medium">{a}</span>
                   <span className="rounded bg-muted px-1 text-[9px] text-muted-foreground">{c}</span>
                   <span className="ml-auto font-semibold">{b}</span>
                 </div>
               ))}
+              <div className="mt-0.5 flex items-center justify-between rounded-lg bg-primary px-2.5 py-1.5 text-[10px] font-semibold text-primary-foreground">
+                <span>42 expenses found</span>
+                <span>Add all</span>
+              </div>
             </div>
-            <span className="mt-5 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
-              <FileText className="h-5 w-5" />
-            </span>
-            <h3 className="mt-3 font-semibold">Upload your bank statement</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              Add a PDF, Excel or CSV statement from your bank and bring in months of spending and money in at once. Even password-protected PDFs.
-            </p>
-            <p className="mt-2 text-xs text-muted-foreground">On the General and Business plans.</p>
+            <div className={body}>
+              <h3 className={CARD_TITLE}>Upload your bank statement.</h3>
+              <p className={CARD_TEXT}>Add a PDF, Excel or CSV statement from your bank and bring in months of spending and money in at once. Even password-protected PDFs.</p>
+              <p className="mt-2 text-[12.5px] font-semibold text-primary">On the General and Business plans.</p>
+              <div className="mt-auto pt-6">
+                <PillLink href="/pricing">See the plans</PillLink>
+              </div>
+            </div>
           </li>
 
           {/* Type */}
-          <li className="group flex flex-col rounded-3xl border bg-card p-5 shadow-elevated transition hover:-translate-y-0.5 hover:border-violet-500/40 sm:p-6">
-            <div className="mx-auto flex h-40 w-full max-w-[15rem] flex-col justify-center gap-1.5 rounded-2xl border bg-gradient-to-b from-muted/60 to-muted/20 p-4" aria-hidden>
+          <li data-reveal style={delay(2)} className={cn(card, "border-violet-200/70 bg-[#f4efff] dark:border-violet-500/20 dark:bg-[#1d1838]")}>
+            <div className={cn(stage, "flex flex-col justify-center gap-1.5")} aria-hidden>
               {[
-                ["Groceries", "₹640"],
-                ["Auto", "₹80"],
-                ["Movie", "₹450"],
-              ].map(([a, b]) => (
+                ["Groceries", "Cash", "₹640"],
+                ["Auto", "SBI", "₹80"],
+                ["Movie", "HDFC", "₹450"],
+              ].map(([a, w, b]) => (
                 <div key={a} className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-[10px]">
                   <span className="flex-1 font-medium">{a}</span>
+                  <span className="rounded bg-muted px-1 text-[9px] text-muted-foreground">{w}</span>
                   <span className="font-semibold">{b}</span>
                 </div>
               ))}
               <div className="mt-1 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-600 py-1.5 text-center text-[10px] font-semibold text-white">Add 3 expenses</div>
             </div>
-            <span className="mt-5 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
-              <PenLine className="h-5 w-5" />
-            </span>
-            <h3 className="mt-3 font-semibold">Or type a few at once</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Add several expenses in one go, each with its own category and where you paid from: cash or a bank.</p>
+            <div className={body}>
+              <h3 className={CARD_TITLE}>Or type a few at once.</h3>
+              <p className={CARD_TEXT}>Add several expenses in one go, each with its own category and where you paid from: cash or a bank. Split one bill across categories too.</p>
+              <div className="mt-auto pt-6">
+                <PillLink href="/signup">Start adding</PillLink>
+              </div>
+            </div>
           </li>
         </ul>
 
-        <p className="mx-auto mt-8 flex max-w-xl items-start justify-center gap-2 text-balance text-center text-sm text-muted-foreground">
+        <p data-reveal className="mx-auto mt-10 flex max-w-xl items-start justify-center gap-2 text-balance text-center text-[14px] text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
           Bills and statements are read right on your device. They&apos;re never uploaded or shared.
         </p>
       </div>
     </section>
+  );
+}
+
+const PARTS = [
+  {
+    tag: "Money in",
+    icon: ArrowDownLeft,
+    title: "Every rupee, in its place.",
+    text: "Add your salary and other income to cash in hand or to any bank: SBI, HDFC, ICICI and more. Once, every month or every year.",
+    rows: [
+      { icon: Wallet, t: "Cash in hand and every bank, kept apart" },
+      { icon: Repeat, t: "Once, every month or every year" },
+      { icon: Landmark, t: "Pick where each expense was paid from" },
+    ],
+    cta: { href: "/signup", label: "Start free" },
+    note: "Money in. All sorted.",
+    screen: "money",
+    bg: "bg-card",
+    chip: "bg-primary",
+  },
+  {
+    tag: "Money out",
+    icon: ArrowUpRight,
+    title: "Find any expense.",
+    text: "See your spending by category, or open History and filter by date, category or amount. Every entry says where it was paid from.",
+    rows: [
+      { icon: Search, t: "Search and filter your whole history" },
+      { icon: Layers, t: "By category, or by ledger in Business" },
+      { icon: Split, t: "Split one bill across categories" },
+    ],
+    cta: { href: "#how", label: "See how it works" },
+    note: "Spent where? Now you know.",
+    screen: "expenses",
+    bg: "bg-[#eef0ff] dark:bg-[#15153a]",
+    chip: "bg-violet-500",
+  },
+  {
+    tag: "The big picture",
+    icon: BarChart3,
+    title: "Charts that explain themselves.",
+    text: "Your dashboard and reports show balances, top categories and monthly trends. Build your own totals with formulas, and export anything.",
+    rows: [
+      { icon: BarChart3, t: "Dashboard, reports and trends" },
+      { icon: Calculator, t: "Formulas, like Train + Bus + Flight" },
+      { icon: Download, t: "Export as CSV, Excel or PDF" },
+    ],
+    cta: { href: "/pricing", label: "Find your plan" },
+    note: "A clear picture, every month.",
+    screen: "reports",
+    bg: "bg-[#f4efff] dark:bg-[#1c1735]",
+    chip: "bg-slate-900 dark:bg-white dark:text-slate-900",
+  },
+] as const;
+
+/** Three panels that stack on top of each other as you scroll. */
+function Parts() {
+  return (
+    <section className="relative py-20 sm:py-28" aria-labelledby="parts-title">
+      <div className={WRAP}>
+        <SectionHead
+          id="parts-title"
+          icon={Clock}
+          eyebrow="From payday to month-end"
+          title="Three parts of your money."
+          accent="One app that gets it."
+          sub="Scroll through a simpler month."
+        />
+      </div>
+      <div className="mx-auto mt-14 w-full max-w-[90rem] space-y-6 px-3 sm:px-5">
+        {PARTS.map((p, i) => {
+          const flip = i % 2 === 1;
+          return (
+            <article key={p.tag} className={cn("rounded-[2.5rem] border shadow-[0_-20px_60px_-40px_rgba(15,23,42,0.35)] lg:sticky lg:top-[92px]", p.bg)}>
+              <div className={cn(WRAP, "grid items-center gap-6 py-14 lg:min-h-[640px] lg:grid-cols-2 lg:gap-10 lg:py-10")}>
+                <div className={cn(flip && "lg:order-2")}>
+                  <span className="inline-flex items-center gap-2 rounded-full border bg-card px-3.5 py-1.5 text-[13.5px] font-semibold shadow-sm">
+                    <p.icon className="h-4 w-4 text-primary" /> {p.tag}
+                  </span>
+                  <p className="mt-5 select-none text-[88px] font-[700] leading-none tracking-[-0.07em] text-foreground/10 sm:text-[104px]" aria-hidden>
+                    0{i + 1}
+                  </p>
+                  <h3 className="mt-2 text-balance text-[34px] font-[650] leading-[1.05] tracking-[-0.05em] sm:text-[48px] lg:text-[56px]">{p.title}</h3>
+                  <p className={cn(LEAD, "mt-5 max-w-lg")}>{p.text}</p>
+                  <ul className="mt-7 max-w-md space-y-2.5">
+                    {p.rows.map((r) => (
+                      <li key={r.t} className="flex items-center gap-3 rounded-2xl bg-card/80 p-2 pr-4 text-[15px] font-medium shadow-sm ring-1 ring-border/60 backdrop-blur">
+                        <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white", p.chip)}>
+                          <r.icon className="h-4 w-4" />
+                        </span>
+                        {r.t}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-8">
+                    <PillLink href={p.cta.href}>{p.cta.label}</PillLink>
+                  </div>
+                </div>
+                <div className={cn("hidden sm:block", flip && "lg:order-1")}>
+                  <RingPhone
+                    flip={flip}
+                    note={p.note}
+                    screen={p.screen === "money" ? <MoneyScreen /> : p.screen === "expenses" ? <ExpensesScreen /> : <ReportsScreen />}
+                  />
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** General (categories) vs Business (ledgers, encrypted), over rings and dots. */
+function ForWho() {
+  const plans = [
+    {
+      name: `${SITE.name} General`,
+      who: "For you and your home",
+      icon: Home,
+      points: ["Categories like Food, Rent and Travel", "Formula categories for your own totals", "Cash in hand and every bank", "Charts, reports and exports"],
+      tone: "from-indigo-500 to-violet-600",
+    },
+    {
+      name: `${SITE.name} Business`,
+      who: "For shops and small businesses",
+      icon: Briefcase,
+      points: ["Ledgers and groups for your business", "End-to-end encrypted: not even Totalio can read it", "Business income, expenses and balances", "Reports for every ledger"],
+      tone: "from-violet-500 to-purple-600",
+    },
+  ];
+  return (
+    <section className="landing-dots relative overflow-hidden border-y bg-muted/30 py-20 sm:py-28" aria-labelledby="who-title">
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[900px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-primary/15" aria-hidden />
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary/10 bg-primary/[0.03]" aria-hidden />
+      <div className={cn(WRAP, "relative")}>
+        <div data-reveal className="mx-auto max-w-3xl text-center">
+          <span className="rounded-full bg-card px-3.5 py-1.5 text-[14px] font-semibold shadow-sm">Made for you</span>
+          <h2 id="who-title" className={cn(H2, "mt-5")}>
+            Personal or business, <span className="text-primary">it fits the way you work.</span>
+          </h2>
+        </div>
+        <div className="mx-auto mt-14 grid max-w-4xl gap-5 md:grid-cols-2">
+          {plans.map((p, i) => (
+            <div key={p.name} data-reveal style={delay(i, 140)} className="rounded-[2rem] border bg-card p-7 shadow-[0_30px_70px_-40px_rgba(15,23,42,0.45)] transition-transform duration-300 hover:-translate-y-1 sm:p-8">
+              <div className="flex items-center gap-3">
+                <span className={cn("flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg", p.tone)}>
+                  <p.icon className="h-6 w-6" />
+                </span>
+                <div>
+                  <h3 className={CARD_TITLE}>{p.name}</h3>
+                  <p className="text-[14px] text-muted-foreground">{p.who}</p>
+                </div>
+              </div>
+              <ul className="mt-6 space-y-2.5">
+                {p.points.map((x) => (
+                  <li key={x} className="flex items-start gap-2.5 rounded-xl border bg-background/60 px-3 py-2.5 text-[14.5px]">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                      <Check className="h-3 w-3" strokeWidth={3} />
+                    </span>
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div data-reveal className="mt-10 text-center">
+          <PillLink href="/pricing">Compare the plans</PillLink>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Features() {
+  return (
+    <section id="features" className="scroll-mt-24 py-20 sm:py-28" aria-labelledby="features-title">
+      <div className={WRAP}>
+        <SectionHead
+          id="features-title"
+          icon={Wallet}
+          eyebrow="What you get"
+          title="Money management"
+          accent={`with ${SITE.name}.`}
+          sub="Everything you need, nothing you don't. Powered by AI and built for everyday use on your phone, tablet and computer."
+        />
+        <ul className="mt-14 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+          <li
+            data-reveal
+            className="relative col-span-2 flex flex-col gap-4 overflow-hidden rounded-3xl border border-violet-500/30 bg-gradient-to-br from-indigo-500/10 via-violet-500/10 to-purple-400/10 p-6 sm:flex-row sm:items-center sm:gap-6 sm:p-7 lg:col-span-3"
+          >
+            <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-violet-500/20 blur-3xl" aria-hidden />
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow">
+              <AI_FEATURE.icon className="h-6 w-6" />
+            </span>
+            <div className="relative min-w-0">
+              <h3 className={CARD_TITLE}>{AI_FEATURE.title}</h3>
+              <p className={cn(CARD_TEXT, "mt-1.5")}>{AI_FEATURE.text}</p>
+            </div>
+          </li>
+          {FEATURES.map((f, i) => (
+            <li key={f.title} data-reveal style={delay(i % 3)} className="group rounded-3xl border bg-card p-4 transition duration-300 hover:-translate-y-1 hover:shadow-elevated-hover sm:p-7">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary sm:h-11 sm:w-11 text-primary-foreground shadow-lg shadow-primary/30 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
+                <f.icon className="h-5 w-5" />
+              </span>
+              <h3 className={cn(CARD_TITLE, "mt-4 text-[16px] sm:mt-5 sm:text-[19px]")}>{f.title}</h3>
+              <p className={cn(CARD_TEXT, "text-[13px] leading-[1.55] sm:text-[14.5px] sm:leading-[1.65]")}>{f.text}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function Steps() {
+  return (
+    <section id="how" className="scroll-mt-24 border-t bg-muted/30 py-20 sm:py-28" aria-labelledby="how-title">
+      <div className={WRAP}>
+        <SectionHead id="how-title" icon={Clock} eyebrow="Start in minutes" title="How to" accent="get started." />
+        <ol className="mt-14 grid gap-4 md:grid-cols-3">
+          {STEPS.map((s, i) => (
+            <li key={s.title} data-reveal style={delay(i, 120)} className="relative overflow-hidden rounded-3xl border bg-card p-6 transition duration-300 hover:-translate-y-1 hover:shadow-elevated-hover sm:p-7">
+              <span className="pointer-events-none absolute right-5 top-3 select-none text-[64px] font-[700] leading-none tracking-[-0.06em] text-primary/10" aria-hidden>
+                0{i + 1}
+              </span>
+              <h3 className={cn(CARD_TITLE, "relative pr-16")}>{s.title}</h3>
+              <p className={cn(CARD_TEXT, "relative")}>{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/** Plans and prices, read from the same plan list as /pricing. */
+function Pricing({ offers, hasFree }: { offers: PlanOffer[]; hasFree: boolean }) {
+  const cards = offers.length + (hasFree ? 1 : 0);
+  return (
+    <section id="pricing" className="relative scroll-mt-24 overflow-hidden border-t py-20 sm:py-28" aria-labelledby="pricing-title">
+      <div className="pointer-events-none absolute inset-x-0 top-24 mx-auto h-72 max-w-3xl rounded-full bg-primary/15 blur-3xl" aria-hidden />
+      <div className={cn(WRAP, "relative")}>
+        <div data-reveal className="mx-auto max-w-3xl text-center">
+          <Eyebrow icon={Sparkles}>Pricing</Eyebrow>
+          <h2 id="pricing-title" className={cn(H2, "mt-5")}>
+            {hasFree ? "Free to start." : "Simple, honest pricing."}
+            <span className={cn(GRADIENT_TEXT, "block pb-1")}>Plans that grow with you.</span>
+          </h2>
+          <p className={cn(LEAD, "mx-auto mt-5 max-w-xl text-balance")}>
+            {hasFree
+              ? `Every plan starts with ${FREE_DAYS} days free. Not for you? Simply don't pay; nothing is ever charged automatically.`
+              : "Pay once for the period you choose. No auto-renewal, no hidden charges."}
+          </p>
+        </div>
+
+        <div
+          className={cn(
+            "mx-auto mt-14 grid items-stretch gap-8 md:gap-5",
+            cards <= 1 && "max-w-md",
+            cards === 2 && "max-w-3xl md:grid-cols-2",
+            cards >= 3 && "md:grid-cols-2 lg:grid-cols-3",
+          )}
+        >
+          {hasFree && (
+            <div data-reveal className="flex flex-col rounded-3xl border bg-card p-6 transition duration-300 hover:-translate-y-1 hover:shadow-elevated-hover sm:p-7">
+              <p className={CARD_TITLE}>Free</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">Try it before you pay</p>
+              <PlanPrice label="₹0" period={`${FREE_DAYS} days`} />
+              <p className="mt-2 text-xs text-muted-foreground">No card needed. Nothing is charged automatically.</p>
+              <hr className="my-6 border-border/70" />
+              <FeatureList features={[`${FREE_DAYS} days or ${FREE_ENTRIES} expense entries`, "Every General feature to try", "Your data stays when you upgrade"]} />
+              <Link
+                href="/signup"
+                className="mt-auto flex min-h-12 items-center justify-center rounded-full border px-5 text-[15px] font-semibold transition-colors hover:bg-muted"
+              >
+                Start free
+              </Link>
+            </div>
+          )}
+          {offers.map((o, i) => {
+            const business = o.tier === "business";
+            const popular = o.highlight && !business;
+            return (
+              <div
+                key={o.id}
+                data-reveal
+                style={delay(i + 1)}
+                className={cn(
+                  "relative flex rounded-3xl transition duration-300 hover:-translate-y-1",
+                  business && "bg-gradient-to-br from-violet-500 via-indigo-500 to-fuchsia-500 p-px shadow-[0_20px_60px_-20px_rgba(124,50,249,0.55)]",
+                  cards % 2 === 1 && i === offers.length - 1 && cards > 1 && "md:col-span-2 lg:col-span-1",
+                )}
+              >
+                {(popular || business) && (
+                  <span
+                    className={cn(
+                      "absolute -top-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold shadow-md",
+                      business ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white" : "bg-primary text-primary-foreground",
+                    )}
+                  >
+                    {business ? <ShieldCheck className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    {business ? "End-to-end encrypted" : "Most popular"}
+                  </span>
+                )}
+                <div
+                  className={cn(
+                    "relative flex flex-1 flex-col overflow-hidden rounded-3xl bg-card p-6 sm:p-7",
+                    !business && "border",
+                    popular && "border-primary/50 shadow-glow",
+                  )}
+                >
+                  {business && <div className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-primary/25 blur-3xl" aria-hidden />}
+                  <div className="relative flex flex-1 flex-col">
+                    <p className={CARD_TITLE}>{business ? `${SITE.name} Business` : o.name}</p>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{o.tagline}</p>
+                    <PlanPrice label={o.label} period={o.period} />
+                    <p className="mt-2 text-xs text-muted-foreground">{durationLabel(o.months)} of access per payment · No auto-renewal</p>
+                    <hr className="my-6 border-border/70" />
+                    <FeatureList features={o.features} visible={4} />
+                    <Link
+                      href="/signup"
+                      className={cn(
+                        "group mt-auto flex min-h-12 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold transition hover:opacity-95",
+                        business ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white" : "bg-primary text-primary-foreground",
+                      )}
+                    >
+                      Get started with {o.name}
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p data-reveal className="mt-10 text-center text-[14px] text-muted-foreground">
+          Payments by Razorpay: UPI, cards &amp; net banking.{" "}
+          <Link href="/pricing" className="font-medium text-primary hover:underline">
+            Full pricing details
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function PlanPrice({ label, period }: { label: string; period: string }) {
+  return (
+    <p className="mt-6 flex items-baseline gap-1.5">
+      <span className="text-[44px] font-[650] leading-none tracking-[-0.04em]">{label}</span>
+      <span className="text-sm text-muted-foreground">/ {period}</span>
+    </p>
+  );
+}
+
+function Faq({ faq }: { faq: { q: string; a: string }[] }) {
+  return (
+    <section id="faq" className="scroll-mt-24 pb-12 pt-20 sm:pb-16 sm:pt-28" aria-labelledby="faq-title">
+      <div className="mx-auto w-full max-w-3xl px-5 sm:px-6">
+        <div data-reveal>
+          <Eyebrow icon={HelpCircle}>FAQ</Eyebrow>
+          <h2 id="faq-title" className="mt-5 text-[30px] font-[700] leading-[1.15] tracking-[-0.035em] sm:text-[36px]">
+            Questions about {SITE.name}
+          </h2>
+        </div>
+        <div className="mt-8 border-t">
+          {faq.map((f, i) => (
+            <details key={f.q} data-reveal style={delay(i, 50)} className="group border-b [&_summary::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-6">
+                <h3 className="text-[16px] font-semibold tracking-[-0.01em] sm:text-[17px]">{f.q}</h3>
+                <Plus className="h-5 w-5 shrink-0 text-primary transition-transform duration-300 group-open:rotate-45" aria-hidden />
+              </summary>
+              <p className="-mt-2 pb-6 pr-10 text-[15px] leading-[1.75] text-muted-foreground">{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Cta({ offers, priceLine, hasFree }: { offers: number; priceLine: string; hasFree: boolean }) {
+  return (
+    <section className="pb-10 sm:pb-14">
+      <div className={WRAP}>
+        <div
+          data-reveal
+          className="relative overflow-hidden rounded-[2.5rem] border bg-gradient-to-br from-violet-200 via-indigo-100 to-purple-200 px-6 py-14 dark:from-violet-950 dark:via-indigo-950 dark:to-purple-950 sm:px-12 lg:grid lg:grid-cols-[1.25fr_1fr] lg:items-center lg:gap-8 lg:py-0 lg:pl-16"
+        >
+          <div
+            className="pointer-events-none absolute inset-0 opacity-50 [background-image:linear-gradient(to_right,rgba(255,255,255,0.35)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.35)_1px,transparent_1px)] [background-size:32px_32px] dark:opacity-10"
+            aria-hidden
+          />
+          <div className="pointer-events-none absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-indigo-500/40 blur-[100px]" aria-hidden />
+          <div className="pointer-events-none absolute -right-20 -top-20 h-96 w-96 rounded-full bg-purple-400/40 blur-[100px]" aria-hidden />
+
+          <div className="relative text-center lg:py-20 lg:text-left">
+            <h2 className="text-balance text-[38px] font-[650] leading-[1.03] tracking-[-0.05em] text-slate-900 dark:text-white sm:text-[54px] lg:text-[64px]">
+              Take charge of your money today.
+            </h2>
+            <p className="mx-auto mt-5 max-w-lg text-balance text-[16px] leading-[1.7] text-slate-700 dark:text-white/80 sm:text-[17px] lg:mx-0">
+              {offers > 1 ? `Simple plans, ${priceLine}.` : `One simple plan: ${priceLine}.`} {hasFree ? `Try it free for ${FREE_DAYS} days first.` : ""}
+            </p>
+            <ul className="mx-auto mt-6 grid max-w-lg gap-2.5 text-left text-[15px] text-slate-800 dark:text-white/90 sm:grid-cols-2 lg:mx-0">
+              {["Add expenses from bills and statements", "Cash and bank balances", "Charts and reports", "No auto-renewal"].map((x) => (
+                <li key={x} className="flex gap-2">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/70 text-emerald-600 dark:bg-white/10 dark:text-emerald-300">
+                    <Check className="h-3 w-3" strokeWidth={3} />
+                  </span>
+                  {x}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-9 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
+              <PillLink href="/signup">Create your free account</PillLink>
+              <Link
+                href="/pricing"
+                className="inline-flex h-12 items-center justify-center rounded-full border border-slate-900/10 bg-white/60 px-6 text-[15px] font-semibold text-slate-900 backdrop-blur transition hover:-translate-y-0.5 hover:bg-white/80 dark:border-white/15 dark:bg-white/10 dark:text-white"
+              >
+                See pricing
+              </Link>
+            </div>
+          </div>
+          <div className="relative hidden translate-y-16 lg:block">
+            <PhoneFrame className="mx-auto h-[470px] w-[270px]">
+              <MoneyScreen />
+            </PhoneFrame>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  const col = "text-[12px] font-semibold uppercase tracking-[0.16em] text-indigo-300";
+  const link = "text-[14px] text-white/65 transition-colors hover:text-white";
+  return (
+    <footer className="bg-[#0e0f26] text-white">
+      <div className={cn(WRAP, "pt-14")}>
+        <div className="flex flex-col gap-6 border-b border-white/10 pb-12 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <span className="flex h-14 w-14 shrink-0 -rotate-6 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-400 to-violet-600 shadow-lg shadow-violet-900/50">
+              <Wallet className="h-7 w-7" />
+            </span>
+            <p className="text-[24px] font-[650] leading-tight tracking-[-0.03em] sm:text-[28px]">
+              Every rupee, totalled.
+              <br />
+              <span className="text-white/55">Every month, a little clearer.</span>
+            </p>
+          </div>
+          <a
+            href={`mailto:${SITE.email}`}
+            className="inline-flex items-center gap-2 self-start rounded-full border border-white/15 px-5 py-3 text-[14px] font-medium transition-colors hover:bg-white/10 sm:self-auto"
+          >
+            <Mail className="h-4 w-4" /> Write to us <ArrowUpRight className="h-4 w-4" />
+          </a>
+        </div>
+
+        <div className="grid gap-10 pt-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <BrandLogo className="h-9 w-9" />
+              <span className="text-[22px] font-semibold tracking-tight">{SITE.name}</span>
+            </div>
+            <p className="mt-4 max-w-xs text-[14px] leading-[1.75] text-white/65">
+              Expenses, income, cash and every bank.
+              <br />
+              For you, your home and your business.
+            </p>
+            <a href={`mailto:${SITE.email}`} className="mt-4 inline-block text-[13px] font-medium text-white/90 hover:underline">
+              {SITE.email}
+            </a>
+          </div>
+          <nav aria-label="Product">
+            <p className={col}>Product</p>
+            <ul className="mt-5 space-y-3">
+              {[
+                ["/signup", "Create an account"],
+                ["/login", "Log in"],
+                ["/pricing", "Plans & pricing"],
+                ["#features", "Features"],
+                ["#faq", "FAQ"],
+              ].map(([href, label]) => (
+                <li key={href}>
+                  <Link href={href} className={link}>
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label="Topics">
+            <p className={col}>Use it for</p>
+            <ul className="mt-5 space-y-3">
+              {SEO_PAGES.map((p) => (
+                <li key={p.path}>
+                  <Link href={p.path} className={link}>
+                    {p.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label="Policies">
+            <p className={col}>Support</p>
+            <ul className="mt-5 space-y-3">
+              {LEGAL_LINKS.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} className={link}>
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+      </div>
+
+      {/* Giant wordmark: each letter rises from behind the rule below, one after another. */}
+      <div className={cn(WRAP, "mt-8")}>
+        <div data-reveal="repeat" className="landing-wordmark overflow-hidden" aria-hidden="true">
+          <p className="flex select-none justify-center text-[clamp(96px,23vw,310px)] font-[700] leading-[0.8]">
+            {SITE.name.split("").map((ch, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "landing-wordmark-letter bg-gradient-to-b bg-clip-text pb-[0.04em] pr-[0.1em] text-transparent",
+                  // Tight spacing via margin, not letter-spacing, so the padded fill box
+                  // always covers the whole glyph (letter-spacing clipped the last "o").
+                  i < SITE.name.length - 1 && "-mr-[0.165em]",
+                  // "Total" in white, "io" in the brand indigo, as in the logo.
+                  i < SITE.name.length - 2
+                    ? "from-white via-white/90 to-white/45"
+                    : "from-indigo-300 via-indigo-400 to-violet-600/70",
+                )}
+                style={{ "--i": i } as React.CSSProperties}
+              >
+                {ch}
+              </span>
+            ))}
+          </p>
+        </div>
+      </div>
+      <div className={WRAP}>
+        <div className="flex flex-col gap-2 border-t border-white/10 py-6 text-[13px] text-white/45 sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            © {new Date().getFullYear()} {SITE.name}. All rights reserved.
+          </p>
+          <p>Every rupee, totalled.</p>
+        </div>
+      </div>
+    </footer>
   );
 }
 
@@ -349,195 +1086,29 @@ export default async function LandingPage() {
   const notices = await liveNotices(false);
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col overflow-x-clip">
       <script
         type="application/ld+json"
         // "<" is escaped so the JSON can never close the script tag.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(offers, faq)).replace(/</g, "\\u003c") }}
       />
+      <LandingEffects />
       <NoticeBanners notices={notices} />
-      <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:h-16 sm:px-6">
-          <Logo />
-          <nav className="ml-auto flex items-center gap-1 sm:gap-2" aria-label="Main">
-            <Button asChild size="sm" variant="ghost">
-              <Link href="/pricing">Pricing</Link>
-            </Button>
-            <Button asChild size="sm">
-              <Link href="/login">
-                <LogIn /> Log in
-              </Link>
-            </Button>
-          </nav>
-        </div>
-      </header>
-
+      <Header />
       <main className="flex-1">
-        {/* Hero */}
-        <section className="relative overflow-hidden">
-          <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-violet-500/15 blur-3xl" aria-hidden />
-          <div className="pointer-events-none absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl" aria-hidden />
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:py-24">
-            <div className="text-center lg:text-left">
-              <span className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-medium text-primary">
-                <Sparkles className="h-3.5 w-3.5" /> AI Powered
-              </span>
-              <h1 className="text-balance text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
-                Money management, <span className="bg-gradient-to-r from-indigo-500 to-violet-600 bg-clip-text text-transparent">totalled</span> the way you think.
-              </h1>
-              <p className="mx-auto mt-5 max-w-xl text-balance text-base text-muted-foreground sm:text-lg lg:mx-0">
-                {SITE.name} is a simple money tracking and expense tracker app. Snap a bill or upload your bank statement, and it adds the expenses for you. Always know what&apos;s left in cash and in each bank, with smart insights on where your money goes.
-              </p>
-              <div className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center lg:justify-start">
-                <Button asChild size="lg" className="w-full px-3 sm:w-auto sm:px-8">
-                  <Link href="/signup">
-                    <span className="sm:hidden">Get started</span>
-                    <span className="hidden sm:inline">Get started free</span> <ArrowRight />
-                  </Link>
-                </Button>
-                <Button asChild size="lg" variant="outline" className="w-full px-3 sm:w-auto sm:px-8">
-                  <Link href="/login">
-                    <span className="sm:hidden">Log in</span>
-                    <span className="hidden sm:inline">I already have an account</span>
-                  </Link>
-                </Button>
-              </div>
-              {hasFree && (
-                <p className="mt-4 text-xs text-muted-foreground">
-                  Free for your first {FREE_DAYS} days and {FREE_ENTRIES} entries. Then {priceLine}.
-                </p>
-              )}
-              <ul className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground lg:justify-start">
-                {[
-                  { icon: Camera, t: "Bills read in seconds" },
-                  { icon: ShieldCheck, t: "Read on your device" },
-                  { icon: Smartphone, t: "Phone, tablet or computer" },
-                ].map((x) => (
-                  <li key={x.t} className="inline-flex items-center gap-1.5">
-                    <x.icon className="h-3.5 w-3.5 text-primary" /> {x.t}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <Preview />
-          </div>
-        </section>
-
+        <Hero hasFree={hasFree} priceLine={priceLine} />
+        <FeatureBand />
+        <Problems />
         <AddWays />
-
-        {/* Features */}
-        <section className="border-t bg-muted/30">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
-            <h2 className="text-balance text-center text-2xl font-semibold tracking-tight sm:text-3xl">Everything you need, nothing you don&apos;t</h2>
-            <p className="mx-auto mt-3 max-w-xl text-balance text-center text-muted-foreground">Powered by AI and built for everyday use on your phone, tablet and computer.</p>
-            <ul className="mt-8 grid grid-cols-2 gap-3 sm:mt-10 sm:gap-4 lg:grid-cols-3">
-              <li className="col-span-2 flex min-w-0 flex-col gap-3 rounded-2xl border border-violet-500/30 bg-gradient-to-br from-indigo-500/10 via-violet-500/10 to-transparent p-4 shadow-elevated sm:flex-row sm:items-center sm:gap-5 sm:p-6 lg:col-span-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow sm:h-12 sm:w-12">
-                  <AI_FEATURE.icon className="h-5 w-5 sm:h-6 sm:w-6" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold leading-snug sm:text-base">{AI_FEATURE.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{AI_FEATURE.text}</p>
-                </div>
-              </li>
-              {FEATURES.map((f) => (
-                <li key={f.title} className="min-w-0 rounded-2xl border bg-card p-3.5 shadow-elevated sm:p-5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl sm:h-10 sm:w-10 bg-primary/10 text-primary">
-                    <f.icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
-                  </span>
-                  <h3 className="mt-3 text-sm font-semibold leading-snug sm:mt-4 sm:text-base">{f.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">{f.text}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* How it works */}
-        <section className="border-t">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
-            <h2 className="text-center text-2xl font-semibold tracking-tight sm:text-3xl">Start in three steps</h2>
-            <ol className="mt-10 grid gap-4 md:grid-cols-3">
-              {STEPS.map((s) => (
-                <li key={s.n} className="flex gap-4 rounded-2xl border bg-card p-5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-semibold text-white">
-                    {s.n}
-                  </span>
-                  <div>
-                    <h3 className="font-semibold">{s.title}</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">{s.text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        {/* FAQ (also in the structured data above) */}
-        <section className="border-t" aria-labelledby="faq-title">
-          <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
-            <h2 id="faq-title" className="text-center text-2xl font-semibold tracking-tight sm:text-3xl">
-              Frequently asked questions
-            </h2>
-            <div className="mt-8 divide-y rounded-2xl border bg-card">
-              {faq.map((f) => (
-                <details key={f.q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
-                    <h3 className="text-sm font-medium sm:text-base">{f.q}</h3>
-                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
-                  </summary>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
-                </details>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Pricing teaser + CTA */}
-        <section className="border-t">
-          <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 sm:py-20">
-            <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-indigo-700 via-violet-600 to-fuchsia-600 px-5 py-10 text-center text-white shadow-xl shadow-violet-600/25 sm:px-10 sm:py-14">
-              <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/10 blur-2xl" aria-hidden />
-              <div className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-amber-300/20 blur-3xl" aria-hidden />
-              <h2 className="relative text-balance text-2xl font-semibold tracking-tight sm:text-4xl">Take charge of your money today</h2>
-              <p className="relative mx-auto mt-3 max-w-lg text-balance text-sm text-white/85 sm:text-base">
-                {offers.length > 1 ? `Simple plans, ${priceLine}.` : `One simple plan: ${priceLine}.`} {hasFree ? `Try it free for ${FREE_DAYS} days first.` : ""}
-              </p>
-              <ul className="relative mx-auto mt-6 grid max-w-xl gap-2 text-left text-sm sm:grid-cols-2">
-                {["Add expenses from bills and statements", "Cash and bank balances", "Charts and reports", "No auto-renewal"].map((x) => (
-                  <li key={x} className="flex gap-2">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" /> {x}
-                  </li>
-                ))}
-              </ul>
-              <div className="relative mt-8 grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-center">
-                <Button asChild size="lg" className="w-full bg-white px-3 text-violet-700 shadow-lg hover:bg-white/90 sm:w-auto sm:px-8">
-                  <Link href="/signup">
-                    <span className="sm:hidden">Sign up free</span>
-                    <span className="hidden sm:inline">Create your free account</span> <ArrowRight />
-                  </Link>
-                </Button>
-                <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-white/10 px-3 text-white hover:bg-white/20 hover:text-white sm:w-auto sm:px-8">
-                  <Link href="/pricing">See pricing</Link>
-                </Button>
-              </div>
-            </div>
-          </div>
-        </section>
+        <Parts />
+        <ForWho />
+        <Features />
+        <Steps />
+        <Pricing offers={offers} hasFree={hasFree} />
+        <Faq faq={faq} />
+        <Cta offers={offers.length} priceLine={priceLine} hasFree={hasFree} />
       </main>
-
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-8 text-center sm:px-6">
-          <TopicLinks />
-          <LegalLinks />
-          <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} {SITE.name} ·{" "}
-            <a href={`mailto:${SITE.email}`} className="hover:text-foreground hover:underline">
-              {SITE.email}
-            </a>
-          </p>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }
