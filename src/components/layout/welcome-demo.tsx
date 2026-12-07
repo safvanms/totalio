@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FlaskConical, Sparkles } from "lucide-react";
+import { BookOpen, FlaskConical, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { useUser } from "@/components/auth/user-context";
 import { api } from "@/lib/api-client";
+import { useUserGuide } from "@/hooks/use-user-guide";
 
 /** Accounts younger than this see the prompt once (on their first visit). */
 const NEW_FOR_MS = 3 * 86_400_000;
@@ -25,6 +26,7 @@ export function WelcomeDemoPrompt() {
   const user = useUser();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const guideUrl = useUserGuide();
 
   useEffect(() => {
     if (user.isDemo || user.viaAdmin || user.demoPromptSeen || !user.createdAt) return;
@@ -70,6 +72,15 @@ export function WelcomeDemoPrompt() {
           <DialogDescription className="text-balance">
             Want to see how everything works first? Take a quick demo with sample data. Your own account stays empty and untouched.
           </DialogDescription>
+          {guideUrl && (
+            <a
+              href={guideUrl}
+              download
+              className="mx-auto mt-3 inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <BookOpen className="h-4 w-4" /> Download the user guide (PDF)
+            </a>
+          )}
         </DialogHeader>
         <DialogFooter className="sm:justify-center">
           <Button variant="ghost" onClick={close}>

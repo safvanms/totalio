@@ -215,6 +215,19 @@ model FestivalLogo {
   updatedAt DateTime  @updatedAt
 }
 
+/// The user guide PDF the admin uploads; everyone can download it from the account
+/// menu and the welcome prompt. Only one row ("current").
+model UserGuide {
+  id        String   @id @default("current")
+  /// PDF bytes (under 4 MB, so the upload fits Vercel's request limit)
+  data      Bytes
+  /// The file name it was uploaded with, for the admin's reference
+  name      String
+  size      Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 /// Failed /admin sign-ins, used to lock out repeated guessing per IP.
 model AdminLoginFailure {
   id        String   @id @default(cuid())

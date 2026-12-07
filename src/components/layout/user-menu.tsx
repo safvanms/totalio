@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, FileText, FlaskConical, LogOut, Settings, Sigma, Tag } from "lucide-react";
+import { BookOpen, ChevronRight, FileText, FlaskConical, LogOut, Settings, Sigma, Tag } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -18,6 +18,7 @@ import { BusinessBadge } from "@/components/billing/business-badge";
 import { useTerms } from "@/hooks/use-terms";
 import { forgetKey } from "@/lib/vault/key-store";
 import { useTap } from "./app-shell";
+import { useUserGuide } from "@/hooks/use-user-guide";
 
 export async function signOut(reason = "signedout") {
   await api("/api/auth/logout", { method: "POST" });
@@ -32,6 +33,7 @@ export function UserMenu() {
   const t = useTerms();
   const [busy, setBusy] = useState(false);
   const tap = useTap();
+  const guideUrl = useUserGuide();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -96,6 +98,13 @@ export function UserMenu() {
             <Tag /> Pricing
           </Link>
         </DropdownMenuItem>
+        {guideUrl && (
+          <DropdownMenuItem asChild>
+            <a href={guideUrl} download>
+              <BookOpen /> Download user guide
+            </a>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild>
           <Link href="/terms">
             <FileText /> Terms &amp; policies

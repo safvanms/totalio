@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarClock, ImagePlus, LogOut, PauseCircle, PlayCircle, Trash2, Upload, Users } from "lucide-react";
+import { BookOpen, CalendarClock, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, Trash2, Upload, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Switch, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -15,11 +15,13 @@ import { api, errorMessage } from "@/lib/api-client";
 import { DEFAULT_PAUSE_MESSAGE, LOGO_MAX_BYTES, type FestivalLogoInfo, type SignInPause } from "@/lib/notices";
 import { formatWhen, fromLocalInput, toLocalInput } from "@/lib/local-datetime";
 import { cn, pluralize } from "@/lib/utils";
+import { GUIDE_MAX_BYTES, type UserGuideInfo } from "@/lib/user-guide";
 
 interface SiteData {
   signins: SignInPause;
   signedIn: { sessions: number; people: number };
   logo: FestivalLogoInfo | null;
+  guide: UserGuideInfo | null;
 }
 
 const KEY = ["admin", "site"];
@@ -28,7 +30,7 @@ export function AdminSiteView() {
   const { data, isLoading } = useQuery({ queryKey: KEY, queryFn: () => api<SiteData>("/api/admin/site") });
   return (
     <div className="space-y-6">
-      <PageHeader title="Site" description="Pause sign-ins when you need to, and show a festival logo in place of the Totalio logo." />
+      <PageHeader title="Site" description="Pause sign-ins when you need to, show a festival logo in place of the Totalio logo, and share the user guide." />
       {isLoading || !data ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <Skeleton className="h-80 rounded-2xl" />
@@ -38,6 +40,7 @@ export function AdminSiteView() {
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <SignInsCard data={data} />
           <FestivalLogoCard logo={data.logo} />
+          <UserGuideCard guide={data.guide} />
         </div>
       )}
     </div>
@@ -376,6 +379,116 @@ function FestivalLogoCard({ logo }: { logo: FestivalLogoInfo | null }) {
         onOpenChange={setConfirmRemove}
         title="Remove the festival logo?"
         description="The usual Totalio logo comes back everywhere within a minute or two."
+        confirmLabel="Remove"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate()}
+      />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* User guide                                                           */
+/* ------------------------------------------------------------------ */
+
+const sizeLabel = (bytes: number) => (bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`);
+
+function UserGuideCard({ guide }: { guide: UserGuideInfo | null }) {
+  const qc = useQueryClient();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  const upload = useMutation({
+    mutationFn: (file: File) =>
+      api<UserGuideInfo>("/api/admin/user-guide", {
+        method: "PUT",
+        body: file,
+        headers: { "Content-Type": "application/pdf", "X-File-Name": encodeURIComponent(file.name) },
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      toast.success(guide ? "User guide replaced. Everyone gets the new one." : "User guide uploaded. Everyone can download it now.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const remove = useMutation({
+    mutationFn: () => api("/api/admin/user-guide", { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      setConfirmRemove(false);
+      toast.success("User guide removed. The download option is hidden.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const pick = (file: File | undefined) => {
+    if (fileRef.current) fileRef.current.value = "";
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
+      toast.error("Choose a PDF file.");
+      return;
+    }
+    if (file.size > GUIDE_MAX_BYTES) {
+      toast.error("The PDF is too large. Use one under 4 MB.");
+      return;
+    }
+    upload.mutate(file);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="h-5 w-5 text-primary" /> User guide
+          </CardTitle>
+          {guide ? <Badge variant="success">Available</Badge> : <Badge variant="secondary">Not uploaded</Badge>}
+        </div>
+        <CardDescription>
+          A PDF that explains Totalio. People download it from their account menu and from the welcome prompt new accounts see. While no guide is uploaded, the option stays hidden.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {guide && (
+          <div className="flex items-center gap-3 rounded-xl border bg-muted/40 p-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <BookOpen className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium" title={guide.name}>
+                {guide.name}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {sizeLabel(guide.size)} · uploaded {formatWhen(guide.updatedAt)}
+              </p>
+            </div>
+            <Button asChild variant="ghost" size="sm">
+              <a href={guide.url} download>
+                <Download /> Download
+              </a>
+            </Button>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} aria-label="Choose the user guide PDF" />
+          A PDF under 4 MB. People always get the latest one you upload.</p>
+        {/* Actions last, as on every admin form */}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-5">
+          {guide && (
+            <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmRemove(true)}>
+              <Trash2 /> Remove user guide
+            </Button>
+          )}
+          <Button loading={upload.isPending} onClick={() => fileRef.current?.click()}>
+            {!upload.isPending && <Upload />} {guide ? "Upload a new version" : "Upload the user guide"}
+          </Button>
+        </div>
+      </CardContent>
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title="Remove the user guide?"
+        description="The download option disappears from everyone's account menu and the welcome prompt."
         confirmLabel="Remove"
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}
