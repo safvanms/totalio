@@ -724,3 +724,48 @@ export function HeroPhones() {
     </>
   );
 }
+
+/** The picture on the login / sign-up side panel: a phone with the dashboard, cut off by the
+    panel's bottom edge, with two notes floating beside it. */
+export function AuthShowcase() {
+  return (
+    <div className="relative mx-auto h-full w-full max-w-[460px]" aria-hidden>
+      <div className="absolute left-1/2 top-10 h-[520px] w-[520px] -translate-x-1/2">
+        <div className="landing-spin-slow h-full w-full rounded-full border border-dashed border-white/20" />
+      </div>
+      <div className="absolute left-1/2 top-24 h-80 w-80 -translate-x-1/2 rounded-full bg-violet-500/40 blur-[90px]" />
+      <Rise delay={150} className="left-1/2 top-0 z-10 -translate-x-1/2">
+        <PhoneFrame className="h-[600px] w-[290px] text-foreground shadow-[0_40px_90px_-30px_rgba(0,0,0,0.8)]">
+          <DashboardScreen />
+        </PhoneFrame>
+      </Rise>
+      <Rise delay={700} className="-left-16 top-[34%] z-20 hidden -rotate-[4deg] xl:block">
+        <div className="landing-bob">
+          <div className={cn(FLOAT, "flex items-center gap-3 p-3.5 pr-5 text-foreground")}>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <Camera className="h-5 w-5" />
+            </span>
+            <div className="leading-tight">
+              <p className="text-[11px] text-muted-foreground">Bill read · 3 items</p>
+              <p className="mt-0.5 text-[20px] font-bold tracking-tight">₹1,240</p>
+              <p className="text-[10px] text-muted-foreground">Added to Food</p>
+            </div>
+          </div>
+        </div>
+      </Rise>
+      <Rise delay={950} className="-right-20 top-[4%] z-20 hidden rotate-[3deg] xl:block">
+        <div className="landing-bob [animation-delay:-3s]">
+          <div className={cn(FLOAT, "flex items-center gap-2.5 p-3 pr-4 text-foreground")}>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
+              <ArrowDownLeft className="h-4 w-4" />
+            </span>
+            <div className="leading-tight">
+              <p className="text-[11px] font-semibold">Statement imported</p>
+              <p className="text-[10px] text-muted-foreground">42 expenses from SBI · March</p>
+            </div>
+          </div>
+        </div>
+      </Rise>
+    </div>
+  );
+}

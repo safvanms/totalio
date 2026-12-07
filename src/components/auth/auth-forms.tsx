@@ -151,7 +151,7 @@ export function LoginForm({
   });
   return (
     <div className="animate-fade-in">
-      <h1 className="text-center text-xl font-semibold tracking-tight">Welcome back</h1>
+      <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Welcome back</h1>
       {/* <p className="mt-1.5 text-center text-sm text-muted-foreground">Sign in to see your expenses.</p> */}
       {notice && (
         <p className="mt-5 flex gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
@@ -241,7 +241,7 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-center text-xl font-semibold tracking-tight">Create your account</h1>
+      <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Create your account</h1>
       {/* <p className="mt-1.5 text-center text-sm text-muted-foreground">Your expenses stay private to your account.</p> */}
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
         <fieldset disabled={busy} className="space-y-4">
@@ -330,7 +330,7 @@ export function ForgotPasswordForm({ initialEmail = "" }: { initialEmail?: strin
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-center text-xl font-semibold tracking-tight">Forgot your password?</h1>
+      <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Forgot your password?</h1>
       <p className="mt-1.5 text-center text-sm text-muted-foreground">Enter your account&apos;s email and we&apos;ll send you a reset link.</p>
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={form.formState.isSubmitting}>
         <fieldset disabled={form.formState.isSubmitting} className="space-y-4">
@@ -390,7 +390,7 @@ export function ResetPasswordForm({ token, valid, email }: { token: string; vali
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-center text-xl font-semibold tracking-tight">Choose a new password</h1>
+      <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Choose a new password</h1>
       {email && <p className="mt-1.5 text-center text-sm text-muted-foreground">for {email}</p>}
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
         <fieldset disabled={busy} className="space-y-4">
