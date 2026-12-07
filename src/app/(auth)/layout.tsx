@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { BarChart3, Calculator, PauseCircle, ShieldCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/server/auth";
 import { getSignInPause, liveNotices } from "@/lib/server/site-controls";
@@ -22,10 +23,10 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
       <aside className="relative hidden overflow-hidden bg-gradient-to-br from-indigo-600 via-violet-600 to-violet-800 p-10 text-white lg:flex lg:flex-col xl:p-14">
         <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/10 blur-3xl" aria-hidden />
         <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-emerald-400/20 blur-3xl" aria-hidden />
-        <div className="relative flex items-center gap-2.5">
+        <Link href="/" aria-label="Totalio home" className="relative flex w-fit items-center gap-2.5 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
           <BrandLogo className="h-10 w-10" />
           <BrandWordmark className="text-xl" accentClassName="text-violet-200" />
-        </div>
+        </Link>
         <div className="relative mt-auto max-w-md">
           <h2 className="text-balance text-3xl font-semibold leading-tight tracking-tight xl:text-4xl">Every expense, totalled the way you think.</h2>
           <ul className="mt-8 space-y-5">
@@ -51,7 +52,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <div className="w-full max-w-[400px]">
           {/* App logo above the form, on every screen size */}
           <div className="mb-3 flex justify-center">
-            <BrandLogo className="h-14 w-14" label="Totalio" />
+            <Link href="/" aria-label="Totalio home" className="rounded-[22%] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"><BrandLogo className="h-14 w-14" /></Link>
           </div>
           {pause.paused && (
             <p role="status" className="mb-4 flex gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-sm text-amber-900 dark:text-amber-200">
