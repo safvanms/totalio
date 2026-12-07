@@ -12,6 +12,7 @@ import { UserMenu } from "./user-menu";
 import { useUiStore } from "@/stores/ui-store";
 import { useDialogs } from "@/stores/dialog-store";
 import { useAddExpenses } from "@/hooks/use-add-expenses";
+import { useCategories } from "@/hooks/use-data";
 import { useNavStore } from "@/stores/nav-store";
 import { GlobalDialogs } from "./global-dialogs";
 import { useUser } from "@/components/auth/user-context";
@@ -307,6 +308,10 @@ function BottomBar() {
  */
 function AddFab() {
   const compact = useNavStore((s) => s.compact);
+  // Page still loading (a tab was tapped, or the categories aren't in yet): the + would open the wrong thing.
+  const navigating = useNavStore((s) => s.pending !== null);
+  const { isPending: categoriesLoading } = useCategories();
+  const loading = navigating || categoriesLoading;
   const pathname = usePathname();
   const { openCash, openCategory } = useDialogs();
   const addExpenses = useAddExpenses();
@@ -320,10 +325,12 @@ function AddFab() {
     <button
       type="button"
       onClick={action.run}
+      disabled={loading}
+      aria-busy={loading}
       aria-label={action.label}
       title={action.label}
       className={cn(
-        "group fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white transition-[bottom,transform] duration-300 ease-out hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-90 md:hidden",
+        "group fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white transition-[bottom,transform] duration-300 ease-out hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-90 disabled:pointer-events-none disabled:opacity-50 disabled:saturate-50 md:hidden",
         "shadow-[0_10px_24px_-6px_rgba(79,70,229,0.6),inset_0_1px_0_rgba(255,255,255,0.35)]",
         compact ? "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+4.25rem)]" : "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+5rem)]",
       )}

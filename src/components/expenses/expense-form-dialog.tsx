@@ -30,6 +30,11 @@ export function MoneyInput({ currencySymbol, ...props }: React.InputHTMLAttribut
   );
 }
 
+/** The expense date picker, the same everywhere an expense is added: only dates that can be saved. */
+export function ExpenseDateInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "min" | "max">) {
+  return <Input type="date" min={retentionCutoffKey()} max={todayKey()} {...props} />;
+}
+
 export function ExpenseFormDialog() {
   const { expense: state, closeExpense, openCategory } = useDialogs();
   const editing = state.expense ?? null;
@@ -181,7 +186,7 @@ export function ExpenseFormDialog() {
                 <MoneyInput id="exp-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
               </Field>
               <Field label="Date" htmlFor="exp-date" error={err.expenseDate?.message} required>
-                <Input id="exp-date" type="date" min={retentionCutoffKey()} max={todayKey()} aria-invalid={!!err.expenseDate} {...form.register("expenseDate")} />
+                <ExpenseDateInput id="exp-date" aria-invalid={!!err.expenseDate} {...form.register("expenseDate")} />
               </Field>
               {showSource && (
                 <Field label="Paid from" htmlFor="exp-source" className="sm:col-span-2">

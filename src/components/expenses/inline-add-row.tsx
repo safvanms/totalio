@@ -7,11 +7,12 @@ import { Input } from "@/components/ui/primitives";
 import { useCreateExpenses } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
-import { todayKey, retentionCutoffKey } from "@/lib/dates";
+import { todayKey } from "@/lib/dates";
 import { expenseInputSchema } from "@/lib/validation";
 import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
 import type { MoneySource } from "@/lib/sources";
 import { cn } from "@/lib/utils";
+import { ExpenseDateInput } from "./expense-form-dialog";
 
 /**
  * Always-visible entry row under a category's expense list: type, Enter,
@@ -80,7 +81,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
             aria-label="Amount"
           />
         </div>
-        <Input type="date" min={retentionCutoffKey()} max={todayKey()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+        <ExpenseDateInput value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
         {showSource && <SourceSelect value={source} onChange={setPicked} className="col-span-2 md:col-span-1" />}
         <Button type="submit" loading={create.isPending} className="col-span-2 md:col-span-1">
           {!create.isPending && <Plus />} Add

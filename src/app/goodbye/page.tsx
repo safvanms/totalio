@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Heart } from "lucide-react";
+import { ArrowRight, Frown, Heart } from "lucide-react";
+import { OutcomeCard } from "@/components/shared/outcome-card";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { SITE } from "@/lib/site";
@@ -22,34 +23,24 @@ export default function GoodbyePage() {
             <BrandWordmark className="text-lg" />
           </Link>
 
-          <div className="mt-8 rounded-3xl border bg-card/80 p-6 shadow-sm backdrop-blur sm:p-8">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-violet-500/15 to-indigo-500/15 text-5xl ring-1 ring-violet-500/20">
-              <span className="inline-block origin-[70%_70%] motion-safe:animate-wave" role="img" aria-label="Waving hand">
-                👋
-              </span>
-            </div>
-            <h1 className="mt-6 text-balance text-2xl font-semibold tracking-tight sm:text-3xl">Your account has been deleted.</h1>
-            <p className="mt-3 text-balance text-muted-foreground">We are sorry to see you go, hope to see you back soon!</p>
-
-            <ul className="mt-6 space-y-2 rounded-2xl bg-muted/50 p-4 text-left text-sm">
-              {["Your account and sign-in details are removed", "All categories, expenses and settings are permanently deleted", "You've been signed out on this device"].map((t) => (
-                <li key={t} className="flex gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-
-            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row-reverse">
-              <Button asChild size="lg" className="w-full sm:flex-1">
-                <Link href="/signup">
-                  Create a new account <ArrowRight />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="w-full sm:flex-1">
-                <Link href="/">Back to home</Link>
-              </Button>
-            </div>
+          <div className="mt-8">
+            <OutcomeCard
+              icon={Frown}
+              title="Your account has been deleted."
+              description="We are sorry to see you go, hope to see you back soon!"
+              done={["Your account and sign-in details are removed", "All categories, expenses and settings are permanently deleted", "You've been signed out on this device"]}
+            >
+              <div className="mt-6 grid gap-2 sm:grid-cols-2">
+                <Button asChild className="w-full">
+                  <Link href="/signup">
+                    Create a new account <ArrowRight />
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" className="w-full sm:order-first">
+                  <Link href="/">Back to home</Link>
+                </Button>
+              </div>
+            </OutcomeCard>
           </div>
 
           <p className="mt-6 text-balance text-sm text-muted-foreground">

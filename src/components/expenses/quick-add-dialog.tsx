@@ -19,6 +19,7 @@ import type { MoneySource } from "@/lib/sources";
 import { useTerms } from "@/hooks/use-terms";
 import { BillScan, matchCategory, type BillFillOptions } from "@/components/expenses/bill-scan";
 import type { BillScanResult } from "@/lib/bill-scan-types";
+import { ExpenseDateInput } from "@/components/expenses/expense-form-dialog";
 import { SplitPanel, emptySplit, splitResult, type SplitState } from "@/components/expenses/split-expense";
 
 interface Row {
@@ -62,6 +63,16 @@ export function QuickAddDialog() {
   const splitTotal = Number(one.amount) || 0;
   const splitCheck = split ? splitResult(split, splitTotal) : null;
   const canSplit = normal.length >= 1;
+  /** Height of the pinned total, so the split method can pin just under it. */
+  const totalRef = useRef<HTMLDivElement>(null);
+  const [totalH, setTotalH] = useState(0);
+  useEffect(() => {
+    const el = totalRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTotalH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [split !== null]);
 
   useEffect(() => {
     if (!quickAdd.open) return;
@@ -263,8 +274,8 @@ export function QuickAddDialog() {
           )}
           {split ? (
             <>
-              {/* The total, big and centred: it's what everything below is split from. */}
-              <div className="text-center">
+              {/* The total, big and centred, pinned under the header while the rest scrolls behind it. */}
+              <div ref={totalRef} className="sticky -top-2 z-20 -mx-5 bg-card px-5 pb-3 pt-2 text-center sm:-mx-6 sm:px-6">
                 <label htmlFor="qa-split-amount" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   Total amount <span className="text-destructive">*</span>
                 </label>
@@ -294,13 +305,13 @@ export function QuickAddDialog() {
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-3 [&>*]:min-w-0">
                 <Field label="Date" htmlFor="qa-split-date" error={oneErrors.expenseDate} required>
-                  <Input id="qa-split-date" type="date" min={retentionCutoffKey()} max={todayKey()} value={one.expenseDate} aria-invalid={!!oneErrors.expenseDate} onChange={(e) => setOne({ ...one, expenseDate: e.target.value })} />
+                  <ExpenseDateInput id="qa-split-date" value={one.expenseDate} aria-invalid={!!oneErrors.expenseDate} onChange={(e) => setOne({ ...one, expenseDate: e.target.value })} />
                 </Field>
                 <Field label="Particular" htmlFor="qa-split-particular" error={oneErrors.particular} required>
                   <Input id="qa-split-particular" placeholder="e.g. Dinner" maxLength={120} value={one.particular} aria-invalid={!!oneErrors.particular} onChange={(e) => setOne({ ...one, particular: e.target.value })} />
                 </Field>
               </div>
-              <SplitPanel categories={normal} value={split} onChange={setSplit} total={splitTotal} currencySymbol={currency.symbol} money={money} term={{ one: t.category, many: t.categories }} onCreate={() => openCategory({ type: "NORMAL" })} />
+              <SplitPanel categories={normal} value={split} onChange={setSplit} total={splitTotal} currencySymbol={currency.symbol} money={money} term={{ one: t.category, many: t.categories }} onCreate={() => openCategory({ type: "NORMAL" })} stickyTop={Math.max(0, totalH - 8)} />
               {showSource && (
                 <Field label="Paid from" htmlFor="qa-source">
                   <SourceSelect id="qa-source" value={source} onChange={setSource} />
@@ -373,9 +384,8 @@ export function QuickAddDialog() {
                       {e.amount && <p className="mt-1 text-xs text-destructive">{e.amount}</p>}
                     </div>
                     <div>
-                      <Input
+                      <ExpenseDateInput
                         aria-label="Date"
-                        type="date" min={retentionCutoffKey()} max={todayKey()}
                         value={r.expenseDate}
                         aria-invalid={!!e.expenseDate}
                         onChange={(ev) => update(r.key, { expenseDate: ev.target.value })}

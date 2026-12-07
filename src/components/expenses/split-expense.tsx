@@ -43,6 +43,30 @@ export function splitResult(s: SplitState, total: number) {
 }
 
 /**
+ * The "123" suggestion, only once the user has typed something themselves (never the whole total
+ * into the first row): what's left goes to the rows still empty, shared equally; when every row
+ * has an amount, a row other than the one just typed is adjusted.
+ */
+function suggestFor(s: SplitState, left: number, name: (id: string) => string, money: (n: number) => string, ok: boolean): { label: string; amounts: Record<string, string> } | null {
+  if (!ok || s.mode !== "custom" || left === 0) return null;
+  const has = (id: string) => Number(s.amounts[id]) > 0;
+  if (!s.ids.some(has)) return null;
+  const empty = s.ids.filter((id) => !has(id));
+  if (empty.length) {
+    if (left < 0) return null; // already over the total: nothing to share
+    const shares = equalShares(left, empty.length);
+    const amounts = Object.fromEntries(empty.map((id, i) => [id, String(shares[i])]));
+    if (empty.length === 1) return { label: `Make ${name(empty[0])} ${money(shares[0])}`, amounts };
+    const who = empty.length === 2 ? `${name(empty[0])} & ${name(empty[1])}` : `the other ${empty.length}`;
+    return { label: `Share ${money(left)} between ${who}`, amounts };
+  }
+  const target = [...s.ids].reverse().find((id) => id !== s.lastEdited);
+  if (!target) return null;
+  const next = fromMinor(toMinor(Number(s.amounts[target])) + toMinor(left));
+  return next > 0 ? { label: `Make ${name(target)} ${money(next)}`, amounts: { [target]: String(next) } } : null;
+}
+
+/**
  * Split one expense across several categories/ledgers: tick them, then share the total
  * equally or type each amount ("123"). Saved as one expense per category.
  */
@@ -55,6 +79,7 @@ export function SplitPanel({
   money,
   term,
   onCreate,
+  stickyTop = 0,
 }: {
   categories: Category[];
   value: SplitState;
@@ -66,6 +91,8 @@ export function SplitPanel({
   term: { one: string; many: string };
   /** Opens "new category", for when there's only one to split between. */
   onCreate?: () => void;
+  /** Where the split method pins while the list scrolls: just under the pinned total. */
+  stickyTop?: number;
 }) {
   const [search, setSearch] = useState("");
   const { amounts, left, ready } = splitResult(value, total);
@@ -82,11 +109,8 @@ export function SplitPanel({
     onChange({ ...value, ids: on ? value.ids.filter((x) => x !== id) : [...value.ids, id], lastEdited: value.lastEdited === id && on ? null : value.lastEdited });
   };
 
-  // Suggestion for "123": put what's left into the first empty row, else the row typed last.
   const empty = value.ids.find((id) => !(Number(value.amounts[id]) > 0));
-  const target = empty ?? value.lastEdited ?? value.ids[value.ids.length - 1];
-  const targetNew = target ? fromMinor(toMinor(Number(value.amounts[target]) || 0) + toMinor(left)) : 0;
-  const suggest = value.mode === "custom" && hasTotal && chosen.length >= 2 && left !== 0 && target && targetNew > 0;
+  const suggestion = suggestFor(value, left, (id) => byId.get(id)?.name ?? "", money, hasTotal && chosen.length >= 2);
 
   return (
     <div className="space-y-3 rounded-xl border bg-muted/20 p-3 sm:p-4">
@@ -155,7 +179,9 @@ export function SplitPanel({
       {chosen.length >= 2 && (
         <>
           {/* Step 2: how */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Pinned under the total while a long list scrolls behind it. */}
+          <div className="sticky z-10 -mx-3 bg-card sm:-mx-4" style={{ top: stickyTop }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/20 px-3 py-2 sm:px-4">
             <Segmented
               value={value.mode}
               onChange={(mode) => onChange({ ...value, mode })}
@@ -166,6 +192,7 @@ export function SplitPanel({
               ]}
             />
             <p className="text-xs text-muted-foreground">{value.mode === "equal" ? "Shared equally" : "Type each amount"}</p>
+          </div>
           </div>
 
           {/* Step 3: the amounts */}
@@ -193,7 +220,9 @@ export function SplitPanel({
             ))}
           </ul>
 
-          {/* Status: does it add up? */}
+          {/* Status: does it add up? Pinned to the bottom so the suggestion stays in view. */}
+          <div className="sticky bottom-0 z-10 -mx-3 -mb-3 rounded-b-xl bg-card sm:-mx-4 sm:-mb-4">
+          <div className="rounded-b-xl border-t bg-muted/20 px-3 py-2.5 sm:px-4">
           {!hasTotal ? (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <CircleAlert className="h-4 w-4 shrink-0" /> Enter the total amount above first, or scan a bill to fill it.
@@ -203,23 +232,20 @@ export function SplitPanel({
               Totalled <CircleCheck className="h-4 w-4 shrink-0" aria-label="done" />
             </p>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className={cn("flex items-center gap-1.5 text-sm", left < 0 ? "text-destructive" : "text-warning")}>
                 <CircleAlert className="h-4 w-4 shrink-0" />
                 {left > 0 ? `${money(left)} left to split` : left < 0 ? `${money(-left)} more than the total` : `Add an amount for ${byId.get(empty ?? "")?.name ?? "each one"}, or untick it`}
               </p>
-              {suggest && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onChange({ ...value, amounts: { ...value.amounts, [target]: String(targetNew) }, lastEdited: target })}
-                >
-                  <Sparkles /> Make {byId.get(target)?.name} {money(targetNew)}
+              {suggestion && (
+                <Button type="button" size="sm" className="w-full sm:w-auto" onClick={() => onChange({ ...value, amounts: { ...value.amounts, ...suggestion.amounts } })}>
+                  <Sparkles /> {suggestion.label}
                 </Button>
               )}
             </div>
           )}
+          </div>
+          </div>
         </>
       )}
     </div>
