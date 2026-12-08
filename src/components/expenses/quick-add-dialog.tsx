@@ -21,6 +21,25 @@ import { BillScan, matchCategory, type BillFillOptions } from "@/components/expe
 import type { BillScanResult } from "@/lib/bill-scan-types";
 import { ExpenseDateInput } from "@/components/expenses/expense-form-dialog";
 import { SplitPanel, emptySplit, splitResult, type SplitState } from "@/components/expenses/split-expense";
+import { VoiceAdd } from "@/components/expenses/voice-add";
+import { findKind } from "@/lib/bill-parse";
+import type { SpokenResult } from "@/lib/voice-parse";
+
+/** A blank bill, so a spoken name can be matched to a category the way a bill's words are. */
+const EMPTY_BILL: BillScanResult = {
+  isBill: true,
+  merchant: null,
+  title: "",
+  total: null,
+  currency: null,
+  date: null,
+  billNumber: null,
+  category: null,
+  categoryHint: "",
+  items: [],
+  confidence: "high",
+  problem: null,
+};
 
 interface Row {
   key: string;
@@ -32,7 +51,8 @@ type RowErrors = Partial<Record<"particular" | "amount" | "expenseDate", string>
 
 const blank = (date = todayKey()): Row => ({ key: uid("r"), particular: "", amount: "", expenseDate: date });
 /** Phones start with 2 rows (less scrolling in the sheet), bigger screens with 3. */
-const startRows = () => (typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? 2 : 3);
+/** Rows shown when the dialog opens; Enter or "Add item" adds more. */
+const START_ROWS = 2;
 
 /**
  * Spreadsheet-like multi-row entry: type a particular, Tab to amount, Enter
@@ -78,7 +98,7 @@ export function QuickAddDialog() {
     if (!quickAdd.open) return;
     setCategoryId(quickAdd.categoryId ?? normal[0]?.id ?? "");
     setSource({ sourceType: sources.fallback.sourceType, bankName: sources.fallback.bankName });
-    setRows(Array.from({ length: startRows() }, () => blank()));
+    setRows(Array.from({ length: START_ROWS }, () => blank()));
     setErrors({});
     setFormError(null);
     billRows.current = [];
@@ -191,6 +211,65 @@ export function QuickAddDialog() {
     return notes;
   };
 
+  /**
+   * Speech was turned into rows: they go into the empty rows first, then new ones. A spoken
+   * category or account is used for all rows (they share one here).
+   */
+  const fillFromVoice = (r: SpokenResult): string[] => {
+    const notes: string[] = [];
+    const cutoff = retentionCutoffKey();
+    const fixDate = (d: string) => (d >= cutoff && d <= todayKey() ? d : null);
+    if (r.entries.some((e) => !fixDate(e.date))) notes.push("A date you said is outside the dates you can add, so today is used instead.");
+    const spokenCat = r.category ? normal.find((c) => c.name === r.category) : undefined;
+    const guessCat = (name: string) => matchCategory({ ...EMPTY_BILL, title: name, categoryHint: findKind(name) }, normal);
+
+    if (r.source) {
+      const known = sources.options.find((o) => o.sourceType === r.source!.sourceType && (o.bankName ?? null) === (r.source!.bankName ?? null));
+      if (known) setSource({ sourceType: known.sourceType, bankName: known.bankName });
+      else if (r.source.sourceType === "CASH") setSource({ sourceType: "CASH", bankName: null });
+      if (r.mixedSources) notes.push(`All rows here are paid from one account, so ${r.source.bankName ?? "cash"} is used. Add the others separately.`);
+    }
+
+    if (split) {
+      const first = r.entries[0];
+      setOne((o) => ({
+        particular: first.particular || o.particular,
+        amount: first.amount != null ? String(first.amount) : o.amount,
+        expenseDate: fixDate(first.date) ?? o.expenseDate,
+      }));
+      setOneErrors({});
+      if (r.entries.length > 1) notes.push("A split is one amount, so only the first expense you said was used.");
+      if (spokenCat && !split.ids.includes(spokenCat.id)) setSplit({ ...split, ids: [...split.ids, spokenCat.id] });
+      if (first.amount == null) notes.push("We didn't hear an amount. Please enter it.");
+      return notes;
+    }
+
+    const isEmpty = (x: Row) => !x.particular.trim() && !x.amount.trim();
+    const hadOthers = rows.some((x) => !isEmpty(x));
+    const fresh = r.entries.map((e) => ({
+      ...blank(),
+      particular: e.particular || (spokenCat?.name ?? ""),
+      amount: e.amount != null ? String(e.amount) : "",
+      expenseDate: fixDate(e.date) ?? todayKey(),
+    }));
+    let list = [...rows];
+    for (const f of fresh) {
+      const at = list.findIndex(isEmpty);
+      if (at >= 0) list[at] = f;
+      else list = [...list, f];
+    }
+    setRows(list);
+    setErrors({});
+
+    const cat = spokenCat ?? (fresh[0]?.particular ? guessCat(fresh[0].particular) : null);
+    if (cat && (!hadOthers || !categoryId)) setCategoryId(cat.id);
+    else if (cat && cat.id !== categoryId) notes.push(`This sounds like ${cat.name}. All rows here are saved under one ${t.category}.`);
+    else if (!cat && !categoryId) notes.push(`Choose a ${t.category} for these expenses.`);
+    if (fresh.some((f) => !f.amount)) notes.push("We didn't hear an amount for every row. Please fill in the empty ones.");
+    if (fresh.some((f) => !f.particular)) notes.push("Add a name for the rows without one.");
+    return notes;
+  };
+
   const toggleSplit = (on: boolean) => {
     setFormError(null);
     if (!on) return setSplit(null);
@@ -246,6 +325,12 @@ export function QuickAddDialog() {
     } catch (e) {
       setFormError(errorMessage(e));
     }
+  };
+
+  const voiceProps = {
+    onResult: fillFromVoice,
+    categories: normal.map((c) => c.name),
+    banks: sources.options.filter((o) => o.sourceType === "BANK" && o.bankName).map((o) => o.bankName!),
   };
 
   return (
@@ -430,6 +515,8 @@ export function QuickAddDialog() {
               Save {filled.length > 0 ? filled.length : ""} {filled.length === 1 ? "expense" : "expenses"}
             </Button>
           )}
+          {/* Voice lives in the bottom bar: right of Save on phones, left side on bigger screens. */}
+          <VoiceAdd key={`voice-bar-${quickAdd.open}`} {...voiceProps} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

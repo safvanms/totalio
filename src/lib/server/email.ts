@@ -7,7 +7,8 @@ export const EMAIL_LOGO_URL = `${SITE.url}/icons/icon-192.png`;
 /*
  * Transactional email through Resend (https://resend.com), via its HTTP API.
  *   RESEND_API_KEY  – API key
- *   EMAIL_FROM      – sender, e.g. "Totalio <no-reply@your-domain.com>" (domain verified in Resend)
+ *   EMAIL_FROM      – sender, e.g. "Totalio <no-reply@your-domain.com>" (domain verified in Resend);
+ *                     a bare address gets "Totalio" added as its name
  * In development without a key, emails are printed to the server console instead.
  */
 
@@ -15,6 +16,16 @@ function env(name: string): string {
   const raw = (process.env[name] ?? "").trim();
   const m = /^(["'])([\s\S]*)\1$/.exec(raw);
   return m ? m[2] : raw;
+}
+
+/**
+ * A sender with "Totalio" as its display name. A bare address ("support@totalio.in")
+ * would show in the inbox as "support", so it gets the name added.
+ */
+export function senderAddress(raw: string): string {
+  const v = raw.trim();
+  if (!v) return `${SITE.name} <${SITE.email}>`;
+  return v.includes("<") ? v : `${SITE.name} <${v}>`;
 }
 
 export function emailConfigured(): boolean {
@@ -43,7 +54,7 @@ export async function sendEmail(message: Email): Promise<void> {
     method: "POST",
     headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: env("EMAIL_FROM") || "Totalio <onboarding@resend.dev>",
+      from: senderAddress(env("EMAIL_FROM")),
       to: [message.to],
       subject: message.subject,
       html: message.html,

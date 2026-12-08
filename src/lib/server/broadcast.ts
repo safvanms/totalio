@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { badRequest } from "./http";
 import { audit } from "./audit";
-import { EMAIL_LOGO_URL, emailConfigured } from "./email";
+import { EMAIL_LOGO_URL, emailConfigured, senderAddress } from "./email";
 import { filterUsers } from "./admin";
 import { prisma } from "./db";
 import { SITE } from "@/lib/site";
@@ -45,7 +45,7 @@ function env(name: string): string {
   const m = /^(["'])([\s\S]*)\1$/.exec(raw);
   return m ? m[2] : raw;
 }
-const fromAddress = () => env("BROADCAST_FROM") || `${SITE.name} <${SITE.email}>`;
+const fromAddress = () => senderAddress(env("BROADCAST_FROM"));
 
 /** Recipients (name + email) for an audience. "active" = signed in or used the app in the last 30 days. */
 export async function audienceRecipients(audience: unknown) {
