@@ -23,8 +23,10 @@ export interface SpokenResult {
   source: SpokenSource | null;
   /** True when different accounts were named for different entries. */
   mixedSources: boolean;
-  /** The user's category whose name was said, if any. */
+  /** The user's category whose name was said, if any (the first one). */
   category: string | null;
+  /** Different categories were said for different expenses. */
+  mixedCategories: boolean;
 }
 
 export interface SpokenContext {
@@ -50,10 +52,16 @@ const isNumToken = (t: string) => /^\d+(?:\.\d+)?$/.test(t);
 const isNumberWord = (t: string) => t in SMALL || t in SCALE || isNumToken(t);
 
 /** "two hundred and twenty" → "220", "2 thousand" → "2000", "1.5 lakh" → "150000". */
-function wordsToDigits(tokens: string[]): string[] {
+const HOMOPHONES: Record<string, string> = { for: "four", to: "two", too: "two" };
+
+function wordsToDigits(input: string[]): string[] {
+  let tokens = input;
   const out: string[] = [];
   let i = 0;
   while (i < tokens.length) {
+    // Misheard numbers before a scale: "for hundred" (four), "to thousand" (two).
+    const heard = HOMOPHONES[tokens[i]];
+    if (heard && tokens[i + 1] in SCALE && tokens[i + 1] !== "k") tokens = [...tokens.slice(0, i), heard, ...tokens.slice(i + 1)];
     const t = tokens[i];
     const startsNumber = t in SMALL || isNumToken(t) || (t === "a" && tokens[i + 1] in SCALE && tokens[i + 1] !== "k");
     if (!startsNumber) {
@@ -84,8 +92,10 @@ function wordsToDigits(tokens: string[]): string[] {
         if (used && lastWasDigits) break;
         // "twenty five" adds up; "five five" doesn't.
         if (used && current % 10 !== 0 && v < 10) break;
-        if (used && current % 100 !== 0 && v >= 10) break;
-        current += v;
+        // "two twenty" → 220, "one fifty" → 150 (the way prices are often said).
+        if (used === 1 && !total && current >= 1 && current <= 9 && v >= 10) current = current * 100 + v;
+        else if (used && current % 100 !== 0 && v >= 10) break;
+        else current += v;
         lastWasDigits = false;
       } else if (w in SCALE && used) {
         const s = SCALE[w];
@@ -198,14 +208,55 @@ function takeSource(text: string, banks: string[]): { source: SpokenSource | nul
   return { source: null, rest: text };
 }
 
-function findCategory(text: string, categories: string[]): string | null {
-  let best: string | null = null;
-  for (const c of categories) {
-    const name = c.trim().toLowerCase();
-    if (!name) continue;
-    if (new RegExp(`\\b${escape(name).replace(/\s+/g, "\\s+")}\\b`).test(text) && (!best || name.length > best.length)) best = c;
-  }
-  return best;
+/** A category name as it may be said: any case, "and" for "&", a word singular or plural ("vehicle expense"). */
+function categoryPattern(name: string): string | null {
+  const words = name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  return words
+    .map((w, i) => {
+      if (w === "and") return "(?:\\s+and)?";
+      const stem = w.length > 3 ? w.replace(/(?:es|s)$/, "") : w;
+      return `${i ? "\\s+" : ""}${escape(stem)}${stem === w ? "(?:e?s)?" : "(?:es|s|e)?"}`;
+    })
+    .join("");
+}
+
+interface CategoryPattern {
+  name: string;
+  re: string;
+}
+
+/** Categories with their spoken pattern, longest names first ("Food & drinks" before "Food"). */
+function categoryPatterns(categories: string[]): CategoryPattern[] {
+  return categories
+    .map((name) => ({ name, re: categoryPattern(name) }))
+    .filter((c): c is CategoryPattern => !!c.re)
+    .sort((a, b) => b.name.length - a.name.length);
+}
+
+const CAT_WORD = "(?:category|categories|ledger|head|section)";
+const MARK = /@c(\d+)/g;
+
+/**
+ * Where to file it, said with a linking word: "to the Fuel", "under vehicle expenses",
+ * "in the Travel ledger", "Food category". Each becomes a marker ("@c0") so it stays out
+ * of the expense name and survives splitting at "and" ("to phone and internet").
+ */
+function markCategories(text: string, cats: CategoryPattern[]): string {
+  cats.forEach((c, i) => {
+    const linked = new RegExp(
+      `\\b(?:(?:put|add|save|saved|file|record)\\s+(?:it\\s+)?)?(?:to|into|in|under|as)\\s+(?:the\\s+|my\\s+)?(?:${CAT_WORD}\\s+)?${c.re}(?:\\s+${CAT_WORD})?\\b`,
+      "g",
+    );
+    const labelled = new RegExp(`\\b(?:the\\s+|my\\s+)?${c.re}\\s+${CAT_WORD}\\b`, "g");
+    text = text.replace(linked, ` @c${i} `).replace(labelled, ` @c${i} `);
+  });
+  return text;
+}
+
+/** A category named plainly in the words ("food dosa 220", "groceries 640"). */
+function findCategory(text: string, cats: CategoryPattern[]): string | null {
+  return cats.find((c) => new RegExp(`\\b${c.re}\\b`).test(text))?.name ?? null;
 }
 
 // ---------- names ----------
@@ -271,18 +322,23 @@ function splitByAmounts(tokens: string[], category: string | null): { particular
 export function parseSpoken(said: string, ctx: SpokenContext): SpokenResult {
   let text = ` ${said.toLowerCase()} `
     .replace(/[₹$€£]/g, " rupees ")
+    // "two twenty" often comes out as a time, "2:20": it means 220.
+    .replace(/\b(\d{1,2}):(\d{2})\b(?!\s*(?:am|pm|a\.m|p\.m|o'?clock)\b)/g, "$1$2")
+    .replace(/([a-z])-(?=[a-z])/g, "$1 ")
     .replace(/(\d),(?=\d{2,3}\b)/g, "$1")
     .replace(/(\d),(?=\d{2,3}\b)/g, "$1")
     .replace(/(\d)(?:\.(\d+))?\s*k\b/g, (_, a: string, b?: string) => String(Math.round(Number(`${a}.${b ?? 0}`) * 1000)))
     .replace(/(\d)(?!(?:st|nd|rd|th)\b)([a-z])/g, "$1 $2")
     .replace(/\brs\.?(?=\s|\d|$)/g, " rupees ")
+    .replace(/&/g, " and ")
     .replace(/[“”"!?]/g, " ")
     .replace(/([,;])/g, " $1 ")
     .replace(/\.(?!\d)/g, " . ");
   text = text.replace(CURRENCY_WORDS, " ");
   text = wordsToDigits(text.split(/\s+/).filter(Boolean)).join(" ");
 
-  const category = findCategory(text, ctx.categories);
+  const cats = categoryPatterns(ctx.categories);
+  text = markCategories(text, cats);
 
   // Pieces split at commas, full stops and joining words. A piece with no amount
   // ("bread" in "bread and butter 50") joins the next one.
@@ -306,7 +362,13 @@ export function parseSpoken(said: string, ctx: SpokenContext): SpokenResult {
   let date = ctx.today;
   let source: SpokenSource | null = null;
   let mixedSources = false;
-  for (const piece of pieces) {
+  const named: string[] = [];
+  for (const raw of pieces) {
+    // "to the Fuel" said for this piece, else a category named plainly in it.
+    const marked = [...raw.matchAll(MARK)].map((m) => cats[Number(m[1])].name);
+    const piece = raw.replace(MARK, " ");
+    const category = marked[0] ?? findCategory(piece, cats);
+    if (category && !named.includes(category)) named.push(category);
     const d = takeDate(piece, ctx.today);
     if (d.date) date = d.date;
     const s = takeSource(d.rest, ctx.banks);
@@ -317,5 +379,10 @@ export function parseSpoken(said: string, ctx: SpokenContext): SpokenResult {
     const tokens = s.rest.split(/\s+/).filter(Boolean);
     for (const e of splitByAmounts(tokens, category)) if (e.particular || e.amount != null) entries.push({ ...e, date });
   }
-  return { entries, source, mixedSources, category };
+  // A plain name the splitting cut apart ("phone and internet").
+  if (!named.length) {
+    const whole = findCategory(text.replace(MARK, " "), cats);
+    if (whole) named.push(whole);
+  }
+  return { entries, source, mixedSources, category: named[0] ?? null, mixedCategories: named.length > 1 };
 }

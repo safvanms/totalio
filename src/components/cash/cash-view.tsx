@@ -16,7 +16,15 @@ import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import type { CashEntry } from "@/lib/types";
 import { SourceBalancesCard } from "./source-balances";
-import { SourceIcon } from "./source-fields";
+import { useSourceStyle, type SourceStyle } from "./source-style";
+
+function SourceChip({ style: s }: { style: SourceStyle }) {
+  return (
+    <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", s.chip)}>
+      <s.Icon className="h-4 w-4" />
+    </span>
+  );
+}
 import { LoansSection } from "./loans";
 import { sourceLabel } from "@/lib/sources";
 
@@ -35,6 +43,7 @@ const GROUPS: { status: Status; title: string; description: string }[] = [
 
 export function CashView() {
   const { position, entries, points, loading, error } = useCashPosition();
+  const styleOf = useSourceStyle();
   const { money, date } = useFormat();
   const openCash = useDialogs((s) => s.openCash);
   const del = useDeleteCash();
@@ -66,14 +75,19 @@ export function CashView() {
         <ErrorState error={error} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-            {/* The amount on one card, the period details on the other */}
-            <CashAmountCard position={position} loading={loading} className="col-span-2" />
-            <CashPeriodCard position={position} loading={loading} className="col-span-2" />
+          {/* Combined balance first, then each account, then the period */}
+          <CashAmountCard position={position} loading={loading} />
+
+          {!loading && <SourceBalancesCard position={position} points={points} className="mt-3 sm:mt-5" />}
+
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 lg:grid-cols-4">
+            <CashPeriodCard
+              position={position}
+              loading={loading}
+              className={cn("col-span-2", !(position.state === "active" && position.overspent > 0) && "lg:col-span-4")}
+            />
             <OverspentCard position={position} className="col-span-2" />
           </div>
-
-          {!loading && <SourceBalancesCard position={position} points={points} className="mt-5" />}
 
           {loading ? (
             <div className="mt-5 space-y-3">
@@ -107,9 +121,7 @@ export function CashView() {
                       const days = daysInRange(e.startDate, e.endDate);
                       return (
                         <li key={e.id} className={cn("flex items-center gap-3 px-4 py-3 sm:px-6", g.status === "ended" && "opacity-75")}>
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                            <SourceIcon source={e} className="h-4 w-4" />
-                          </span>
+                          <SourceChip style={styleOf(e)} />
                           <div className="min-w-0 flex-1">
                             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
                               <span className="truncate">{e.title}</span>

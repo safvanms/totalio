@@ -262,7 +262,14 @@ export function QuickAddDialog() {
     setErrors({});
 
     const cat = spokenCat ?? (fresh[0]?.particular ? guessCat(fresh[0].particular) : null);
-    if (cat && (!hadOthers || !categoryId)) setCategoryId(cat.id);
+    if (spokenCat && r.mixedCategories)
+      notes.push(`All rows here are saved under one ${t.category}, so ${spokenCat.name} is used. Add the others separately.`);
+    // A category said out loud wins over the one already picked.
+    if (spokenCat) {
+      if (hadOthers && categoryId && categoryId !== spokenCat.id) notes.push(`The rows you'd already filled in are now under ${spokenCat.name} too.`);
+      setCategoryId(spokenCat.id);
+    }
+    else if (cat && (!hadOthers || !categoryId)) setCategoryId(cat.id);
     else if (cat && cat.id !== categoryId) notes.push(`This sounds like ${cat.name}. All rows here are saved under one ${t.category}.`);
     else if (!cat && !categoryId) notes.push(`Choose a ${t.category} for these expenses.`);
     if (fresh.some((f) => !f.amount)) notes.push("We didn't hear an amount for every row. Please fill in the empty ones.");

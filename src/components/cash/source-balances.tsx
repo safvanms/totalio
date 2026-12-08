@@ -1,59 +1,68 @@
 "use client";
 
 import { useMemo } from "react";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/primitives";
+import { Card } from "@/components/ui/primitives";
 import { useFormat } from "@/hooks/use-settings";
-import { balancesBySource, type CashPosition } from "@/lib/cash";
+import { balancesBySource, type CashPosition, type SourceBalance } from "@/lib/cash";
 import type { ExpensePoint } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { SourceIcon } from "./source-fields";
+import { useSourceStyle, type SourceStyle } from "./source-style";
+
+const COLS: Record<number, string> = { 1: "lg:grid-cols-2", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" };
 
 /**
  * Account page: the current period's balance in each place the money is kept
- * (cash in hand, each bank). The dashboard keeps showing the combined total.
+ * (cash in hand, each bank), one tile each. The dashboard keeps showing the combined total.
  */
 export function SourceBalancesCard({ position, points, className }: { position: CashPosition; points: ExpensePoint[]; className?: string }) {
-  const { money } = useFormat();
   const rows = useMemo(() => balancesBySource(position, points), [position, points]);
+  const styleOf = useSourceStyle();
   if (position.state !== "active" || rows.length === 0) return null;
   return (
-    <Card className={cn("overflow-hidden", className)}>
-      <CardHeader>
-        <CardTitle>Balance by account</CardTitle>
-        <CardDescription>What&apos;s left in each place for the current period. Expenses come out of the account they were paid from.</CardDescription>
-      </CardHeader>
-      <ul className="grid gap-px border-t bg-border sm:grid-cols-2 xl:grid-cols-3">
-        {rows.map((r) => {
-          const share = r.added > 0 ? Math.min(1, Math.max(0, r.spent / r.added)) : 1;
-          const negative = r.balance < 0;
-          return (
-            <li key={r.key} className="flex flex-col gap-2 bg-card px-4 py-3.5 sm:px-6">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-                    r.sourceType === "BANK" ? "bg-sky-500/10 text-sky-600 dark:text-sky-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-                  )}
-                >
-                  <SourceIcon source={r} className="h-4 w-4" />
-                </span>
-                <p className="min-w-0 flex-1 truncate text-sm font-medium">{r.label}</p>
-                <span className={cn("shrink-0 text-base font-semibold tabular", negative && "text-destructive")}>{money(r.balance)}</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-                <div
-                  className={cn("h-full rounded-full", negative ? "bg-destructive" : share >= 0.85 ? "bg-warning" : "bg-emerald-500")}
-                  style={{ width: `${Math.max(2, share * 100)}%` }}
-                />
-              </div>
-              <p className="flex justify-between gap-2 text-xs text-muted-foreground">
-                <span>{money(r.added)} added</span>
-                <span>{money(r.spent)} spent</span>
-              </p>
-            </li>
-          );
-        })}
+    <section id="balance-by-account" className={className} aria-label="Balance by account">
+      {/* As many columns as accounts on big screens (up to 4), so the row has no gap. */}
+      <ul className={cn("grid gap-3 sm:gap-5", rows.length === 1 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2", COLS[Math.min(rows.length, 4)])}>
+        {rows.map((r, i) => (
+          // Odd count on phones: the last tile takes the whole row instead of leaving a gap.
+          <li key={r.key} className={cn(rows.length > 1 && rows.length % 2 === 1 && i === rows.length - 1 && "col-span-2 lg:col-span-1")}>
+            <AccountTile row={r} tone={styleOf(r)} />
+          </li>
+        ))}
       </ul>
+    </section>
+  );
+}
+
+function AccountTile({ row: r, tone }: { row: SourceBalance; tone: SourceStyle }) {
+  const { money } = useFormat();
+  const negative = r.balance < 0;
+  const share = r.added > 0 ? Math.min(1, Math.max(0, r.spent / r.added)) : r.spent > 0 ? 1 : 0;
+  const pct = Math.round(share * 100);
+  return (
+    <Card className={cn("relative h-full overflow-hidden p-3 xs:p-4 sm:p-5", tone.card, negative && "border-destructive/40")}>
+      <span aria-hidden className={cn("pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full blur-2xl", tone.glow)} />
+      <div className="relative flex min-w-0 items-center gap-2.5">
+        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 sm:rounded-xl", tone.chip)}>
+          <tone.Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+        </span>
+        <p className="truncate text-[13px] font-medium sm:text-sm">{r.label}</p>
+      </div>
+
+      <p className={cn("relative mt-3 truncate text-lg font-semibold tracking-tight tabular xs:text-xl sm:text-2xl", negative && "text-destructive")}>
+        {money(r.balance)}
+      </p>
+      <p className="relative mt-0.5 truncate text-[11px] text-muted-foreground sm:text-xs">{money(r.added)} added</p>
+
+      <div className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-muted sm:h-2" aria-hidden>
+        <div
+          className={cn("h-full rounded-full", negative ? "bg-destructive" : share >= 0.85 ? "bg-warning" : tone.bar)}
+          style={{ width: `${Math.max(share > 0 ? 3 : 0, pct)}%` }}
+        />
+      </div>
+      <p className="relative mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground sm:text-xs">
+        <span className="truncate">{negative ? "Overspent" : `${pct}% spent`}</span>
+        <span className="shrink-0 font-medium text-foreground tabular">{money(r.spent)}</span>
+      </p>
     </Card>
   );
 }

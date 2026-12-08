@@ -36,12 +36,58 @@ function recognizerClass(): RecognizerClass | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-/** The rules below read English; other English variants keep their own accent model. */
-const speechLang = () => (typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("en") ? navigator.language : "en-US");
+/**
+ * The rules below read English. Pick the English accent model that fits: the browser's own
+ * English, or Indian English for someone in India (it knows Indian accents, food names and "lakh").
+ */
+function speechLang(): string {
+  if (typeof navigator === "undefined") return "en-US";
+  const langs = navigator.languages?.length ? [...navigator.languages] : [navigator.language];
+  const inIndia = /^Asia\/(Kolkata|Calcutta)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone ?? "");
+  if (inIndia || langs.some((l) => /-in$/i.test(l))) return "en-IN";
+  return langs.find((l) => l?.toLowerCase().startsWith("en")) ?? "en-US";
+}
+
+/** The alternative most likely to hold an amount: the top one, unless only another has digits. */
+function bestAlternative(res: ArrayLike<SpeechAlternative>): string {
+  let first = "";
+  for (let k = 0; k < res.length; k++) {
+    const t = res[k]?.transcript?.trim();
+    if (!t) continue;
+    if (/\d/.test(t)) return t;
+    first ||= t;
+  }
+  return first;
+}
+
+/**
+ * Everything heard so far by one recognizer. Chrome on Android repeats the whole phrase in
+ * each new result ("dosa", "dosa 220", …); those repeats replace the earlier piece instead of adding to it.
+ */
+function readResults(results: SpeechResultEvent["results"]): { final: string; interim: string } {
+  const finals: string[] = [];
+  let interim = "";
+  for (let i = 0; i < results.length; i++) {
+    const res = results[i];
+    const t = bestAlternative(res);
+    if (!t) continue;
+    if (!res.isFinal) {
+      interim = `${interim} ${t}`;
+      continue;
+    }
+    const last = finals[finals.length - 1]?.toLowerCase();
+    if (last && t.toLowerCase().startsWith(last)) finals[finals.length - 1] = t;
+    else if (!last || !last.endsWith(t.toLowerCase())) finals.push(t);
+  }
+  return { final: finals.join(" "), interim: interim.trim() };
+}
+
+const joinText = (...parts: string[]) => parts.join(" ").replace(/\s+/g, " ").trim();
 
 const CONSENT_KEY = "totalio.voice-consent.v1";
-/** Stop listening after this long without new words. */
-const SILENCE_MS = 2500;
+/** Stop listening after this long without new words (and a little longer before the first word). */
+const SILENCE_MS = 4000;
+const FIRST_WORD_MS = 8000;
 const MAX_MS = 60_000;
 
 const ERRORS: Record<string, string> = {
@@ -81,6 +127,8 @@ export function VoiceAdd({
   const finalText = useRef("");
   const timers = useRef<{ silence?: ReturnType<typeof setTimeout>; max?: ReturnType<typeof setTimeout> }>({});
   const cancelled = useRef(false);
+  /** We asked the recognizer to stop (silence, time limit or the stop button). */
+  const stopRequested = useRef(false);
   // Latest props, for the recognizer's callbacks.
   const latest = useRef({ onResult, categories, banks });
   latest.current = { onResult, categories, banks };
@@ -120,48 +168,67 @@ export function VoiceAdd({
     setStatus({ kind: "done", text: said, notes, count: result.entries.length });
   };
 
-  const listen = () => {
+  const requestStop = () => {
+    stopRequested.current = true;
+    clearTimers();
+    rec.current?.stop();
+  };
+
+  const armSilence = (ms = SILENCE_MS) => {
+    clearTimeout(timers.current.silence);
+    timers.current.silence = setTimeout(requestStop, ms);
+  };
+
+  /** One recognizer. Phones end it after a short pause even in continuous mode; then a new one carries on. */
+  const run = () => {
     const Cls = recognizerClass();
     if (!Cls) return;
-    rec.current?.abort();
-    cancelled.current = false;
-    finalText.current = "";
+    const before = finalText.current;
     const r = new Cls();
     r.lang = speechLang();
     r.continuous = true;
     r.interimResults = true;
-    r.maxAlternatives = 1;
-    const armSilence = () => {
-      clearTimeout(timers.current.silence);
-      timers.current.silence = setTimeout(() => r.stop(), SILENCE_MS);
-    };
+    r.maxAlternatives = 3;
     r.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (res.isFinal) finalText.current += ` ${res[0].transcript}`;
-        else interim += ` ${res[0].transcript}`;
-      }
-      setStatus({ kind: "listening", text: `${finalText.current} ${interim}`.replace(/\s+/g, " ").trim() });
+      const { final, interim } = readResults(e.results);
+      finalText.current = joinText(before, final);
+      setStatus({ kind: "listening", text: joinText(finalText.current, interim) });
       armSilence();
     };
     r.onerror = (e) => {
       if (e.error === "aborted") return;
-      // "no-speech" with words already heard just means they stopped talking.
-      if (e.error === "no-speech" && finalText.current.trim()) return;
+      // "no-speech" with words already heard just means they paused.
+      if (e.error === "no-speech" && finalText.current) return;
       cancelled.current = true; // keep this message rather than parsing
+      clearTimers();
       setStatus({ kind: "error", message: ERRORS[e.error] ?? "Voice input stopped unexpectedly. Please try again." });
     };
-    r.onend = finish;
+    r.onend = () => {
+      if (rec.current !== r) return;
+      if (!cancelled.current && !stopRequested.current) run();
+      else finish();
+    };
     rec.current = r;
-    setStatus({ kind: "listening", text: "" });
     try {
       r.start();
     } catch {
+      rec.current = null;
+      clearTimers();
       setStatus({ kind: "error", message: "Couldn't start the microphone. Please try again." });
-      return;
     }
-    timers.current.max = setTimeout(() => r.stop(), MAX_MS);
+  };
+
+  const listen = () => {
+    if (!recognizerClass()) return;
+    rec.current?.abort();
+    rec.current = null;
+    cancelled.current = false;
+    stopRequested.current = false;
+    finalText.current = "";
+    setStatus({ kind: "listening", text: "" });
+    armSilence(FIRST_WORD_MS);
+    timers.current.max = setTimeout(requestStop, MAX_MS);
+    run();
   };
 
   const start = () => {
@@ -180,7 +247,7 @@ export function VoiceAdd({
     listen();
   };
 
-  const stop = () => rec.current?.stop();
+  const stop = requestStop;
   const cancel = () => {
     cancelled.current = true;
     clearTimers();

@@ -27,6 +27,17 @@ describe("parseSpoken", () => {
     expect(rows("bread and butter 50")).toEqual([["Bread and butter", 50]]);
   });
 
+  it("reads prices said the short way, and common mishearings", () => {
+    expect(rows("dosa two twenty")).toEqual([["Dosa", 220]]);
+    expect(rows("coffee one fifty")).toEqual([["Coffee", 150]]);
+    expect(rows("biryani two twenty five")).toEqual([["Biryani", 225]]);
+    expect(rows("dosa 2:20")).toEqual([["Dosa", 220]]);
+    expect(rows("petrol for hundred")).toEqual([["Petrol", 400]]);
+    expect(rows("rent twenty-five thousand")).toEqual([["Rent", 25000]]);
+    expect(rows("twenty five for juice")).toEqual([["Juice", 25]]);
+    expect(rows("movie at 7:30 pm 300")).toEqual([["Movie at 7:30 pm", 300]]);
+  });
+
   it("reads amounts said in words", () => {
     expect(rows("dosa two hundred and twenty")).toEqual([["Dosa", 220]]);
     expect(rows("rent fifteen thousand")).toEqual([["Rent", 15000]]);
@@ -68,6 +79,21 @@ describe("parseSpoken", () => {
     expect(say("groceries 640").entries[0].particular).toBe("Groceries");
     expect(say("recharge 299 phone & internet").category).toBe("Phone & internet");
     expect(say("dosa 220").category).toBeNull();
+  });
+
+  it("files it where it's told: 'to the Fuel', 'under …', '… ledger'", () => {
+    const c = { today: "2026-12-08", banks: ["HDFC", "SBI"], categories: ["Fuel", "Food", "Vehicle Expenses", "Office Supplies", "Phone & internet"] };
+    const hear = (s: string) => {
+      const r = parseSpoken(s, c);
+      return { rows: r.entries.map((e) => [e.particular, e.amount]), bank: r.source?.bankName ?? r.source?.sourceType ?? null, cat: r.category, mixed: r.mixedCategories };
+    };
+    expect(hear("Petrol 200 from HDFC to the Fuel")).toEqual({ rows: [["Petrol", 200]], bank: "HDFC", cat: "Fuel", mixed: false });
+    expect(hear("Petrol of 200 rs from cash to the Vehicle Expenses ledger")).toEqual({ rows: [["Petrol", 200]], bank: "CASH", cat: "Vehicle Expenses", mixed: false });
+    expect(hear("petrol 200 from cash under vehicle expense")).toMatchObject({ rows: [["Petrol", 200]], cat: "Vehicle Expenses" });
+    expect(hear("add petrol 200 in fuel from hdfc")).toMatchObject({ rows: [["Petrol", 200]], bank: "HDFC", cat: "Fuel" });
+    expect(hear("petrol 200 Fuel category")).toMatchObject({ rows: [["Petrol", 200]], cat: "Fuel" });
+    expect(hear("recharge 299 to phone and internet")).toMatchObject({ rows: [["Recharge", 299]], cat: "Phone & internet" });
+    expect(hear("petrol 200 to fuel, lunch 150 to food")).toEqual({ rows: [["Petrol", 200], ["Lunch", 150]], bank: null, cat: "Fuel", mixed: true });
   });
 
   it("keeps an entry without an amount so it can be filled in", () => {
