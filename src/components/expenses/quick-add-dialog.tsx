@@ -21,7 +21,8 @@ import { BillScan, matchCategory, type BillFillOptions } from "@/components/expe
 import type { BillScanResult } from "@/lib/bill-scan-types";
 import { ExpenseDateInput } from "@/components/expenses/expense-form-dialog";
 import { SplitPanel, emptySplit, splitResult, type SplitState } from "@/components/expenses/split-expense";
-import { VoiceAdd } from "@/components/expenses/voice-add";
+// Voice input is turned off for now (not reliable enough). Uncomment this, voiceProps and <VoiceAdd> below to bring it back.
+// import { VoiceAdd } from "@/components/expenses/voice-add";
 import { findKind } from "@/lib/bill-parse";
 import type { SpokenResult } from "@/lib/voice-parse";
 
@@ -334,11 +335,11 @@ export function QuickAddDialog() {
     }
   };
 
-  const voiceProps = {
-    onResult: fillFromVoice,
-    categories: normal.map((c) => c.name),
-    banks: sources.options.filter((o) => o.sourceType === "BANK" && o.bankName).map((o) => o.bankName!),
-  };
+  //   const voiceProps = {
+  //     onResult: fillFromVoice,
+  //     categories: normal.map((c) => c.name),
+  //     banks: sources.options.filter((o) => o.sourceType === "BANK" && o.bankName).map((o) => o.bankName!),
+  //   };
 
   return (
     <Dialog open={quickAdd.open} onOpenChange={(o) => !o && closeQuickAdd()}>
@@ -522,8 +523,8 @@ export function QuickAddDialog() {
               Save {filled.length > 0 ? filled.length : ""} {filled.length === 1 ? "expense" : "expenses"}
             </Button>
           )}
-          {/* Voice lives in the bottom bar: right of Save on phones, left side on bigger screens. */}
-          <VoiceAdd key={`voice-bar-${quickAdd.open}`} {...voiceProps} />
+          {/* Voice input, turned off for now: right of Save on phones, left side on bigger screens. */}
+          {/* <VoiceAdd key={`voice-bar-${quickAdd.open}`} {...voiceProps} /> */}
         </DialogFooter>
       </DialogContent>
     </Dialog>
