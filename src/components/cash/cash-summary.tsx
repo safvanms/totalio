@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowDown, ArrowUp, Banknote, CalendarClock, Plus } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Banknote, CalendarClock, Plus, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { CountUp } from "@/components/shared/count-up";
@@ -406,8 +406,8 @@ export function CashAmountCard({
     <Card className={cn("flex flex-col justify-between gap-4 p-4 sm:p-5", className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-            <Banknote className="h-[18px] w-[18px]" />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Wallet className="h-[18px] w-[18px]" />
           </span>
           <p className="truncate text-[13px] font-medium text-muted-foreground">
             Total Balance

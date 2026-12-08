@@ -196,10 +196,36 @@ function namePattern(name: string): string {
 const LINK = "(?:(?:paid\\s+)?(?:from|by|via|using|with|through|on|in)\\s+)?(?:my\\s+|the\\s+)?";
 const ACCOUNT_TAIL = "(?:\\s+(?:bank|account|a\\/c|card|debit card|credit card|upi))?";
 
+const SMALL_WORDS = new Set(["of", "and", "the"]);
+
+/**
+ * The ways one account may be said: its full name, without a trailing "Bank"/"Ltd"
+ * ("HDFC Bank" → "hdfc"), up to "bank" ("State Bank of India" → "state bank") and its
+ * initials ("State Bank of India" → "sbi").
+ */
+export function bankVariants(name: string): string[] {
+  const full = name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  if (!full) return [];
+  const out = new Set([full]);
+  const bare = full.replace(/(?:\s+(?:bank|account|a c|ltd|limited|co|card))+$/, "").trim();
+  if (bare) out.add(bare);
+  const words = full.split(" ");
+  const bankAt = words.indexOf("bank");
+  if (bankAt > 0 && bankAt < words.length - 1) out.add(words.slice(0, bankAt + 1).join(" "));
+  const initials = words.filter((w) => !SMALL_WORDS.has(w)).map((w) => w[0]).join("");
+  if (words.length >= 3 && initials.length >= 2 && initials.length <= 5) out.add(initials);
+  // A bare generic word ("bank") would match anything.
+  return [...out].filter((v) => !/^(?:bank|account|card)$/.test(v));
+}
+
 function takeSource(text: string, banks: string[]): { source: SpokenSource | null; rest: string } {
-  // Longest bank names first, so "Federal Bank" wins over "Federal".
-  for (const bank of [...banks].sort((a, b) => b.length - a.length)) {
-    const re = new RegExp(`\\b${LINK}${namePattern(bank)}${ACCOUNT_TAIL}\\b`);
+  // Longest spoken forms first, so "Federal Bank" wins over "Federal".
+  // An account's exact name beats another account's short form ("SBI" vs "State Bank of India" → sbi).
+  const forms = banks
+    .flatMap((bank) => bankVariants(bank).map((v, k) => ({ bank, v, exact: k === 0 })))
+    .sort((a, b) => b.v.length - a.v.length || Number(b.exact) - Number(a.exact));
+  for (const { bank, v } of forms) {
+    const re = new RegExp(`\\b${LINK}${namePattern(v)}${ACCOUNT_TAIL}\\b`);
     const m = text.match(re);
     if (m) return { source: { sourceType: "BANK", bankName: bank }, rest: text.replace(m[0], " ") };
   }
@@ -243,6 +269,22 @@ const MARK = /@c(\d+)/g;
  * of the expense name and survives splitting at "and" ("to phone and internet").
  */
 function markCategories(text: string, cats: CategoryPattern[]): string {
+  // Full names first (they also catch "to the Fuel"), then the first word of a longer name
+  // when only one category starts with it: "vehicle ledger" or "under vehicle" for "Vehicle Expenses".
+  text = markFull(text, cats);
+  const firsts = cats.map((c) => c.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+  cats.forEach((_, i) => {
+    const w = firsts[i];
+    if (w.length < 2 || w[0].length < 3 || firsts.some((o, k) => k !== i && o[0] === w[0])) return;
+    const stem = categoryPattern(w[0]);
+    const withWord = new RegExp(`\\b(?:(?:to|into|in|under|as)\\s+)?(?:the\\s+|my\\s+)?${stem}\\s+${CAT_WORD}\\b`, "g");
+    const under = new RegExp(`\\b(?:under|into)\\s+(?:the\\s+|my\\s+)?${stem}\\b`, "g");
+    text = text.replace(withWord, ` @c${i} `).replace(under, ` @c${i} `);
+  });
+  return text;
+}
+
+function markFull(text: string, cats: CategoryPattern[]): string {
   cats.forEach((c, i) => {
     const linked = new RegExp(
       `\\b(?:(?:put|add|save|saved|file|record)\\s+(?:it\\s+)?)?(?:to|into|in|under|as)\\s+(?:the\\s+|my\\s+)?(?:${CAT_WORD}\\s+)?${c.re}(?:\\s+${CAT_WORD})?\\b`,
@@ -250,6 +292,8 @@ function markCategories(text: string, cats: CategoryPattern[]): string {
     );
     const labelled = new RegExp(`\\b(?:the\\s+|my\\s+)?${c.re}\\s+${CAT_WORD}\\b`, "g");
     text = text.replace(linked, ` @c${i} `).replace(labelled, ` @c${i} `);
+    // A name with "and" in it ("Food & Drinks") would be cut in two at "and": keep it whole.
+    if (/&|\band\b/i.test(c.name)) text = text.replace(new RegExp(`\\b${c.re}\\b`, "g"), ` @c${i} `);
   });
   return text;
 }
@@ -257,6 +301,27 @@ function markCategories(text: string, cats: CategoryPattern[]): string {
 /** A category named plainly in the words ("food dosa 220", "groceries 640"). */
 function findCategory(text: string, cats: CategoryPattern[]): string | null {
   return cats.find((c) => new RegExp(`\\b${c.re}\\b`).test(text))?.name ?? null;
+}
+
+const hasName = (text: string) => text.split(/\s+/).some((w) => w && !FILLER.has(w) && !isNumToken(w) && !/^[,;.]$/.test(w));
+
+/**
+ * A category named plainly in one expense ("petrol 200 fuel", "dosa 220 food and drinks").
+ * When more than one is said, the one that leaves a name for the expense wins ("petrol" stays
+ * the name, "fuel" files it); its words are then taken out of the name.
+ */
+function takePlainCategory(piece: string, cats: CategoryPattern[]): { category: string | null; rest: string } {
+  const found = cats
+    .map((c) => ({ c, m: piece.match(new RegExp(`\\b${c.re}\\b`)) }))
+    .filter((x): x is { c: CategoryPattern; m: RegExpMatchArray } => !!x.m)
+    // A match inside a longer one ("food" in "food and drinks") doesn't count.
+    .filter((x, _, all) => !all.some((y) => y !== x && y.m[0].length > x.m[0].length && y.m.index! <= x.m.index! && y.m.index! + y.m[0].length >= x.m.index! + x.m[0].length));
+  if (!found.length) return { category: null, rest: piece };
+  const leaves = found.filter((x) => hasName(piece.slice(0, x.m.index) + " " + piece.slice(x.m.index! + x.m[0].length)));
+  // Said after the amount, it's a label ("petrol 200 fuel"); prefer the last one that leaves a name.
+  const pick = (leaves.length ? leaves : found).sort((a, b) => b.m.index! - a.m.index!)[0];
+  if (!leaves.includes(pick) || found.length === 1) return { category: pick.c.name, rest: piece };
+  return { category: pick.c.name, rest: piece.slice(0, pick.m.index) + " " + piece.slice(pick.m.index! + pick.m[0].length) };
 }
 
 // ---------- names ----------
@@ -366,17 +431,19 @@ export function parseSpoken(said: string, ctx: SpokenContext): SpokenResult {
   for (const raw of pieces) {
     // "to the Fuel" said for this piece, else a category named plainly in it.
     const marked = [...raw.matchAll(MARK)].map((m) => cats[Number(m[1])].name);
-    const piece = raw.replace(MARK, " ");
-    const category = marked[0] ?? findCategory(piece, cats);
-    if (category && !named.includes(category)) named.push(category);
-    const d = takeDate(piece, ctx.today);
+    const d = takeDate(raw.replace(MARK, " "), ctx.today);
     if (d.date) date = d.date;
+    // The account first, so its name isn't read as a category.
     const s = takeSource(d.rest, ctx.banks);
     if (s.source) {
       if (!source) source = s.source;
       else if (source.sourceType !== s.source.sourceType || source.bankName !== s.source.bankName) mixedSources = true;
     }
-    const tokens = s.rest.split(/\s+/).filter(Boolean);
+    let category: string | null = marked[0] ?? null;
+    let rest = s.rest;
+    if (!category) ({ category, rest } = takePlainCategory(rest, cats));
+    if (category && !named.includes(category)) named.push(category);
+    const tokens = rest.split(/\s+/).filter(Boolean);
     for (const e of splitByAmounts(tokens, category)) if (e.particular || e.amount != null) entries.push({ ...e, date });
   }
   // A plain name the splitting cut apart ("phone and internet").

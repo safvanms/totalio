@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSpoken } from "./voice-parse";
+import { bankVariants, parseSpoken } from "./voice-parse";
 
 // A Tuesday.
 const ctx = { today: "2026-12-08", banks: ["SBI", "HDFC", "Federal Bank"], categories: ["Food", "Travel", "Groceries", "Phone & internet"] };
@@ -99,5 +99,45 @@ describe("parseSpoken", () => {
   it("keeps an entry without an amount so it can be filled in", () => {
     expect(rows("coffee")).toEqual([["Coffee", null]]);
     expect(say("").entries).toEqual([]);
+  });
+});
+
+describe("accounts and categories as people say them", () => {
+  const c = {
+    today: "2026-12-08",
+    banks: ["HDFC Bank", "State Bank of India", "ICICI Bank"],
+    categories: ["Fuel", "Petrol", "Food & Drinks", "Vehicle Expenses", "Travel"],
+  };
+  const pick = (s: string) => {
+    const r = parseSpoken(s, c);
+    return { rows: r.entries.map((e) => [e.particular, e.amount]), account: r.source?.bankName ?? r.source?.sourceType ?? null, category: r.category };
+  };
+
+  it("knows a bank by its short name", () => {
+    expect(bankVariants("HDFC Bank")).toEqual(expect.arrayContaining(["hdfc bank", "hdfc"]));
+    expect(bankVariants("State Bank of India")).toEqual(expect.arrayContaining(["state bank", "sbi"]));
+    expect(pick("Petrol 200 from HDFC").account).toBe("HDFC Bank");
+    expect(pick("petrol 200 from H D F C").account).toBe("HDFC Bank");
+    expect(pick("petrol 200 paid from state bank").account).toBe("State Bank of India");
+    expect(pick("petrol 200 from SBI account").account).toBe("State Bank of India");
+  });
+
+  it("prefers an account's exact name over another's short form", () => {
+    expect(parseSpoken("tea 20 from sbi", { ...c, banks: ["State Bank of India", "SBI"] }).source?.bankName).toBe("SBI");
+  });
+
+  it("files under a category said by its first word with 'ledger' or 'under'", () => {
+    expect(pick("petrol of ₹200 from cash to the vehicle ledger")).toEqual({ rows: [["Petrol", 200]], account: "CASH", category: "Vehicle Expenses" });
+    expect(pick("service 900 under vehicle").category).toBe("Vehicle Expenses");
+  });
+
+  it("keeps the expense name when two category names are said", () => {
+    expect(pick("Petrol 200 HDFC fuel")).toEqual({ rows: [["Petrol", 200]], account: "HDFC Bank", category: "Fuel" });
+    expect(pick("Petrol 200 from HDFC to the fuel category")).toEqual({ rows: [["Petrol", 200]], account: "HDFC Bank", category: "Fuel" });
+    expect(pick("taxi 300 from ICICI travel")).toEqual({ rows: [["Taxi", 300]], account: "ICICI Bank", category: "Travel" });
+  });
+
+  it("keeps a category with 'and' in it whole", () => {
+    expect(pick("dosa 220 food and drinks from cash")).toEqual({ rows: [["Dosa", 220]], account: "CASH", category: "Food & Drinks" });
   });
 });

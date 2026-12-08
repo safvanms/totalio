@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { todayKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { parseSpoken, type SpokenResult } from "@/lib/voice-parse";
-import { useIsBusiness } from "@/hooks/use-terms";
+import { useIsBusiness, useTerms } from "@/hooks/use-terms";
 
 /* The browser's speech recognition (Chrome, Edge, Safari). Not in TypeScript's DOM types yet. */
 interface SpeechAlternative {
@@ -103,7 +103,7 @@ type Status =
   | { kind: "idle" }
   | { kind: "consent" }
   | { kind: "listening"; text: string }
-  | { kind: "done"; text: string; notes: string[]; count: number }
+  | { kind: "done"; text: string; notes: string[]; count: number; filed: string[] }
   | { kind: "error"; message: string };
 
 export function VoiceAdd({
@@ -121,6 +121,7 @@ export function VoiceAdd({
   className?: string;
 }) {
   const isBusiness = useIsBusiness();
+  const t = useTerms();
   const [supported, setSupported] = useState<boolean | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const rec = useRef<Recognizer | null>(null);
@@ -130,8 +131,8 @@ export function VoiceAdd({
   /** We asked the recognizer to stop (silence, time limit or the stop button). */
   const stopRequested = useRef(false);
   // Latest props, for the recognizer's callbacks.
-  const latest = useRef({ onResult, categories, banks });
-  latest.current = { onResult, categories, banks };
+  const latest = useRef({ onResult, categories, banks, t });
+  latest.current = { onResult, categories, banks, t };
 
   useEffect(() => setSupported(!!recognizerClass()), []);
   useEffect(
@@ -158,14 +159,18 @@ export function VoiceAdd({
       setStatus((s) => (s.kind === "error" ? s : { kind: "error", message: ERRORS["no-speech"] }));
       return;
     }
-    const { categories: cats, banks: bs, onResult: fill } = latest.current;
+    const { categories: cats, banks: bs, onResult: fill, t: terms } = latest.current;
     const result = parseSpoken(said, { today: todayKey(), categories: cats, banks: bs });
     if (!result.entries.length) {
       setStatus({ kind: "error", message: `We heard “${said}” but couldn't find an expense in it. Try something like “Dosa 220 from cash”.` });
       return;
     }
     const notes = fill(result, said);
-    setStatus({ kind: "done", text: said, notes, count: result.entries.length });
+    // What was picked from the words, so it's clear they were understood.
+    const filed: string[] = [];
+    if (result.category) filed.push(`${terms.category[0].toUpperCase()}${terms.category.slice(1)}: ${result.category}`);
+    if (result.source) filed.push(`Account: ${result.source.bankName ?? "Cash in hand"}`);
+    setStatus({ kind: "done", text: said, notes, count: result.entries.length, filed });
   };
 
   const requestStop = () => {
@@ -184,6 +189,8 @@ export function VoiceAdd({
     const Cls = recognizerClass();
     if (!Cls) return;
     const before = finalText.current;
+    // Words shown but not yet confirmed by this recognizer.
+    let pending = "";
     const r = new Cls();
     r.lang = speechLang();
     r.continuous = true;
@@ -192,6 +199,7 @@ export function VoiceAdd({
     r.onresult = (e) => {
       const { final, interim } = readResults(e.results);
       finalText.current = joinText(before, final);
+      pending = interim;
       setStatus({ kind: "listening", text: joinText(finalText.current, interim) });
       armSilence();
     };
@@ -205,6 +213,10 @@ export function VoiceAdd({
     };
     r.onend = () => {
       if (rec.current !== r) return;
+      // Stopping (or a phone ending the session) can drop the last words before they're
+      // confirmed; keep what was on screen rather than losing it.
+      if (pending) finalText.current = joinText(finalText.current, pending);
+      pending = "";
       if (!cancelled.current && !stopRequested.current) run();
       else finish();
     };
@@ -330,6 +342,7 @@ export function VoiceAdd({
           <p className="text-xs text-muted-foreground">
             You said: <span className="text-foreground">“{status.text}”</span>
           </p>
+          {status.filed.length > 0 && <p className="text-xs font-medium text-foreground">{status.filed.join(" · ")}</p>}
           <p className="text-xs text-muted-foreground">Check the names, amounts and dates before saving.</p>
           {status.notes.length > 0 && (
             <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
