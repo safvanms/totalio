@@ -68,36 +68,31 @@ export function SocialButtons({ providers, next }: { providers: SocialProvider[]
   if (!providers.length) return null;
   const href = (p: SocialProvider) => `/api/auth/oauth/${p}${next ? `?next=${encodeURIComponent(next)}` : ""}`;
   return (
-    <div className="mt-5 space-y-3">
-      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+    <div className="mt-5 space-y-2.5">
+      <div className="flex items-center gap-3 pb-1 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
         or
         <span className="h-px flex-1 bg-border" />
       </div>
-      {/* Side by side on every screen; the full "Continue with …" is in each aria-label. */}
-      <div className={providers.length > 1 ? "grid grid-cols-2 gap-2.5" : "grid"}>
-        {providers.includes("google") && (
-          <Button asChild variant="outline" size="lg" className="min-w-0 bg-card px-3 font-medium" aria-disabled={!!going}>
-            <a href={href("google")} onClick={() => setGoing("google")} aria-label="Continue with Google">
-              {going === "google" ? <Loader2 className="animate-spin" /> : <GoogleMark />}
-              <span className="truncate">Google</span>
-            </a>
-          </Button>
-        )}
-        {providers.includes("apple") && (
-          <Button
-            asChild
-            size="lg"
-            className="min-w-0 bg-black px-3 font-medium text-white shadow-sm hover:bg-black/85 hover:shadow-none dark:bg-white dark:text-black dark:hover:bg-white/90"
-            aria-disabled={!!going}
-          >
-            <a href={href("apple")} onClick={() => setGoing("apple")} aria-label="Continue with Apple">
-              {going === "apple" ? <Loader2 className="animate-spin" /> : <AppleMark />}
-              <span className="truncate">Apple</span>
-            </a>
-          </Button>
-        )}
-      </div>
+      {providers.includes("google") && (
+        <Button asChild variant="outline" size="lg" className="w-full bg-card font-medium" aria-disabled={!!going}>
+          <a href={href("google")} onClick={() => setGoing("google")}>
+            {going === "google" ? <Loader2 className="animate-spin" /> : <GoogleMark />} Continue with Google
+          </a>
+        </Button>
+      )}
+      {providers.includes("apple") && (
+        <Button
+          asChild
+          size="lg"
+          className="w-full bg-black font-medium text-white shadow-sm hover:bg-black/85 hover:shadow-none dark:bg-white dark:text-black dark:hover:bg-white/90"
+          aria-disabled={!!going}
+        >
+          <a href={href("apple")} onClick={() => setGoing("apple")}>
+            {going === "apple" ? <Loader2 className="animate-spin" /> : <AppleMark />} Continue with Apple
+          </a>
+        </Button>
+      )}
     </div>
   );
 }
