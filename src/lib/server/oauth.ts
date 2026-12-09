@@ -364,7 +364,9 @@ async function signInWithIdentity(provider: ProviderId, profile: Profile): Promi
     return existing.id;
   }
 
-  const name = profile.name || profile.email.split("@")[0].slice(0, 60) || "Totalio user";
+  // Apple's "Hide My Email" address starts with random letters: not a name to show.
+  const relay = profile.email.endsWith("@privaterelay.appleid.com");
+  const name = profile.name || (relay ? "" : profile.email.split("@")[0].slice(0, 60)) || "Totalio user";
   const { user } = await prisma.$transaction(async (tx) => {
     const created = await createUserTx(tx, { email: profile.email!, name, passwordHash: null });
     await tx.oAuthAccount.create({ data: { userId: created.user.id, provider, providerAccountId: profile.sub, email: profile.email } });

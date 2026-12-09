@@ -29,6 +29,9 @@ function useSignInMethods() {
 
 const PROVIDER_LABEL: Record<SocialProvider, string> = { google: "Google", apple: "Apple" };
 
+/** Apple "Hide My Email" address. */
+const isRelay = (email?: string | null) => !!email && email.endsWith("@privaterelay.appleid.com");
+
 const LINK_ERRORS: Record<string, string> = {
   oauth_linked_elsewhere: "That account is already connected to a different Totalio account.",
   oauth_cancelled: "Connecting was cancelled.",
@@ -255,7 +258,7 @@ function SignInMethodsRow({ methods }: { methods: SignInMethods }) {
         {providers.map((p) => {
           const linked = methods.linked.find((l) => l.provider === p);
           return (
-            <li key={p} className="flex items-center gap-3 p-3">
+            <li key={p} className="flex items-center gap-3 p-3 sm:px-4">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-card">
                 <SocialIcon provider={p} />
               </span>
@@ -264,12 +267,15 @@ function SignInMethodsRow({ methods }: { methods: SignInMethods }) {
                   {PROVIDER_LABEL[p]}
                   {linked && <Check className="h-3.5 w-3.5 text-success" aria-label="connected" />}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">{linked ? linked.email ?? "Connected" : "Not connected"}</p>
+                {/* Full address, wrapping on phones: Apple relay addresses are long and the start alone means nothing. */}
+                <p className="break-all text-xs text-muted-foreground">{linked ? linked.email ?? "Connected" : "Not connected"}</p>
+                {isRelay(linked?.email) && <p className="mt-0.5 text-[11px] text-muted-foreground/80">Hidden by Apple, forwards to your Apple ID email</p>}
               </div>
               {linked ? (
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="shrink-0"
                   loading={busy === p}
                   disabled={!canDisconnect}
                   title={canDisconnect ? undefined : "Set a password first, so you can still sign in"}
@@ -289,7 +295,7 @@ function SignInMethodsRow({ methods }: { methods: SignInMethods }) {
                   {busy !== p && <Unlink />} Disconnect
                 </Button>
               ) : methods.available.includes(p) ? (
-                <Button asChild variant="outline" size="sm">
+                <Button asChild variant="outline" size="sm" className="shrink-0">
                   <a href={`/api/auth/oauth/${p}?mode=link`}>Connect</a>
                 </Button>
               ) : null}
@@ -337,7 +343,7 @@ export function AccountSection() {
           </span>
           <div className="min-w-0">
             <CardTitle className="truncate">{user.name}</CardTitle>
-            <CardDescription className="truncate">{user.email}</CardDescription>
+            <CardDescription className="break-all">{user.email}</CardDescription>
           </div>
           {!editing && (
             <Button variant="outline" size="sm" className="ml-auto shrink-0" onClick={() => setEditing(true)} aria-expanded={false} aria-label="Edit your name">
