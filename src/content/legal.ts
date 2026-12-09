@@ -179,7 +179,7 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
                 "**Google sign-in:** if you use it, we receive your name, email address and a Google account identifier. We don’t get your Google password or access to anything else in your Google account.",
                 "**Your entries:** the expenses, income (“Add money”), categories, formulas and settings you enter.",
                 "**Bills and bank statements you scan:** they are read by software on your own device and are never uploaded to us or sent to any outside service (including AI services). Only the entries you check and choose to save are stored, like any other entry. Automatic reading can make mistakes, so please check every entry before saving (see section {§terms.bills} of the [Terms & Conditions](/terms)).",
-                "**Security and activity records:** sign-in times, the device/browser and IP address used, and a log of changes in your account (for example “expense added”). These protect your account and help resolve problems.",
+                "**Security and activity records:** sign-in times, the device/browser and IP address used, the approximate place (city, region and country) worked out from that IP address, and a log of changes in your account (for example “expense added”). These protect your account and help resolve problems.",
                 "**Payments:** the amount, date, status and Razorpay payment reference. Card, UPI and bank details are entered on Razorpay’s secure checkout and are never sent to or stored by us.",
               ],
             },

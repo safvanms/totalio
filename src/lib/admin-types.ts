@@ -42,6 +42,16 @@ export interface AdminSession {
   viaAdmin: boolean;
   /** password | signup | google | apple | reset | demo | admin; null = signed in before this was recorded */
   method: string | null;
+  /** IP address at sign-in (null before this was recorded) */
+  ip: string | null;
+  place: AdminPlace;
+}
+
+/** Approximate place from the IP lookup: ISO country code, region code, city. All null when unknown. */
+export interface AdminPlace {
+  country: string | null;
+  region: string | null;
+  city: string | null;
 }
 
 export interface AdminCategory {
@@ -82,7 +92,18 @@ export interface AdminUserDetail extends AdminUserRow {
   categories: AdminCategory[];
   recentExpenses: AdminExpense[];
   /** How this person can sign in */
-  signIn: { password: boolean; providers: { provider: string; email: string | null }[] };
+  signIn: { password: boolean; providers: { provider: string; email: string | null; linkedAt: string }[] };
+  /** Where the latest real sign-in came from (not the admin opening the account) */
+  lastLogin: { ip: string | null; place: AdminPlace };
+  /** Money (cash/bank) entries and borrow/lend entries: counts only */
+  cashCount: number;
+  loanCount: number;
+  /** Expense entries ever added (deleting doesn't lower it) */
+  expensesAdded: number;
+  /** When the free plan ran out (null = not yet) */
+  trialEndedAt: string | null;
+  /** End-to-end encryption (Totalio Business): when it was turned on, and whether existing data finished encrypting */
+  encryption: { since: string; done: boolean } | null;
 }
 
 export interface AdminTotals {

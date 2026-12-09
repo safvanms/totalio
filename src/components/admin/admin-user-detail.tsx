@@ -20,6 +20,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  MapPin,
   MonitorSmartphone,
   Pencil,
   Receipt,
@@ -50,7 +51,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/primitives";
-import { BusinessBadge } from "@/components/billing/business-badge";
 import { EncryptedMark } from "@/components/vault/encrypted-mark";
 import {
   CategoryIcon,
@@ -64,7 +64,41 @@ import { errorMessage } from "@/lib/api-client";
 import { formatDateKey } from "@/lib/dates";
 import { emailSchema, nameSchema, newPasswordSchema } from "@/lib/validation";
 import { cn, pluralize } from "@/lib/utils";
-import type { AdminUserDetail } from "@/lib/admin-types";
+import type { AdminPlace, AdminUserDetail } from "@/lib/admin-types";
+
+const countryNames = (() => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" });
+  } catch {
+    return null;
+  }
+})();
+
+/** "Kochi, KL, India" from the IP lookup; null when nothing is known (older sign-ins, localhost). */
+function placeLabel(p: AdminPlace): string | null {
+  let country = p.country;
+  if (country && /^[A-Z]{2}$/.test(country)) {
+    try {
+      country = countryNames?.of(country) ?? country;
+    } catch {}
+  }
+  return [p.city, p.region, country].filter(Boolean).join(", ") || null;
+}
+
+/** Place and IP on one line, e.g. "Kochi, KL, India · 103.21.4.7". */
+function PlaceLine({ place, ip, className }: { place: AdminPlace; ip: string | null; className?: string }) {
+  const where = placeLabel(place);
+  if (!where && !ip) return null;
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1", className)}>
+      <MapPin className="h-3 w-3 shrink-0" />
+      <span className="min-w-0 break-all">
+        {where ?? "Place unknown"}
+        {ip && <span className="font-mono"> · {ip}</span>}
+      </span>
+    </span>
+  );
+}
 import {
   Avatar,
   DeleteUserDialog,
@@ -730,6 +764,7 @@ function SessionsCard({ user }: { user: AdminUserDetail }) {
                     {relativeTime(s.createdAt).toLowerCase()} · expires{" "}
                     {fullDate(s.expiresAt, s.viaAdmin)}
                   </p>
+                  <PlaceLine place={s.place} ip={s.ip} className="mt-0.5 text-xs text-muted-foreground" />
                 </div>
                 <Button
                   variant="ghost"
@@ -929,6 +964,22 @@ function DetailsCard({ user }: { user: AdminUserDetail }) {
         .filter(Boolean)
         .join(", ") || "—",
     ],
+    ["Email", user.emailPending ? "Not confirmed yet" : "Confirmed"],
+    ...user.signIn.providers.map<[string, React.ReactNode]>((p) => [
+      `${p.provider === "google" ? "Google" : "Apple"} connected`,
+      <>
+        {fullDate(p.linkedAt)}
+        {p.email && <span className="block break-all text-xs font-normal text-muted-foreground">{p.email}</span>}
+      </>,
+    ]),
+    [
+      "Encryption",
+      user.encryption
+        ? `On since ${fullDate(user.encryption.since)}${user.encryption.done ? "" : " (still encrypting)"}`
+        : user.business
+          ? "Not set up yet"
+          : "Off",
+    ],
     ["Joined", fullDate(user.createdAt, true)],
     [
       "Last sign-in",
@@ -936,9 +987,16 @@ function DetailsCard({ user }: { user: AdminUserDetail }) {
         ? `${fullDate(user.lastLoginAt, true)} (${relativeTime(user.lastLoginAt).toLowerCase()})`
         : "Never",
     ],
+    ["Signed in from", placeLabel(user.lastLogin.place) ?? "Not recorded"],
+    ["Sign-in IP", user.lastLogin.ip ? <span className="break-all font-mono text-xs">{user.lastLogin.ip}</span> : "Not recorded"],
+    ["Failed sign-ins", user.failedLogins ? `${user.failedLogins} in a row` : "None"],
     ["Profile updated", fullDate(user.updatedAt, true)],
+    ["Expenses added (ever)", user.expensesAdded.toLocaleString()],
+    ["Money entries", user.cashCount.toLocaleString()],
+    ["Borrow / lend entries", user.loanCount.toLocaleString()],
     ["First expense", fullDate(user.firstExpenseAt)],
     ["Latest expense", fullDate(user.lastExpenseAt)],
+    ...(user.trialEndedAt ? [["Free plan ended", fullDate(user.trialEndedAt)] as [string, React.ReactNode]] : []),
     ["Currency", user.currency],
     ["Date format", user.dateFormat],
   ];
@@ -1184,38 +1242,37 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
       setBusy(null);
     }
   };
+  // What the account is on right now, shown as a badge so it can't be mistaken for one of the buttons.
+  const now =
+    plan.state === "paid"
+      ? plan.tier === "business"
+        ? { label: "Business", tone: "bg-primary/10 text-primary border-primary/25" }
+        : { label: "General", tone: "bg-success/10 text-success border-success/25" }
+      : plan.state === "free"
+        ? { label: "Free plan", tone: "bg-sky-500/10 text-sky-700 border-sky-500/25 dark:text-sky-300" }
+        : { label: "Locked", tone: "bg-destructive/10 text-destructive border-destructive/25" };
   const status =
     plan.state === "paid"
-      ? `${plan.tier === "business" ? "Business" : "General"} plan · until ${fullDate(plan.paidUntil)} (${plan.paidDaysLeft} days left)`
+      ? `Until ${fullDate(plan.paidUntil)} · ${plan.paidDaysLeft} days left`
       : plan.state === "free"
-        ? `Free plan · day ${plan.daysUsed} of 20 · ${plan.entries} of 20 entries`
+        ? `Day ${plan.daysUsed} of 20 · ${plan.entries} of 20 entries`
         : plan.expired
-          ? `Locked · paid year ended ${fullDate(plan.paidUntil)}`
-          : `Locked · free plan ended (${plan.entries} entries, ${plan.daysUsed} days)`;
+          ? `Paid year ended ${fullDate(plan.paidUntil)}`
+          : `Free plan ended (${plan.entries} entries, ${plan.daysUsed} days)`;
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
-        <div className="min-w-0">
-          <CardIconTitle icon={Sparkles}>
-            Plan &amp; payments{" "}
-            {plan.state === "paid" && plan.tier === "business" && (
-              <BusinessBadge className="ml-1" />
-            )}
-          </CardIconTitle>
-          <CardDescription className="mt-1">{status}</CardDescription>
+      <CardHeader className="space-y-0">
+        <CardIconTitle icon={Sparkles}>Plan &amp; payments</CardIconTitle>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border bg-muted/30 px-3 py-2.5">
+          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Current plan</span>
+          <span className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-semibold", now.tone)}>
+            {now.label === "Business" && <Briefcase className="h-3.5 w-3.5" />}
+            {now.label}
+          </span>
+          <span className="text-sm text-muted-foreground">{status}</span>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {plan.state === "paid" && (
-            <Button
-              variant="outline"
-              size="sm"
-              loading={busy === "end"}
-              disabled={!!busy}
-              onClick={() => run("end")}
-            >
-              End plan
-            </Button>
-          )}
+        <p className="mt-4 text-xs font-medium uppercase tracking-wide text-muted-foreground">Change plan</p>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <Button
             size="sm"
             variant="outline"
@@ -1235,11 +1292,13 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
             ) : current ? (
               "Switch to General"
             ) : (
-              "General plan (₹199)"
+              "Give General · ₹199"
             )}
           </Button>
           <Button
             size="sm"
+            variant="outline"
+            className="border-primary/40 text-primary hover:bg-primary/5 hover:text-primary"
             loading={busy === "business"}
             disabled={!!busy || current === "business"}
             onClick={() => setAsk("business")}
@@ -1252,10 +1311,22 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
             ) : (
               <>
                 <Briefcase />{" "}
-                {current ? "Switch to Business" : "Business plan (₹499)"}
+                {current ? "Switch to Business" : "Give Business · ₹499"}
               </>
             )}
           </Button>
+          {plan.state === "paid" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="col-span-2 hover:border-destructive/40 hover:text-destructive sm:col-span-1"
+              loading={busy === "end"}
+              disabled={!!busy}
+              onClick={() => run("end")}
+            >
+              End plan
+            </Button>
+          )}
         </div>
       </CardHeader>
       <PlanConfirmDialog

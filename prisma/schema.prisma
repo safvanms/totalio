@@ -29,6 +29,11 @@ model User {
   /// Suspended accounts can't sign in; their sessions are ended.
   suspended    Boolean   @default(false)
   lastLoginAt  DateTime?
+  /// Where the latest sign-in came from: IP address and approximate place (from the host's IP lookup)
+  lastLoginIp      String?
+  lastLoginCountry String?
+  lastLoginRegion  String?
+  lastLoginCity    String?
   /// Temporary sandbox account created by "Try the demo" (deleted on exit / after 24h)
   isDemo       Boolean   @default(false)
   /// Paid plan: full access until this moment (1 year from each payment)
@@ -73,6 +78,11 @@ model Session {
   /// How this session started: password | signup | google | apple | reset | demo | admin.
   /// Null for sessions from before this was recorded.
   method    String?
+  /// IP address and approximate place at sign-in (country code, region code, city)
+  ip        String?
+  country   String?
+  region    String?
+  city      String?
 
   @@index([userId])
 }

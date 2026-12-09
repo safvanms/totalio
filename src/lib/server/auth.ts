@@ -41,6 +41,30 @@ export function cookieOptions(expires: Date) {
 }
 
 /**
+ * IP address and approximate place of this request. The place comes from the
+ * host's IP lookup (Vercel sends it as x-vercel-ip-* headers), so it is only
+ * as precise as that: usually the right city, sometimes a nearby one, and
+ * missing on localhost.
+ */
+export function requestPlace(h: Headers) {
+  const clean = (v: string | null, max: number) => {
+    if (!v) return null;
+    let s = v;
+    try {
+      s = decodeURIComponent(v); // the city header is URL-encoded
+    } catch {}
+    s = s.trim().slice(0, max);
+    return s || null;
+  };
+  return {
+    ip: clean(h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip"), 64),
+    country: clean(h.get("x-vercel-ip-country"), 8),
+    region: clean(h.get("x-vercel-ip-country-region"), 16),
+    city: clean(h.get("x-vercel-ip-city"), 80),
+  };
+}
+
+/**
  * Creates a session row and sets the cookie. `viaAdmin` sessions (the admin
  * opening someone's account) are short-lived and don't count as a sign-in.
  */
@@ -52,12 +76,21 @@ export async function startSession(userId: string, opts: { viaAdmin?: boolean; m
   if (!opts.viaAdmin && opts.method !== "demo") await (await import("./site-controls")).assertSignInsOpen();
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + (opts.viaAdmin ? ADMIN_VIEW_HOURS * 3_600_000 : SESSION_DAYS * 86_400_000));
-  const ua = (await headers()).get("user-agent")?.slice(0, 200) ?? null;
+  const h = await headers();
+  const ua = h.get("user-agent")?.slice(0, 200) ?? null;
+  const place = requestPlace(h);
   const create = prisma.session.create({
-    data: { tokenHash: sha256(token), userId, expiresAt, userAgent: ua, viaAdmin: !!opts.viaAdmin, method: opts.viaAdmin ? "admin" : (opts.method ?? null) },
+    data: { tokenHash: sha256(token), userId, expiresAt, userAgent: ua, viaAdmin: !!opts.viaAdmin, method: opts.viaAdmin ? "admin" : (opts.method ?? null), ...place },
   });
   if (opts.viaAdmin) await create;
-  else await prisma.$transaction([create, prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } })]);
+  else
+    await prisma.$transaction([
+      create,
+      prisma.user.update({
+        where: { id: userId },
+        data: { lastLoginAt: new Date(), lastLoginIp: place.ip, lastLoginCountry: place.country, lastLoginRegion: place.region, lastLoginCity: place.city },
+      }),
+    ]);
   (await cookies()).set(SESSION_COOKIE, token, cookieOptions(expiresAt));
 }
 

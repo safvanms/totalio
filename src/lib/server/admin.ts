@@ -276,12 +276,23 @@ export async function filterUsers(query: unknown) {
 export async function getUser(id: string): Promise<AdminUserDetail> {
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { ...USER_SELECT, updatedAt: true, failedLogins: true, passwordHash: true, oauthAccounts: { select: { provider: true, email: true } } },
+    select: {
+      ...USER_SELECT,
+      updatedAt: true,
+      failedLogins: true,
+      passwordHash: true,
+      lastLoginIp: true,
+      lastLoginCountry: true,
+      lastLoginRegion: true,
+      lastLoginCity: true,
+      oauthAccounts: { select: { provider: true, email: true, createdAt: true } },
+      vault: { select: { createdAt: true, migratedAt: true } },
+    },
   });
   if (!user) throw notFound("User");
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const [agg, categories, perCategory, first, month, setting, sessions, recent] = await Promise.all([
+  const [agg, categories, perCategory, first, month, setting, sessions, recent, cashCount, loanCount] = await Promise.all([
     aggregates([id]),
     prisma.category.findMany({
       where: { userId: id },
@@ -295,7 +306,7 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
     prisma.session.findMany({
       where: { userId: id, expiresAt: { gt: now } },
       orderBy: { createdAt: "desc" },
-      select: { id: true, createdAt: true, expiresAt: true, userAgent: true, viaAdmin: true, method: true },
+      select: { id: true, createdAt: true, expiresAt: true, userAgent: true, viaAdmin: true, method: true, ip: true, country: true, region: true, city: true },
     }),
     prisma.expense.findMany({
       where: { userId: id },
@@ -303,6 +314,9 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
       take: 10,
       select: { id: true, particular: true, amount: true, expenseDate: true, category: { select: { name: true } } },
     }),
+    // Counts only: readable for encrypted accounts too.
+    prisma.cashEntry.count({ where: { userId: id } }),
+    prisma.loanEntry.count({ where: { userId: id } }),
   ]);
   const byCategory = new Map(perCategory.map((p) => [p.categoryId, p]));
   // Encrypted (Totalio Business): only counts, codes and dates are readable; names and amounts never leave the owner's browser.
@@ -327,6 +341,8 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
       userAgent: s.userAgent,
       viaAdmin: s.viaAdmin,
       method: s.method,
+      ip: s.ip,
+      place: { country: s.country, region: s.region, city: s.city },
     })),
     categories: categories.map<AdminCategory>((c) => ({
       ...c,
@@ -335,7 +351,16 @@ export async function getUser(id: string): Promise<AdminUserDetail> {
       name: sealed ? "" : c.name,
       total: sealed ? 0 : sumMoney([byCategory.get(c.id)?._sum.amount ?? 0]),
     })),
-    signIn: { password: !!user.passwordHash, providers: user.oauthAccounts },
+    signIn: {
+      password: !!user.passwordHash,
+      providers: user.oauthAccounts.map((p) => ({ provider: p.provider, email: p.email, linkedAt: p.createdAt.toISOString() })),
+    },
+    lastLogin: { ip: user.lastLoginIp, place: { country: user.lastLoginCountry, region: user.lastLoginRegion, city: user.lastLoginCity } },
+    cashCount,
+    loanCount,
+    expensesAdded: user.expensesAdded,
+    trialEndedAt: iso(user.trialEndedAt),
+    encryption: user.vault ? { since: user.vault.createdAt.toISOString(), done: !!user.vault.migratedAt } : null,
     recentExpenses: (sealed ? [] : recent).map((e) => ({
       id: e.id,
       particular: e.particular,
