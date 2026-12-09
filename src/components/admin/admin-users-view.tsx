@@ -10,7 +10,6 @@ import {
   CalendarX,
   Eye,
   Hourglass,
-  IndianRupee,
   Moon,
   Sparkles,
   TimerOff,
@@ -35,7 +34,6 @@ import { Pagination } from "@/components/shared/pagination";
 import { LinkPendingOverlay } from "@/components/shared/link-pending";
 import { errorMessage } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
-import { priceLabel } from "@/lib/billing";
 import type { AdminFilter, AdminSort, AdminUserRow } from "@/lib/admin-types";
 import {
   Avatar,
@@ -156,31 +154,14 @@ export function AdminUsersView() {
     requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
   const pct = (n: number) => (t?.users ? `${Math.round((n / t.users) * 100)}% of users` : undefined);
-  const inr = (paise: number) => priceLabel(paise, t?.earnings.currency ?? "INR");
   const activeFilter = FILTERS.find((f) => f.value === query.filter);
 
   return (
     <>
       <PageHeader title="Users" />
 
-      {/* Earnings */}
-      <div className="mb-3 grid grid-cols-2 gap-3 sm:mb-5 sm:gap-5 lg:grid-cols-4">
-        <div className="col-span-2 flex flex-col justify-between gap-3 rounded-2xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 p-4 text-white shadow-lg shadow-violet-600/25 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-medium text-white/85">Total earnings</p>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
-              <IndianRupee className="h-[18px] w-[18px]" />
-            </span>
-          </div>
-          {isLoading ? (
-            <Skeleton className="h-9 w-40 bg-white/20" />
-          ) : (
-            <p className="text-3xl font-bold tracking-tight sm:text-[34px]">{t ? inr(t.earnings.total) : "—"}</p>
-          )}
-          <p className="text-xs text-white/80">
-            {t ? `${inr(t.earnings.thisMonth)} this month · ${pluralize(t.earnings.payments, "payment")} from ${pluralize(t.earnings.payingUsers, "user")}` : " "}
-          </p>
-        </div>
+      {/* Overview */}
+      <div className="mb-3 grid grid-cols-2 gap-3 sm:mb-5 sm:gap-5">
         <SegmentCard label="Total users" value={t?.users.toLocaleString() ?? "—"} sub={t ? `+${t.newLast30} in the last 30 days` : undefined} icon={Users} tone="bg-primary/10 text-primary" active={query.filter === "all"} loading={isLoading} onClick={() => set({ filter: "all" })} />
         <SegmentCard label="Expenses" value={t?.expenses.toLocaleString() ?? "—"} sub="Across all users" icon={Receipt} tone="bg-violet-500/10 text-violet-600 dark:text-violet-400" loading={isLoading} />
       </div>

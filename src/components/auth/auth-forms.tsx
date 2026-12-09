@@ -68,7 +68,7 @@ export function SocialButtons({ providers, next }: { providers: SocialProvider[]
   if (!providers.length) return null;
   const href = (p: SocialProvider) => `/api/auth/oauth/${p}${next ? `?next=${encodeURIComponent(next)}` : ""}`;
   return (
-    <div className="mt-5 space-y-2.5">
+    <div className="mt-6 flex flex-col gap-3">
       <div className="flex items-center gap-3 pb-1 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
         or
