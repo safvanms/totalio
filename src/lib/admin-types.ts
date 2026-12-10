@@ -179,3 +179,57 @@ export interface AdminAuditPage {
   /** Rows matching the filters */
   total: number;
 }
+
+/* Activity (Users page) ------------------------------------------------------ */
+
+/** How someone signs in, as shown to the admin. Sign-ups and reset links count as Password. */
+export type AdminSignInMethod = "password" | "google" | "apple";
+
+/** One user's latest sign-in (newest first). */
+export interface AdminSignInRow {
+  id: string;
+  name: string;
+  email: string;
+  lastSignInAt: string;
+  /** Sign-ins recorded in the log (kept for 13 months), at least 1 */
+  signIns: number;
+  /** null = signed in before the method was recorded */
+  method: AdminSignInMethod | null;
+  ip: string | null;
+  place: AdminPlace;
+  userAgent: string | null;
+  /** Latest "Sign out" by the user themselves (not session expiry) */
+  lastLogoutAt: string | null;
+  /** Has a session that hasn't expired */
+  signedIn: boolean;
+}
+
+export interface AdminSignInList {
+  rows: AdminSignInRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** A user's most recent entry: one row per user, newest first. */
+export interface AdminRecentEntryRow {
+  userId: string;
+  name: string;
+  email: string;
+  /** Latest sign-in or change made in the app */
+  lastActiveAt: string | null;
+  /** Entries added in the last 7 days */
+  weekCount: number;
+  entry: {
+    id: string;
+    addedAt: string;
+    /** The entry's own date (YYYY-MM-DD) */
+    date: string;
+    /** Null when the account is end-to-end encrypted */
+    particular: string | null;
+    amount: number | null;
+    category: string | null;
+    currency: string;
+    encrypted: boolean;
+  };
+}

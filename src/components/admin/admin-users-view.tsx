@@ -48,6 +48,7 @@ import {
   type AdminListQuery,
 } from "./admin-shared";
 import { openAccount } from "./open-account";
+import { RecentEntriesCard, RecentSignInsCard } from "./admin-activity";
 import { BusinessBadge } from "@/components/billing/business-badge";
 import { EncryptedMark } from "@/components/vault/encrypted-mark";
 
@@ -184,6 +185,13 @@ export function AdminUsersView() {
         <SegmentCard label="Sleeping users" value={t?.sleeping.toLocaleString() ?? "—"} sub="Signed up, never added anything" icon={Moon} tone="bg-slate-500/10 text-slate-600 dark:text-slate-300" active={query.filter === "sleeping"} loading={isLoading} onClick={() => show("sleeping")} />
         <SegmentCard label="Dormant (30 days)" value={t?.dormant.toLocaleString() ?? "—"} sub="Used before, quiet for 30 days" icon={TimerOff} tone="bg-amber-500/10 text-amber-600 dark:text-amber-400" active={query.filter === "dormant"} loading={isLoading} onClick={() => show("dormant")} />
         <SegmentCard label="Suspended" value={t?.suspended.toLocaleString() ?? "—"} sub={t ? `${t.locked} locked right now` : undefined} icon={Ban} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "suspended"} loading={isLoading} onClick={() => show("suspended")} />
+      </div>
+
+      {/* Who signed in and who added something lately */}
+      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Recent activity</h2>
+      <div className="mb-6 space-y-5">
+        <RecentSignInsCard />
+        <RecentEntriesCard />
       </div>
 
       <Card ref={listRef} className="scroll-mt-20 overflow-hidden">

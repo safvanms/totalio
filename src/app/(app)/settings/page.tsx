@@ -226,7 +226,8 @@ export default function SettingsPage() {
   // Settings opens as a menu; only the section picked from it is shown.
   const only = (id: SectionId) => cn(section !== id && "hidden");
   const [demoBusy, setDemoBusy] = useState(false);
-  const isEmpty = categories.length === 0;
+  // New accounts start with a few starter categories: still "empty" until something is added to them.
+  const isEmpty = categories.every((c) => c.type === "NORMAL" && c.expenseCount === 0);
   // Arriving from the welcome prompt ("Take a demo"): spotlight the demo box for a while.
   const [spotlight, setSpotlight] = useState(false);
   useEffect(() => {
@@ -559,7 +560,7 @@ export default function SettingsPage() {
         open={confirm === "sample"}
         onOpenChange={(o) => !o && setConfirm(null)}
         title="Fill your account with sample data?"
-        description="Your account is empty, so nothing is replaced. Sample categories, expenses and cash entries are added, and you can delete them later from this page."
+        description="Your account has no expenses yet. Its current categories and any money or loan entries are replaced with sample categories, expenses and cash entries, which you can delete later from this page."
         destructive={false}
         confirmLabel="Add sample data"
         loading={action.isPending}

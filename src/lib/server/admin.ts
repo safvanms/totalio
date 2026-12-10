@@ -194,7 +194,8 @@ export async function filterUsers(query: unknown) {
   const since7 = Date.now() - 7 * DAY;
   const active = (r: AdminUserRow) => !!r.lastLoginAt && Date.parse(r.lastLoginAt) >= since30;
   /** Signed up (and maybe signed in) but never added anything. */
-  const sleeping = (r: AdminUserRow) => r.expenseCount === 0 && r.categoryCount === 0 && !agg.lastUse.has(r.id);
+  // (Categories alone don't count: every new account starts with a few.)
+  const sleeping = (r: AdminUserRow) => r.expenseCount === 0 && !agg.lastUse.has(r.id);
   /** Used the app before, but nothing in the last 30 days. */
   const dormant = (r: AdminUserRow) => !sleeping(r) && (!r.lastActiveAt || Date.parse(r.lastActiveAt) < since30);
   const frequent = (r: AdminUserRow) => r.activeDays14 >= FREQUENT_DAYS;

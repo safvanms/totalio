@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookOpen, ChevronRight, FileText, FlaskConical, LogOut, Settings, Sigma, Tag } from "lucide-react";
+import { ChevronRight, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -18,7 +18,6 @@ import { BusinessBadge } from "@/components/billing/business-badge";
 import { useTerms } from "@/hooks/use-terms";
 import { forgetKey } from "@/lib/vault/key-store";
 import { useTap } from "./app-shell";
-import { useUserGuide } from "@/hooks/use-user-guide";
 
 export async function signOut(reason = "signedout") {
   await api("/api/auth/logout", { method: "POST" });
@@ -33,7 +32,6 @@ export function UserMenu() {
   const t = useTerms();
   const [busy, setBusy] = useState(false);
   const tap = useTap();
-  const guideUrl = useUserGuide();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -82,32 +80,20 @@ export function UserMenu() {
             <DropdownMenuSeparator />
           </>
         )}
-        <DropdownMenuItem asChild>
-          <Link href="/settings" onClick={tap("/settings")}>
-            <Settings /> Settings
-          </Link>
+        {/* Budgets has no page yet: listed so people know it's coming. */}
+        <DropdownMenuItem disabled>
+          <PiggyBank /> Budgets
+          <span className="ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">Soon</span>
         </DropdownMenuItem>
+        {/* Phones only: the formula builder isn't in the bottom tab bar, so this is the way to reach it. */}
         <DropdownMenuItem asChild className="md:hidden">
           <Link href="/formula-builder" onClick={tap("/formula-builder")}>
             <Sigma /> {t.builder}
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/pricing">
-            <Tag /> Pricing
-          </Link>
-        </DropdownMenuItem>
-        {guideUrl && (
-          <DropdownMenuItem asChild>
-            <a href={guideUrl} download>
-              <BookOpen /> Download user guide
-            </a>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild>
-          <Link href="/terms">
-            <FileText /> Terms &amp; policies
+          <Link href="/settings" onClick={tap("/settings")}>
+            <Settings /> Settings
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

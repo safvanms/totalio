@@ -10,7 +10,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { api, errorMessage } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
-import type { AdminFilter, AdminSort, AdminUserDetail, AdminUserList, AdminUserRow } from "@/lib/admin-types";
+import type { AdminFilter, AdminPlace, AdminSort, AdminUserDetail, AdminUserList, AdminUserRow } from "@/lib/admin-types";
 
 /* Data ---------------------------------------------------------------- */
 
@@ -282,4 +282,23 @@ export function SuspendDialog({
       }}
     />
   );
+}
+
+const countryNames = (() => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" });
+  } catch {
+    return null;
+  }
+})();
+
+/** "Kochi, KL, India" from the IP lookup; null when nothing is known (older sign-ins, localhost). */
+export function placeLabel(p: AdminPlace): string | null {
+  let country = p.country;
+  if (country && /^[A-Z]{2}$/.test(country)) {
+    try {
+      country = countryNames?.of(country) ?? country;
+    } catch {}
+  }
+  return [p.city, p.region, country].filter(Boolean).join(", ") || null;
 }

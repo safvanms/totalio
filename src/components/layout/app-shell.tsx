@@ -316,11 +316,21 @@ function AddFab() {
   const { openCash, openCategory } = useDialogs();
   const addExpenses = useAddExpenses();
   const t = useTerms();
+  // Opening any page: spell out what the + adds there for 2 seconds (once it's usable), then fold back to "+".
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => setExpanded(true), [pathname]);
+  useEffect(() => {
+    if (!expanded || loading) return;
+    const id = window.setTimeout(() => setExpanded(false), 2000);
+    return () => window.clearTimeout(id);
+  }, [expanded, loading]);
+  // The formula builder has its own sticky save bar in this spot.
+  if (pathname.startsWith("/formula-builder")) return null;
   const action = pathname.startsWith("/cash")
-    ? { label: "Add money", run: () => openCash() }
+    ? { label: "Add Money", run: () => openCash() }
     : pathname === "/categories"
-      ? { label: `Add ${t.category}`, run: () => openCategory({ type: "NORMAL" }) }
-      : { label: "Add expenses", run: () => addExpenses() }; // Dashboard, Expenses, Reports and the rest
+      ? { label: `Add ${t.Category}`, run: () => openCategory({ type: "NORMAL" }) }
+      : { label: "Add Expenses", run: () => addExpenses() }; // Dashboard, Expenses, Reports and the rest
   return (
     <button
       type="button"
@@ -330,12 +340,24 @@ function AddFab() {
       aria-label={action.label}
       title={action.label}
       className={cn(
-        "group fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white transition-[bottom,transform] duration-300 ease-out hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-90 disabled:pointer-events-none disabled:opacity-50 disabled:saturate-50 md:hidden",
+        // Width follows the label, so it grows and shrinks smoothly (48px when it's just the +).
+        "group fixed right-4 z-40 flex h-12 min-w-12 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 pl-[13px] text-white transition-[bottom,transform,padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-105",
+        expanded ? "pr-5" : "pr-[13px]",
+        "motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-90 disabled:pointer-events-none disabled:opacity-50 disabled:saturate-50 md:hidden",
         "shadow-[0_10px_24px_-6px_rgba(79,70,229,0.6),inset_0_1px_0_rgba(255,255,255,0.35)]",
         compact ? "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+4.25rem)]" : "bottom-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+5rem)]",
       )}
     >
-      <Plus className="h-[22px] w-[22px] transition-transform duration-200 group-hover:rotate-90" strokeWidth={2.5} />
+      <Plus className="h-[22px] w-[22px] shrink-0 transition-transform duration-200 group-hover:rotate-90" strokeWidth={2.5} />
+      <span
+        aria-hidden
+        className={cn(
+          "overflow-hidden whitespace-nowrap text-[15px] font-semibold transition-[max-width,margin,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          expanded ? "ml-2 max-w-[10rem] opacity-100" : "ml-0 max-w-0 opacity-0",
+        )}
+      >
+        {action.label}
+      </span>
     </button>
   );
 }

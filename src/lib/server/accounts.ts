@@ -8,6 +8,13 @@ import { audit, quote } from "./audit";
 import { assertSignInsOpen } from "./site-controls";
 import { changePasswordSchema, deleteAccountSchema, loginSchema, nameSchema, signupSchema } from "@/lib/validation";
 
+/** Given to every new account (not demo accounts, which load the sample data). Users can rename or delete them. */
+const STARTER_CATEGORIES = [
+  { code: "C1", name: "Electricity", icon: "zap", color: "#f2a600", description: "Electricity bills" },
+  { code: "C2", name: "Food and Drinks", icon: "utensils", color: "#ee7fac", description: "Groceries, restaurants and snacks" },
+  { code: "C3", name: "Shopping", icon: "shopping-bag", color: "#257de0", description: "Clothes, gadgets and other purchases" },
+];
+
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 
@@ -36,6 +43,10 @@ export async function createUserTx(
     const e = await tx.expense.updateMany({ where: { userId: null }, data: { userId: user.id } });
     await tx.setting.updateMany({ where: { userId: null }, data: { userId: user.id } });
     claimed = c.count + e.count;
+  }
+  // A fresh account starts with a few everyday categories (ledgers in Business) instead of an empty list.
+  if (!(await tx.category.count({ where: { userId: user.id } }))) {
+    await tx.category.createMany({ data: STARTER_CATEGORIES.map((c) => ({ ...c, userId: user.id, type: "NORMAL" })) });
   }
   return { user, claimed };
 }

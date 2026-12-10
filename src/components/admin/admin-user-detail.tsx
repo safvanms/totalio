@@ -66,25 +66,6 @@ import { emailSchema, nameSchema, newPasswordSchema } from "@/lib/validation";
 import { cn, pluralize } from "@/lib/utils";
 import type { AdminPlace, AdminUserDetail } from "@/lib/admin-types";
 
-const countryNames = (() => {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" });
-  } catch {
-    return null;
-  }
-})();
-
-/** "Kochi, KL, India" from the IP lookup; null when nothing is known (older sign-ins, localhost). */
-function placeLabel(p: AdminPlace): string | null {
-  let country = p.country;
-  if (country && /^[A-Z]{2}$/.test(country)) {
-    try {
-      country = countryNames?.of(country) ?? country;
-    } catch {}
-  }
-  return [p.city, p.region, country].filter(Boolean).join(", ") || null;
-}
-
 /** Place and IP on one line, e.g. "Kochi, KL, India · 103.21.4.7". */
 function PlaceLine({ place, ip, className }: { place: AdminPlace; ip: string | null; className?: string }) {
   const where = placeLabel(place);
@@ -101,6 +82,7 @@ function PlaceLine({ place, ip, className }: { place: AdminPlace; ip: string | n
 }
 import {
   Avatar,
+  placeLabel,
   DeleteUserDialog,
   describeDevice,
   fullDate,
