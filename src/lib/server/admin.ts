@@ -9,7 +9,6 @@ import { createBackup } from "./backup";
 import { audit, quote } from "./audit";
 import { getBilling, listPayments } from "./billing";
 import {
-  adminBulkDeleteSchema,
   adminDeleteUserSchema,
   adminListQuerySchema,
   adminSetPasswordSchema,
@@ -501,21 +500,4 @@ export async function deleteUser(id: string, input: unknown) {
   const u = await assertUser(id);
   if (confirmEmail !== u.email) throw new HttpError(400, "The email you typed doesn't match this account.");
   await purgeUser(id, { deletedBy: "admin" });
-}
-
-/** Delete several accounts at once (selected in the users list). Ids that no longer exist are skipped. */
-export async function deleteUsers(input: unknown) {
-  const { ids } = adminBulkDeleteSchema.parse(input);
-  const found = await prisma.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true } });
-  let deleted = 0;
-  let failed = 0;
-  for (const { id } of found) {
-    try {
-      await purgeUser(id, { deletedBy: "admin" });
-      deleted++;
-    } catch {
-      failed++;
-    }
-  }
-  return { deleted, failed };
 }
