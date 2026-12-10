@@ -5,6 +5,7 @@ import { ExpenseFormDialog } from "@/components/expenses/expense-form-dialog";
 import { QuickAddDialog } from "@/components/expenses/quick-add-dialog";
 import { ExpenseDetailSheet } from "@/components/expenses/expense-detail-sheet";
 import { CashDialog } from "@/components/cash/cash-dialog";
+import { BudgetDialog } from "@/components/budgets/budget-dialog";
 
 export function GlobalDialogs() {
   return (
@@ -14,6 +15,7 @@ export function GlobalDialogs() {
       <CategoryFormDialog />
       <ExpenseDetailSheet />
       <CashDialog />
+      <BudgetDialog />
     </>
   );
 }

@@ -174,7 +174,7 @@ export async function wrapWithNewRecoveryKey(raw: Uint8Array) {
 
 /* fields ------------------------------------------------------------- */
 
-export type RecordKind = "expense" | "category" | "cash" | "loan";
+export type RecordKind = "expense" | "category" | "cash" | "loan" | "budget";
 const aadFor = (kind: RecordKind, id: string) => `totalio:${kind}:${id}`;
 
 export const isSealed = (v: unknown): v is string => typeof v === "string" && v.startsWith(PREFIX);

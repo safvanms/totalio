@@ -62,6 +62,7 @@ model User {
   loans          LoanEntry[]
   emailCodes     EmailCode[]
   vault          Vault?
+  budgets        Budget[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -113,6 +114,7 @@ model Category {
   updatedAt   DateTime @updatedAt
 
   expenses   Expense[]
+  budgets    Budget[]
   /// Categories this (calculated) category references in its formula
   dependsOn  CategoryDependency[] @relation("DependentCategory")
   /// Calculated categories that reference this category
@@ -469,4 +471,32 @@ model Vault {
   migratedAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+}
+
+/// A monthly spending limit for one category, or for all spending (categoryId null).
+/// The first month is pro-rated from startDate (set on the 10th of a 30-day month = 21/30 of the amount).
+model Budget {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null = overall budget (every expense counts). One budget per category and one overall per user (checked in the app).
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  /// Monthly limit, major currency units rounded to 2 decimals
+  amount     Float
+  /// Calendar date (UTC midnight) tracking started; spending before it doesn't count against the first month
+  startDate  DateTime
+  /// Warn when this share of the month's budget is used (50–100 %)
+  alertAt    Int       @default(80)
+  /// Carry money left at the end of a month into the next one
+  rollover   Boolean   @default(false)
+  note       String?
+  /// End-to-end encrypted amount and note (Totalio Business). When set, the plain columns above hold placeholders
+  /// and only the account owner's browser can read the real values. Null = stored in plain text.
+  enc        String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([categoryId])
 }

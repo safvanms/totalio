@@ -41,6 +41,7 @@ import { useAddExpenses } from "@/hooks/use-add-expenses";
 import { CountUp } from "@/components/shared/count-up";
 import { CashInHandCard, OverspentCard, useCashPosition } from "@/components/cash/cash-summary";
 import { LoanSummaryCards } from "@/components/cash/loans";
+import { BudgetSnapshot } from "@/components/budgets/budget-snapshot";
 import { useTerms } from "@/hooks/use-terms";
 
 function ChartCard({
@@ -275,6 +276,9 @@ export function DashboardView() {
 
       {/* Borrowing & lending: combined amounts still open (details on the Account page) */}
       {!loading && <LoanSummaryCards className="mt-3 sm:mt-5" />}
+
+      {/* Budgets: this month's that need attention first (hidden until one exists) */}
+      {!loading && <BudgetSnapshot className="mt-4 sm:mt-5 lg:mt-6" />}
 
       {!loading && points.length === 0 && <EarlierEntriesHint range={range} onShow={setState} className="mt-4 sm:mt-5 lg:mt-6" />}
       {!loading && points.length === 0 && (

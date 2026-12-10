@@ -32,6 +32,7 @@ const AREAS = [
   { value: "expense", label: "Expenses" },
   { value: "cash", label: "Money added" },
   { value: "category", label: "Categories" },
+  { value: "budget", label: "Budgets" },
   { value: "auth", label: "Sign-in & security" },
   { value: "settings", label: "Settings" },
   { value: "data", label: "Import / export" },

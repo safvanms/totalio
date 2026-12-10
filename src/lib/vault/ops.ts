@@ -5,9 +5,9 @@
  * plain values (what the app expects back), not the placeholders the server holds.
  */
 import { api, ApiRequestError } from "@/lib/api-client";
-import { cashInputSchema, categoryInputSchema, categoryUpdateSchema, expenseInputSchema, loanInputSchema } from "@/lib/validation";
-import type { CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
-import type { CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
+import { budgetInputSchema, cashInputSchema, categoryInputSchema, categoryUpdateSchema, expenseInputSchema, loanInputSchema } from "@/lib/validation";
+import type { BudgetInput, CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
+import type { Budget, CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
 import { evaluateFormula, resolveAll, type FormulaToken } from "@/lib/formula";
 import { normalizeSource } from "@/lib/sources";
 import { requireKey } from "@/stores/vault-store";
@@ -19,6 +19,7 @@ import {
   sealCategory,
   sealExpense,
   sealLoan,
+  sealBudget,
   withLoanTotals,
   type PlainData,
 } from "./records";
@@ -144,4 +145,18 @@ export async function saveLoan({ id, ...input }: LoanInput & { id?: string }): P
     ? await api<LoanEntry>(`/api/loans/${id}`, { method: "PATCH", json: body })
     : await api<LoanEntry>("/api/loans", { method: "POST", json: body });
   return withLoanTotals({ ...saved, ...secret });
+}
+
+/* Budgets ------------------------------------------------------------------ */
+
+export async function saveBudget({ id, ...input }: BudgetInput & { id?: string }): Promise<Budget> {
+  const key = requireKey();
+  const v = budgetInputSchema.parse(input);
+  const rowId = id ?? newRecordId();
+  const secret = { amount: v.amount, note: v.note ?? null };
+  const body = { id: rowId, categoryId: v.categoryId, startDate: v.startDate, alertAt: v.alertAt, rollover: v.rollover, enc: await sealBudget(key, rowId, secret) };
+  const saved = id
+    ? await api<Budget>(`/api/budgets/${id}`, { method: "PATCH", json: body })
+    : await api<Budget>("/api/budgets", { method: "POST", json: body });
+  return { ...saved, ...secret };
 }

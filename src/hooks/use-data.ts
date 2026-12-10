@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiRequestError, errorMessage, qs } from "@/lib/api-client";
-import type { CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
-import type { CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
+import type { BudgetInput, CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
+import type { Budget, CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
 import { useUiStore } from "@/stores/ui-store";
 import { requireKey, vaultOn } from "@/stores/vault-store";
 import { loadPlainData, VAULT_DATA_KEY } from "@/lib/vault/client";
@@ -108,6 +108,7 @@ export const keys = {
   settings: ["settings"] as const,
   cash: ["cash"] as const,
   loans: ["loans"] as const,
+  budgets: ["budgets"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -214,6 +215,8 @@ function useInvalidateAll() {
     Promise.all([
       staleVault(qc),
       qc.invalidateQueries({ queryKey: ["categories"] }),
+      // A deleted category takes its budget with it.
+      qc.invalidateQueries({ queryKey: ["budgets"] }),
       qc.invalidateQueries({ queryKey: ["points"] }),
       qc.invalidateQueries({ queryKey: ["expenses"] }),
       qc.invalidateQueries({ queryKey: ["expense"] }),
@@ -389,6 +392,45 @@ export function useDeleteLoan() {
   return useMutation({
     mutationFn: (id: string) => api(`/api/loans/${id}`, { method: "DELETE" }),
     onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.loans })]),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Budgets ------------------------------------------------------------- */
+
+export function useBudgets() {
+  const qc = useQueryClient();
+  return hydrationSafe(useQuery({
+    queryKey: keys.budgets,
+    queryFn: async () => (vaultOn() ? (await plainData(qc)).budgets : api<Budget[]>("/api/budgets")),
+  }));
+}
+
+export function useSaveBudget() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: BudgetInput & { id?: string }) =>
+      vaultOn()
+        ? sealed.saveBudget({ id, ...input })
+        : id
+          ? api<Budget>(`/api/budgets/${id}`, { method: "PATCH", json: input })
+          : api<Budget>("/api/budgets", { method: "POST", json: input }),
+    onSuccess: (saved) => {
+      // Show it straight away; the refresh confirms it.
+      qc.setQueryData<Budget[]>(keys.budgets, (list) => (list ? [...list.filter((b) => b.id !== saved.id), saved] : list));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.budgets })]);
+    },
+  });
+}
+
+export function useDeleteBudget() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/budgets/${id}`, { method: "DELETE" }).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<Budget[]>(keys.budgets, (list) => list?.filter((b) => b.id !== id));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.budgets })]);
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
 }

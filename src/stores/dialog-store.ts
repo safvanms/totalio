@@ -1,7 +1,13 @@
 "use client";
 
 import { create } from "zustand";
-import type { CashEntry, Category, Expense } from "@/lib/types";
+import type { Budget, CashEntry, Category, Expense } from "@/lib/types";
+
+/** Pre-filled values for a new budget (e.g. from a suggestion). */
+export interface BudgetPreset {
+  categoryId?: string | null;
+  amount?: number;
+}
 
 /** Global dialogs that can be opened from anywhere (top bar, tables, cards). */
 interface DialogState {
@@ -10,6 +16,9 @@ interface DialogState {
   category: { open: boolean; category?: Category | null; type?: "NORMAL" | "CALCULATED" };
   expenseDetail: { id: string | null };
   cash: { open: boolean; entry?: CashEntry | null };
+  budget: { open: boolean; budget?: Budget | null; preset?: BudgetPreset | null };
+  openBudget: (opts?: { budget?: Budget | null; preset?: BudgetPreset | null }) => void;
+  closeBudget: () => void;
   openCash: (entry?: CashEntry | null) => void;
   closeCash: () => void;
   openExpense: (opts?: { expense?: Expense | null; categoryId?: string | null }) => void;
@@ -27,6 +36,9 @@ export const useDialogs = create<DialogState>()((set) => ({
   category: { open: false },
   expenseDetail: { id: null },
   cash: { open: false },
+  budget: { open: false },
+  openBudget: (opts) => set({ budget: { open: true, ...opts } }),
+  closeBudget: () => set((s) => ({ budget: { ...s.budget, open: false } })),
   openCash: (entry) => set({ cash: { open: true, entry } }),
   closeCash: () => set((s) => ({ cash: { ...s.cash, open: false } })),
   openExpense: (opts) => set({ expense: { open: true, ...opts } }),

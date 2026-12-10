@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Banknote, BarChart3, ChevronsLeft, FlaskConical, LayoutDashboard, Plus, Receipt, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
+import { Banknote, BarChart3, ChevronsLeft, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ const NAV: NavItem[] = [
   { href: "/cash", label: "Account", short: "Account", icon: Banknote },
   { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/categories", label: "Categories", icon: Shapes },
+  { href: "/budgets", label: "Budgets", icon: PiggyBank },
   { href: "/formula-builder", label: "Formula Builder", icon: Sigma },
   { href: "/reports", label: "Reports & Analytics", short: "Reports", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -86,6 +87,7 @@ const SKELETONS: [string, PageSkeletonKind][] = [
   ["/cash", "cash"],
   ["/expenses", "list"],
   ["/categories", "cards"],
+  ["/budgets", "cards"],
   ["/formula-builder", "builder"],
   ["/reports", "reports"],
   ["/settings", "form"],
@@ -313,7 +315,7 @@ function AddFab() {
   const { isPending: categoriesLoading } = useCategories();
   const loading = navigating || categoriesLoading;
   const pathname = usePathname();
-  const { openCash, openCategory } = useDialogs();
+  const { openCash, openCategory, openBudget } = useDialogs();
   const addExpenses = useAddExpenses();
   const t = useTerms();
   // Opening any page: spell out what the + adds there for 2 seconds (once it's usable), then fold back to "+".
@@ -330,7 +332,9 @@ function AddFab() {
     ? { label: "Add Money", run: () => openCash() }
     : pathname === "/categories"
       ? { label: `Add ${t.Category}`, run: () => openCategory({ type: "NORMAL" }) }
-      : { label: "Add Expenses", run: () => addExpenses() }; // Dashboard, Expenses, Reports and the rest
+      : pathname === "/budgets"
+        ? { label: "Add Budget", run: () => openBudget() }
+        : { label: "Add Expenses", run: () => addExpenses() }; // Dashboard, Expenses, Reports and the rest
   return (
     <button
       type="button"

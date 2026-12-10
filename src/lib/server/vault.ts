@@ -11,6 +11,7 @@ import { serializeCategory } from "./categories";
 import { serializeExpense } from "./expenses";
 import { toDto as cashDto } from "./cash";
 import { toLoanDto } from "./loans";
+import { toBudgetDto } from "./budgets";
 import {
   rowIdSchema,
   sealedSchema,
@@ -20,6 +21,7 @@ import {
   WIPED_CATEGORY,
   WIPED_EXPENSE,
   WIPED_LOAN,
+  WIPED_BUDGET,
 } from "./vault-mode";
 import { buildGraph, findCycleFrom, parseFormula, parseStoredFormula, referencedCategoryIds } from "@/lib/formula";
 import { formulaSchema, type FormulaToken } from "@/lib/formula/tokens";
@@ -58,13 +60,14 @@ export interface VaultStatus {
 }
 
 async function plainRows(userId: string) {
-  const [a, b, c, d] = await Promise.all([
+  const [a, b, c, d, e] = await Promise.all([
     prisma.category.count({ where: { userId, enc: null } }),
     prisma.expense.count({ where: { userId, enc: null } }),
     prisma.cashEntry.count({ where: { userId, enc: null } }),
     prisma.loanEntry.count({ where: { userId, enc: null } }),
+    prisma.budget.count({ where: { userId, enc: null } }),
   ]);
-  return a + b + c + d;
+  return a + b + c + d + e;
 }
 
 export async function vaultStatus(user: Pick<SessionUser, "id" | "isDemo">): Promise<VaultStatus> {
@@ -188,17 +191,19 @@ export async function resetVault(user: SessionUser, input: unknown) {
 
 /** Every row of the account, sealed values as they are. The browser decrypts and does the maths. */
 export async function vaultData(userId: string) {
-  const [categories, expenses, cash, loans] = await Promise.all([
+  const [categories, expenses, cash, loans, budgets] = await Promise.all([
     prisma.category.findMany({ where: { userId }, include: { dependents: { select: { categoryId: true } } }, orderBy: { createdAt: "asc" } }),
     prisma.expense.findMany({ where: { userId }, orderBy: [{ expenseDate: "asc" }, { createdAt: "asc" }] }),
     prisma.cashEntry.findMany({ where: { userId }, orderBy: [{ startDate: "desc" }, { createdAt: "desc" }] }),
     prisma.loanEntry.findMany({ where: { userId }, orderBy: [{ loanDate: "desc" }, { createdAt: "desc" }] }),
+    prisma.budget.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
   ]);
   return {
     categories: categories.map((c) => ({ ...serializeCategory(c), enc: c.enc })),
     expenses: expenses.map((e) => ({ ...serializeExpense(e), enc: e.enc })),
     cash: cash.map((c) => ({ ...cashDto(c), enc: c.enc })),
     loans: loans.map((l) => ({ ...toLoanDto(l), enc: l.enc })),
+    budgets: budgets.map((b) => ({ ...toBudgetDto(b), enc: b.enc })),
   };
 }
 
@@ -211,8 +216,9 @@ const migrateSchema = z
     expenses: z.array(migrateItem).max(1000).default([]),
     cash: z.array(migrateItem).max(1000).default([]),
     loans: z.array(migrateItem).max(1000).default([]),
+    budgets: z.array(migrateItem).max(1000).default([]),
   })
-  .refine((v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length <= 1000, "Send at most 1000 rows at a time");
+  .refine((v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length <= 1000, "Send at most 1000 rows at a time");
 
 /**
  * Replaces plain rows with the sealed versions the browser made. A row is only
@@ -241,6 +247,9 @@ export async function migrateRows(user: SessionUser, input: unknown) {
       ...v.loans.map((r) =>
         prisma.loanEntry.updateMany({ where: { id: r.id, userId, enc: null, updatedAt: at(r.updatedAt) }, data: { enc: r.enc, ...WIPED_LOAN } }),
       ),
+      ...v.budgets.map((r) =>
+        prisma.budget.updateMany({ where: { id: r.id, userId, enc: null, updatedAt: at(r.updatedAt) }, data: { enc: r.enc, ...WIPED_BUDGET } }),
+      ),
     ],
   );
   const encrypted = results.reduce((n, r) => n + r.count, 0);
@@ -259,13 +268,14 @@ export async function migrateRows(user: SessionUser, input: unknown) {
  * row is left the vault is removed and the account is an ordinary one again. */
 
 async function sealedRows(userId: string) {
-  const [a, b, c, d] = await Promise.all([
+  const [a, b, c, d, e] = await Promise.all([
     prisma.category.count({ where: { userId, enc: { not: null } } }),
     prisma.expense.count({ where: { userId, enc: { not: null } } }),
     prisma.cashEntry.count({ where: { userId, enc: { not: null } } }),
     prisma.loanEntry.count({ where: { userId, enc: { not: null } } }),
+    prisma.budget.count({ where: { userId, enc: { not: null } } }),
   ]);
-  return a + b + c + d;
+  return a + b + c + d + e;
 }
 
 const text = (max: number) => z.string().max(max);
@@ -282,8 +292,9 @@ const decryptSchema = z
       .default([]),
     cash: z.array(z.object({ ...was, title: text(500), amount: money, note: optText(5000), ...source })).max(1000).default([]),
     loans: z.array(z.object({ ...was, person: text(500), amount: money, repaid: money, note: optText(5000) })).max(1000).default([]),
+    budgets: z.array(z.object({ ...was, amount: money, note: optText(5000) })).max(1000).default([]),
   })
-  .refine((v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length <= 1000, "Send at most 1000 rows at a time");
+  .refine((v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length <= 1000, "Send at most 1000 rows at a time");
 
 export async function decryptRows(user: SessionUser, input: unknown) {
   ownerOnly(user);
@@ -302,6 +313,7 @@ export async function decryptRows(user: SessionUser, input: unknown) {
       const repaid = roundMoney(d.repaid);
       return prisma.loanEntry.updateMany({ where: { id, userId, enc }, data: { ...d, amount, repaid, settled: toMinor(repaid) >= toMinor(amount), enc: null } });
     }),
+    ...v.budgets.map(({ id, enc, ...d }) => prisma.budget.updateMany({ where: { id, userId, enc }, data: { ...d, amount: roundMoney(d.amount), enc: null } })),
   ]);
   const decrypted = results.reduce((n, r) => n + r.count, 0);
   const remaining = await sealedRows(userId);

@@ -80,10 +80,11 @@ export function UserMenu() {
             <DropdownMenuSeparator />
           </>
         )}
-        {/* Budgets has no page yet: listed so people know it's coming. */}
-        <DropdownMenuItem disabled>
-          <PiggyBank /> Budgets
-          <span className="ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">Soon</span>
+        {/* Phones only: Budgets isn't in the bottom tab bar (the sidebar has it on larger screens). */}
+        <DropdownMenuItem asChild className="md:hidden">
+          <Link href="/budgets" onClick={tap("/budgets")}>
+            <PiggyBank /> Budgets
+          </Link>
         </DropdownMenuItem>
         {/* Phones only: the formula builder isn't in the bottom tab bar, so this is the way to reach it. */}
         <DropdownMenuItem asChild className="md:hidden">

@@ -104,6 +104,24 @@ export interface CashEntry {
   updatedAt: string;
 }
 
+/** A monthly spending limit for a category, or overall (categoryId null). */
+export interface Budget {
+  id: string;
+  /** null = overall budget (all spending) */
+  categoryId: string | null;
+  /** Monthly limit */
+  amount: number;
+  /** YYYY-MM-DD the budget started (first month is pro-rated from this day) */
+  startDate: string;
+  /** Warn at this % of the month's budget */
+  alertAt: number;
+  /** Unused money carries into the next month */
+  rollover: boolean;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type LoanType = "BORROWED" | "LENT";
 
 /** Money borrowed from (you owe) or lent to (they owe you) someone. */

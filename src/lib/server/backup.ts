@@ -472,5 +472,9 @@ export async function mergeBackup(db: PrismaClient, userId: string, input: unkno
 
 /** Deletes this user's categories, expenses, cash and borrow/lend entries (settings and account are kept). */
 export async function clearAll(db: PrismaClient, userId: string) {
-  await db.$transaction((tx) => deleteUserData(tx, userId, { loans: true }));
+  await db.$transaction(async (tx) => {
+    await deleteUserData(tx, userId, { loans: true });
+    // Category budgets already went with their categories; this also removes the overall budget.
+    await tx.budget.deleteMany({ where: { userId } });
+  });
 }

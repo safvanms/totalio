@@ -97,6 +97,22 @@ export const loanInputSchema = z
 export type LoanInput = z.input<typeof loanInputSchema>;
 export type LoanValues = z.output<typeof loanInputSchema>;
 
+/** A monthly budget. categoryId null (or "all") = overall budget for every expense. */
+export const budgetInputSchema = z.object({
+  categoryId: z
+    .union([z.string().min(1).max(64), z.null()])
+    .optional()
+    .transform((v) => (!v || v === "all" ? null : v)),
+  amount: amountSchema,
+  /** The day tracking starts; the first month is pro-rated from it */
+  startDate: dateKeySchema,
+  alertAt: z.coerce.number().int().min(50, "Between 50% and 100%").max(100, "Between 50% and 100%").optional().default(80),
+  rollover: z.boolean().optional().default(false),
+  note: optionalText(300),
+});
+export type BudgetInput = z.input<typeof budgetInputSchema>;
+export type BudgetValues = z.output<typeof budgetInputSchema>;
+
 export const expenseBatchSchema = z.object({
   expenses: z.array(expenseInputSchema).min(1, "Add at least one expense").max(200, "Up to 200 rows at a time"),
 });

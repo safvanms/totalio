@@ -114,6 +114,7 @@ const data: PlainData = {
   ],
   cash: [],
   loans: [],
+  budgets: [],
 };
 
 describe("in-browser queries", () => {

@@ -90,6 +90,7 @@ const AREA_LABELS: Record<string, string> = {
   vault: "Encryption",
   billing: "Plan",
   loan: "Borrow & lend",
+  budget: "Budgets",
 };
 const areaLabel = (a: string) => AREA_LABELS[a] ?? a.charAt(0).toUpperCase() + a.slice(1);
 

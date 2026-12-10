@@ -8,7 +8,7 @@ import type { AdminAuditEntry, AdminAuditPage } from "@/lib/admin-types";
 const IS_POSTGRES = /^postgres(ql)?:\/\//.test(process.env.DATABASE_URL ?? "");
 
 const querySchema = z.object({
-  area: z.enum(["all", "expense", "cash", "category", "settings", "data", "auth", "account", "admin", "system"]).default("all"),
+  area: z.enum(["all", "expense", "cash", "category", "budget", "settings", "data", "auth", "account", "admin", "system"]).default("all"),
   actor: z.enum(["all", "user", "admin", "system"]).default("all"),
   q: z.string().trim().max(120).optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),

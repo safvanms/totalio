@@ -24,6 +24,8 @@ import {
   decryptAll,
   expenseSecret,
   loanSecret,
+  budgetSecret,
+  sealBudget,
   sealCash,
   sealCategory,
   sealExpense,
@@ -157,14 +159,15 @@ async function runEncryption(onProgress?: (done: number, total: number) => void)
       expenses: raw.expenses.filter((r) => !r.enc),
       cash: raw.cash.filter((r) => !r.enc),
       loans: raw.loans.filter((r) => !r.enc),
+      budgets: (raw.budgets ?? []).filter((r) => !r.enc),
     };
-    const left = plain.categories.length + plain.expenses.length + plain.cash.length + plain.loans.length;
+    const left = plain.categories.length + plain.expenses.length + plain.cash.length + plain.loans.length + plain.budgets.length;
     if (!left) break;
     if (round === 0) total = left;
     else total = done + left;
     onProgress?.(done, total);
 
-    const queue: { kind: "categories" | "expenses" | "cash" | "loans"; item: () => Promise<Item> }[] = [
+    const queue: { kind: "categories" | "expenses" | "cash" | "loans" | "budgets"; item: () => Promise<Item> }[] = [
       ...plain.categories.map((c) => ({
         kind: "categories" as const,
         item: async () => {
@@ -193,12 +196,19 @@ async function runEncryption(onProgress?: (done: number, total: number) => void)
           return { id: l.id, updatedAt: l.updatedAt, enc: await sealChecked(key, "loan", l.id, s, () => sealLoan(key, l.id, s)) };
         },
       })),
+      ...plain.budgets.map((b) => ({
+        kind: "budgets" as const,
+        item: async () => {
+          const s = budgetSecret(b);
+          return { id: b.id, updatedAt: b.updatedAt, enc: await sealChecked(key, "budget", b.id, s, () => sealBudget(key, b.id, s)) };
+        },
+      })),
     ];
 
     let changed = 0;
     for (let i = 0; i < queue.length; i += BATCH) {
       const part = queue.slice(i, i + BATCH);
-      const body: Record<string, Item[]> = { categories: [], expenses: [], cash: [], loans: [] };
+      const body: Record<string, Item[]> = { categories: [], expenses: [], cash: [], loans: [], budgets: [] };
       for (const q of part) body[q.kind].push(await q.item());
       const r = await api<{ encrypted: number; remaining: number }>("/api/vault/migrate", { method: "POST", json: body });
       changed += r.encrypted;
@@ -245,12 +255,13 @@ async function runDecryption(onProgress?: (done: number, total: number) => void)
       expenses: raw.expenses.filter((r) => r.enc),
       cash: raw.cash.filter((r) => r.enc),
       loans: raw.loans.filter((r) => r.enc),
+      budgets: (raw.budgets ?? []).filter((r) => r.enc),
     };
-    const left = sealed.categories.length + sealed.expenses.length + sealed.cash.length + sealed.loans.length;
+    const left = sealed.categories.length + sealed.expenses.length + sealed.cash.length + sealed.loans.length + sealed.budgets.length;
     total = done + left;
     onProgress?.(done, total);
 
-    const queue: { kind: "categories" | "expenses" | "cash" | "loans"; item: () => Promise<object> }[] = [
+    const queue: { kind: "categories" | "expenses" | "cash" | "loans" | "budgets"; item: () => Promise<object> }[] = [
       ...sealed.categories.map((c) => ({
         kind: "categories" as const,
         item: async () => ({ id: c.id, enc: c.enc, ...(await decryptRecord<ReturnType<typeof categorySecret>>(key, "category", c.id, c.enc!)) }),
@@ -267,12 +278,16 @@ async function runDecryption(onProgress?: (done: number, total: number) => void)
         kind: "loans" as const,
         item: async () => ({ id: l.id, enc: l.enc, ...loanSecret(await decryptRecord<ReturnType<typeof loanSecret>>(key, "loan", l.id, l.enc!)) }),
       })),
+      ...sealed.budgets.map((b) => ({
+        kind: "budgets" as const,
+        item: async () => ({ id: b.id, enc: b.enc, ...budgetSecret(await decryptRecord<ReturnType<typeof budgetSecret>>(key, "budget", b.id, b.enc!)) }),
+      })),
     ];
 
     let changed = 0;
     // An empty account still makes one call, so the server can remove the vault.
     for (let i = 0; i === 0 || i < queue.length; i += BATCH) {
-      const body: Record<string, object[]> = { categories: [], expenses: [], cash: [], loans: [] };
+      const body: Record<string, object[]> = { categories: [], expenses: [], cash: [], loans: [], budgets: [] };
       for (const q of queue.slice(i, i + BATCH)) body[q.kind].push(await q.item());
       const r = await api<{ decrypted: number; remaining: number; done: boolean }>("/api/vault/decrypt", { method: "POST", json: body });
       changed += r.decrypted;

@@ -5,7 +5,7 @@
  * dates (for the 13-month retention and date filters), category codes,
  * colours, icons, type and formula structure, and borrowed/lent type.
  */
-import type { CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
+import type { Budget, CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
 import { fromMinor, toMinor } from "@/lib/money";
 import { normalizeSource, type SourceType } from "@/lib/sources";
 import { decryptRecord, encryptRecord, isSealed, type RecordKind } from "./crypto";
@@ -35,6 +35,10 @@ export interface LoanSecret {
   repaid: number;
   note: string | null;
 }
+export interface BudgetSecret {
+  amount: number;
+  note: string | null;
+}
 
 /** Rows as /api/vault/data sends them: plain fields (placeholders once encrypted) plus `enc`. */
 export type Sealed<T> = T & { enc: string | null };
@@ -43,12 +47,15 @@ export interface RawVaultData {
   expenses: Sealed<Expense>[];
   cash: Sealed<CashEntry>[];
   loans: Sealed<LoanEntry>[];
+  /** Missing from servers older than the Budgets feature */
+  budgets?: Sealed<Budget>[];
 }
 export interface PlainData {
   categories: Category[];
   expenses: Expense[];
   cash: CashEntry[];
   loans: LoanEntry[];
+  budgets: Budget[];
 }
 
 export const expenseSecret = (e: Pick<Expense, "particular" | "amount" | "description" | "notes" | "sourceType" | "bankName">): ExpenseSecret => ({
@@ -76,6 +83,8 @@ export const sealExpense = (key: CryptoKey, id: string, s: ExpenseSecret) => enc
 export const sealCategory = (key: CryptoKey, id: string, s: CategorySecret) => encryptRecord(key, "category", id, s);
 export const sealCash = (key: CryptoKey, id: string, s: CashSecret) => encryptRecord(key, "cash", id, s);
 export const sealLoan = (key: CryptoKey, id: string, s: LoanSecret) => encryptRecord(key, "loan", id, s);
+export const budgetSecret = (b: Pick<Budget, "amount" | "note">): BudgetSecret => ({ amount: b.amount, note: b.note ?? null });
+export const sealBudget = (key: CryptoKey, id: string, s: BudgetSecret) => encryptRecord(key, "budget", id, s);
 
 /** Outstanding / settled, worked out the same way the server does for plain rows. */
 export function withLoanTotals(l: LoanEntry): LoanEntry {
@@ -92,7 +101,7 @@ async function open<T>(key: CryptoKey, kind: RecordKind, row: { id: string; enc:
 /** Rows not encrypted yet (while the first encryption runs) are used as they are. */
 export async function decryptAll(key: CryptoKey, raw: RawVaultData): Promise<PlainData> {
   const strip = <T extends { enc: string | null }>({ enc: _enc, ...rest }: T) => rest;
-  const [categories, expenses, cash, loans] = await Promise.all([
+  const [categories, expenses, cash, loans, budgets] = await Promise.all([
     Promise.all(raw.categories.map(async (c) => ({ ...strip(c), ...(await open<CategorySecret>(key, "category", c)) }) as Category)),
     Promise.all(raw.expenses.map(async (e) => ({ ...strip(e), ...(await open<ExpenseSecret>(key, "expense", e)) }) as Expense)),
     Promise.all(raw.cash.map(async (c) => ({ ...strip(c), ...(await open<CashSecret>(key, "cash", c)) }) as CashEntry)),
@@ -102,6 +111,7 @@ export async function decryptAll(key: CryptoKey, raw: RawVaultData): Promise<Pla
         return s ? withLoanTotals({ ...strip(l), ...s } as LoanEntry) : (strip(l) as LoanEntry);
       }),
     ),
+    Promise.all((raw.budgets ?? []).map(async (b) => ({ ...strip(b), ...(await open<BudgetSecret>(key, "budget", b)) }) as Budget)),
   ]);
-  return { categories, expenses, cash, loans };
+  return { categories, expenses, cash, loans, budgets };
 }
