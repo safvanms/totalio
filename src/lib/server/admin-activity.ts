@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { utcToDateKey } from "@/lib/dates";
-import type { AdminRecentEntryRow, AdminSignInList, AdminSignInMethod, AdminSignInRow } from "@/lib/admin-types";
+import type { AdminDeletedList, AdminRecentEntryRow, AdminSignInList, AdminSignInMethod, AdminSignInRow } from "@/lib/admin-types";
 
 /*
  * Activity sections on the admin Users page:
@@ -168,4 +168,34 @@ export async function recentEntries(limit = 20): Promise<AdminRecentEntryRow[]> 
     });
   }
   return rows;
+}
+
+/** Accounts that were deleted, newest first (paged). */
+export async function deletedAccounts(params: { page?: unknown; pageSize?: unknown }): Promise<AdminDeletedList> {
+  const pageSize = Math.min(100, Math.max(5, Math.floor(Number(params.pageSize)) || 10));
+  const page = Math.max(1, Math.floor(Number(params.page)) || 1);
+  const [total, last30, rows] = await Promise.all([
+    prisma.deletedAccount.count(),
+    prisma.deletedAccount.count({ where: { deletedAt: { gte: new Date(Date.now() - 30 * DAY) } } }),
+    prisma.deletedAccount.findMany({ orderBy: { deletedAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
+  ]);
+  return {
+    rows: rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      email: r.email,
+      deletedBy: r.deletedBy === "admin" ? "admin" : "user",
+      deletedAt: r.deletedAt.toISOString(),
+      signedUpAt: r.signedUpAt.toISOString(),
+      lastLoginAt: iso(r.lastLoginAt),
+      method: r.method === "password" || r.method === "google" || r.method === "apple" ? r.method : null,
+      expensesAdded: r.expensesAdded,
+      everPaid: r.everPaid,
+      place: { country: r.country, region: null, city: r.city },
+    })),
+    total,
+    last30,
+    page,
+    pageSize,
+  };
 }

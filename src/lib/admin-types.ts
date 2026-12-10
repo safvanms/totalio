@@ -233,3 +233,27 @@ export interface AdminRecentEntryRow {
     encrypted: boolean;
   };
 }
+
+/** An account that was deleted (by the person themselves or by the admin), newest first. */
+export interface AdminDeletedRow {
+  id: string;
+  name: string;
+  email: string;
+  deletedBy: "user" | "admin";
+  deletedAt: string;
+  signedUpAt: string;
+  lastLoginAt: string | null;
+  method: AdminSignInMethod | null;
+  expensesAdded: number;
+  everPaid: boolean;
+  place: AdminPlace;
+}
+
+export interface AdminDeletedList {
+  rows: AdminDeletedRow[];
+  total: number;
+  /** Deleted in the last 30 days */
+  last30: number;
+  page: number;
+  pageSize: number;
+}

@@ -188,13 +188,19 @@ export async function deleteAccount(user: SessionUser, input: unknown) {
   } else if ((confirmEmail ?? "").trim().toLowerCase() !== row.email) {
     throw new HttpError(400, "Type your email address to confirm.");
   }
-  await purgeUser(user.id);
+  await purgeUser(user.id, { deletedBy: "user" });
   await endSession();
 }
 
-/** Deletes a user and everything they own, in one transaction. */
-export async function purgeUser(userId: string) {
+/**
+ * Deletes a user and everything they own, in one transaction.
+ * With `deletedBy`, a DeletedAccount record (who it was, never their data) is kept for /admin.
+ * Demo accounts are never recorded.
+ */
+export async function purgeUser(userId: string, record?: { deletedBy: "user" | "admin" }) {
+  const keep = record ? await deletedAccountRecord(userId, record.deletedBy) : null;
   await prisma.$transaction([
+    ...(keep ? [prisma.deletedAccount.create({ data: keep })] : []),
     prisma.categoryDependency.deleteMany({ where: { category: { userId } } }),
     prisma.expense.deleteMany({ where: { userId } }),
     prisma.category.deleteMany({ where: { userId } }),
@@ -204,4 +210,39 @@ export async function purgeUser(userId: string) {
     prisma.auditLog.deleteMany({ where: { userId } }),
     prisma.user.delete({ where: { id: userId } }),
   ]);
+}
+
+async function deletedAccountRecord(userId: string, deletedBy: "user" | "admin"): Promise<Prisma.DeletedAccountCreateInput | null> {
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      email: true,
+      name: true,
+      isDemo: true,
+      passwordHash: true,
+      createdAt: true,
+      lastLoginAt: true,
+      paidUntil: true,
+      expensesAdded: true,
+      lastLoginCountry: true,
+      lastLoginCity: true,
+      oauthAccounts: { select: { provider: true }, orderBy: { createdAt: "asc" }, take: 1 },
+      _count: { select: { payments: true } },
+    },
+  });
+  if (!u || u.isDemo) return null;
+  const provider = u.oauthAccounts[0]?.provider;
+  return {
+    userId,
+    email: u.email,
+    name: u.name,
+    deletedBy,
+    signedUpAt: u.createdAt,
+    lastLoginAt: u.lastLoginAt,
+    method: u.passwordHash ? "password" : provider === "google" || provider === "apple" ? provider : null,
+    expensesAdded: u.expensesAdded,
+    everPaid: !!u.paidUntil || u._count.payments > 0,
+    country: u.lastLoginCountry,
+    city: u.lastLoginCity,
+  };
 }

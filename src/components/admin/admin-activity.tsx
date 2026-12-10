@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { LogIn, MapPin, NotebookPen } from "lucide-react";
+import { LogIn, MapPin, NotebookPen, UserX } from "lucide-react";
 import { Card, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
 import { EmptyState, ErrorState } from "@/components/shared/common";
 import { Pagination } from "@/components/shared/pagination";
@@ -11,7 +11,7 @@ import { LinkPendingOverlay } from "@/components/shared/link-pending";
 import { EncryptedMark } from "@/components/vault/encrypted-mark";
 import { api } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
-import type { AdminRecentEntryRow, AdminSignInList, AdminSignInMethod, AdminSignInRow } from "@/lib/admin-types";
+import type { AdminDeletedList, AdminDeletedRow, AdminRecentEntryRow, AdminSignInList, AdminSignInMethod, AdminSignInRow } from "@/lib/admin-types";
 import { Avatar, describeDevice, fullDate, money, placeLabel, relativeTime } from "./admin-shared";
 
 /* Data ---------------------------------------------------------------- */
@@ -327,6 +327,181 @@ export function RecentEntriesCard() {
             ))}
           </ul>
         </>
+      )}
+    </Card>
+  );
+}
+
+/* Deleted accounts ----------------------------------------------------- */
+
+function useDeletedAccounts(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: ["admin", "activity", "deleted", page, pageSize],
+    queryFn: () => api<AdminDeletedList>(`/api/admin/activity/deleted?page=${page}&pageSize=${pageSize}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Name and email of a deleted account (no link: the account is gone). */
+function GoneUserCell({ row, size = "md" }: { row: AdminDeletedRow; size?: "sm" | "md" }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <Avatar name={row.name} email={row.email} size={size} />
+      <div className="min-w-0">
+        <p className="truncate font-medium" title={row.name}>
+          {row.name}
+        </p>
+        <p className="truncate text-xs text-muted-foreground" title={row.email}>
+          {row.email}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function DeletedByBadge({ by }: { by: AdminDeletedRow["deletedBy"] }) {
+  return by === "admin" ? (
+    <span className="inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">By admin</span>
+  ) : (
+    <span className="inline-flex items-center rounded-full bg-rose-500/10 px-2 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-500/25 dark:text-rose-300">By the user</span>
+  );
+}
+
+/** How long the account existed, e.g. "3 days" or "less than a day". */
+function lifetime(r: AdminDeletedRow) {
+  const days = Math.floor((new Date(r.deletedAt).getTime() - new Date(r.signedUpAt).getTime()) / 86_400_000);
+  return days < 1 ? "less than a day" : pluralize(days, "day");
+}
+
+function UsageLine({ r }: { r: AdminDeletedRow }) {
+  return (
+    <span>
+      {pluralize(r.expensesAdded, "entry", "entries")}
+      {r.everPaid && <span className="font-semibold text-success"> · paid</span>}
+    </span>
+  );
+}
+
+export function DeletedAccountsCard() {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const { data, isLoading, isFetching, error, refetch } = useDeletedAccounts(page, pageSize);
+
+  return (
+    <Card className="overflow-hidden">
+      <SectionHeader
+        icon={UserX}
+        title="Deleted accounts"
+        description={data ? `People who deleted their account (or were deleted by the admin), newest first. ${data.last30.toLocaleString()} in the last 30 days.` : "People who deleted their account (or were deleted by the admin), newest first."}
+        count={data?.total}
+      />
+      {isLoading ? (
+        <ListSkeleton />
+      ) : error ? (
+        <ErrorState error={error} onRetry={() => refetch()} className="m-4" />
+      ) : !data || data.rows.length === 0 ? (
+        <EmptyState icon={UserX} title="No deleted accounts" description="When someone deletes their account, it's listed here." compact />
+      ) : (
+        <div className={cn("transition-opacity", isFetching && "opacity-60")} aria-busy={isFetching}>
+          {/* md+: table */}
+          <div className="hidden overflow-x-auto md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="min-w-[14rem]">Name</TableHead>
+                  <TableHead>Deleted</TableHead>
+                  <TableHead>Signed up</TableHead>
+                  <TableHead>Last sign-in</TableHead>
+                  <TableHead>Method</TableHead>
+                  <TableHead>Used</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.rows.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      <GoneUserCell row={r} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">
+                          <Time at={r.deletedAt} />
+                        </span>
+                        <DeletedByBadge by={r.deletedBy} />
+                      </div>
+                      <p className="whitespace-nowrap text-xs text-muted-foreground">{fullDate(r.deletedAt, true)}</p>
+                    </TableCell>
+                    <TableCell>
+                      <span className="whitespace-nowrap">{fullDate(r.signedUpAt)}</span>
+                      <p className="text-xs text-muted-foreground">kept it {lifetime(r)}</p>
+                    </TableCell>
+                    <TableCell>
+                      <Time at={r.lastLoginAt} />
+                      {placeLabel(r.place) && <p className="truncate text-xs text-muted-foreground">{placeLabel(r.place)}</p>}
+                    </TableCell>
+                    <TableCell>
+                      <MethodBadge method={r.method} />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <UsageLine r={r} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          {/* Phones: cards */}
+          <ul className="divide-y md:hidden">
+            {data.rows.map((r) => (
+              <li key={r.id} className="space-y-3 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <GoneUserCell row={r} size="sm" />
+                  <DeletedByBadge by={r.deletedBy} />
+                </div>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                  <div className="min-w-0">
+                    <dt className="text-muted-foreground">Deleted</dt>
+                    <dd className="font-medium">
+                      <Time at={r.deletedAt} />
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-muted-foreground">Signed up</dt>
+                    <dd className="font-medium">
+                      {fullDate(r.signedUpAt)} <span className="font-normal text-muted-foreground">({lifetime(r)})</span>
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-muted-foreground">Last sign-in</dt>
+                    <dd className="font-medium">
+                      <Time at={r.lastLoginAt} />
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-muted-foreground">Used</dt>
+                    <dd className="font-medium">
+                      <UsageLine r={r} />
+                    </dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+
+          <Pagination
+            page={data.page}
+            pageCount={Math.max(1, Math.ceil(data.total / data.pageSize))}
+            pageSize={data.pageSize}
+            total={data.total}
+            onPage={setPage}
+            onPageSize={(s) => {
+              setPageSize(s);
+              setPage(1);
+            }}
+            sizes={[10, 20, 50]}
+          />
+        </div>
       )}
     </Card>
   );

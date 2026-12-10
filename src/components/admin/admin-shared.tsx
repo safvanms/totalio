@@ -79,6 +79,7 @@ export function useDeleteUser() {
     onSuccess: (_r, { id }) => {
       qc.removeQueries({ queryKey: adminKeys.user(id) });
       qc.invalidateQueries({ queryKey: ["admin", "users"] });
+      qc.invalidateQueries({ queryKey: ["admin", "activity"] });
     },
   });
 }

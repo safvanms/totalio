@@ -353,6 +353,32 @@ model AuditLog {
   @@index([createdAt])
 }
 
+/// A record kept when an account is deleted (by the person or by the admin), for the admin's
+/// "Deleted accounts" list. Holds only who it was and a few counts, never their data.
+/// Demo accounts are not recorded.
+model DeletedAccount {
+  id            String    @id @default(cuid())
+  /// The deleted User.id (no relation: the user row is gone)
+  userId        String
+  email         String
+  name          String
+  /// "user" (deleted it themselves from Settings) | "admin" (deleted from /admin)
+  deletedBy     String    @default("user")
+  /// When the account was created and last signed in
+  signedUpAt    DateTime
+  lastLoginAt   DateTime?
+  /// How they signed in: password | google | apple (null = not known)
+  method        String?
+  /// Expense entries ever added, and whether they had paid at some point
+  expensesAdded Int       @default(0)
+  everPaid      Boolean   @default(false)
+  country       String?
+  city          String?
+  deletedAt     DateTime  @default(now())
+
+  @@index([deletedAt])
+}
+
 /// Razorpay payments for the yearly plan (and access the admin grants).
 model Payment {
   id          String    @id @default(cuid())

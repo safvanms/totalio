@@ -499,5 +499,5 @@ export async function deleteUser(id: string, input: unknown) {
   const { confirmEmail } = adminDeleteUserSchema.parse(input);
   const u = await assertUser(id);
   if (confirmEmail !== u.email) throw new HttpError(400, "The email you typed doesn't match this account.");
-  await purgeUser(id);
+  await purgeUser(id, { deletedBy: "admin" });
 }
