@@ -272,6 +272,11 @@ export const adminUpdateUserSchema = z
 
 export const adminSetPasswordSchema = z.object({ newPassword: newPasswordSchema });
 export const adminDeleteUserSchema = z.object({ confirmEmail: z.string().trim().toLowerCase().max(254) });
+/** Bulk delete from the users list: the admin types DELETE to confirm. */
+export const adminBulkDeleteSchema = z.object({
+  ids: z.array(z.string().min(1).max(64)).min(1, "Select at least one user").max(100, "Delete at most 100 users at a time"),
+  confirm: z.literal("DELETE", { errorMap: () => ({ message: "Type DELETE to confirm." }) }),
+});
 
 export type AdminUpdateUserInput = z.infer<typeof adminUpdateUserSchema>;
 

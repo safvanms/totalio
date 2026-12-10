@@ -83,6 +83,19 @@ export function useDeleteUser() {
     },
   });
 }
+/** DELETE several users at once (checkbox selection in the list). */
+export function useBulkDeleteUsers() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      api<{ deleted: number; failed: number }>(`/api/admin/users`, { method: "DELETE", json: { ids, confirm: "DELETE" } }),
+    onSettled: (_r, _e, ids) => {
+      for (const id of ids) qc.removeQueries({ queryKey: adminKeys.user(id) });
+      qc.invalidateQueries({ queryKey: ["admin", "users"] });
+      qc.invalidateQueries({ queryKey: ["admin", "activity"] });
+    },
+  });
+}
 
 /* Formatting ---------------------------------------------------------- */
 
@@ -239,6 +252,85 @@ export function DeleteUserDialog({
             </Button>
             <Button type="submit" variant="destructive" disabled={!matches} loading={del.isPending}>
               Delete account
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Bulk delete needs DELETE typed: it removes every selected account and its data. */
+export function BulkDeleteUsersDialog({
+  users,
+  open,
+  onOpenChange,
+  onDeleted,
+}: {
+  users: Pick<AdminUserRow, "id" | "name" | "email" | "expenseCount">[];
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onDeleted?: () => void;
+}) {
+  const del = useBulkDeleteUsers();
+  const [typed, setTyped] = useState("");
+  const matches = typed.trim() === "DELETE";
+  const expenses = users.reduce((n, u) => n + u.expenseCount, 0);
+  const close = (o: boolean) => {
+    if (!o) setTyped("");
+    onOpenChange(o);
+  };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!matches || users.length === 0) return;
+    try {
+      const { deleted, failed } = await del.mutateAsync(users.map((u) => u.id));
+      if (failed) toast.error(`Deleted ${deleted} account${deleted === 1 ? "" : "s"}; ${failed} couldn't be deleted`);
+      else toast.success(`Deleted ${deleted} account${deleted === 1 ? "" : "s"}`);
+      close(false);
+      onDeleted?.();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+  const shown = users.slice(0, 5);
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent size="sm">
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader>
+            <DialogTitle>
+              Delete {users.length} account{users.length === 1 ? "" : "s"}?
+            </DialogTitle>
+            <DialogDescription>This can&apos;t be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4 pb-5">
+            <div className="flex gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <div className="min-w-0 space-y-2">
+                <p>
+                  These users will be signed out and permanently lose their accounts and {expenses.toLocaleString()} expense{expenses === 1 ? "" : "s"} between them.
+                </p>
+                <ul className="space-y-0.5 text-xs text-muted-foreground">
+                  {shown.map((u) => (
+                    <li key={u.id} className="truncate">
+                      <span className="font-medium text-foreground">{u.name}</span> · {u.email}
+                    </li>
+                  ))}
+                  {users.length > shown.length && <li>and {users.length - shown.length} more</li>}
+                </ul>
+              </div>
+            </div>
+            <Field label={<>Type <span className="font-mono">DELETE</span> to confirm</>} htmlFor="confirm-bulk-delete">
+              <Input id="confirm-bulk-delete" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+            </Field>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => close(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="destructive" disabled={!matches} loading={del.isPending}>
+              Delete {users.length} account{users.length === 1 ? "" : "s"}
             </Button>
           </DialogFooter>
         </form>

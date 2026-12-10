@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, Input, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
+import { Badge, Card, Checkbox, Input, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/overlays";
 import { EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
@@ -37,6 +37,7 @@ import { cn, pluralize } from "@/lib/utils";
 import type { AdminFilter, AdminSort, AdminUserRow } from "@/lib/admin-types";
 import {
   Avatar,
+  BulkDeleteUsersDialog,
   DeleteUserDialog,
   money,
   relativeTime,
@@ -148,6 +149,30 @@ export function AdminUsersView() {
 
   const set = (patch: Partial<AdminListQuery>) => setQuery((q) => ({ ...q, page: 1, ...patch }));
   const t = data?.totals;
+
+  // Checkbox selection, kept across pages (keyed by id, with the row for the confirm dialog).
+  const [selected, setSelected] = useState<Map<string, AdminUserRow>>(new Map());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const toggle = (u: AdminUserRow, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (on) next.set(u.id, u);
+      else next.delete(u.id);
+      return next;
+    });
+  const pageUsers = data?.users ?? [];
+  const pageSelected = pageUsers.filter((u) => selected.has(u.id)).length;
+  const allOnPage: boolean | "indeterminate" = pageUsers.length > 0 && pageSelected === pageUsers.length ? true : pageSelected > 0 ? "indeterminate" : false;
+  const togglePage = (on: boolean) =>
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const u of pageUsers) {
+        if (on) next.set(u.id, u);
+        else next.delete(u.id);
+      }
+      return next;
+    });
+  const clearSelection = () => setSelected(new Map());
   const listRef = useRef<HTMLDivElement>(null);
   /** Card click: show that group in the list (click again for everyone). */
   const show = (filter: AdminFilter) => {
@@ -233,6 +258,21 @@ export function AdminUsersView() {
           </div>
         </div>
 
+        {selected.size > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/5 px-3 py-2 sm:px-4">
+            <div className="flex items-center gap-3 text-sm">
+              <span className="font-medium">{selected.size.toLocaleString()} selected</span>
+              <button type="button" onClick={clearSelection} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                Clear
+              </button>
+            </div>
+            <Button variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)} disabled={selected.size > 100} title={selected.size > 100 ? "Delete at most 100 users at a time" : undefined}>
+              <Trash2 /> Delete selected
+            </Button>
+          </div>
+        )}
+        <BulkDeleteUsersDialog users={[...selected.values()]} open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen} onDeleted={clearSelection} />
+
         {isLoading ? (
           <div className="space-y-3 p-4">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -255,6 +295,9 @@ export function AdminUsersView() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10 pr-0">
+                      <Checkbox checked={allOnPage} onCheckedChange={(c) => togglePage(c === true)} aria-label="Select all users on this page" />
+                    </TableHead>
                     <TableHead className="min-w-[16rem]">User</TableHead>
                     <TableHead className="text-right">Expenses</TableHead>
                     <TableHead>Plan</TableHead>
@@ -267,7 +310,10 @@ export function AdminUsersView() {
                 </TableHeader>
                 <TableBody>
                   {data.users.map((u) => (
-                    <TableRow key={u.id} className={cn(u.suspended && "opacity-70")}>
+                    <TableRow key={u.id} className={cn(u.suspended && "opacity-70")} data-state={selected.has(u.id) ? "selected" : undefined}>
+                      <TableCell className="w-10 pr-0">
+                        <Checkbox checked={selected.has(u.id)} onCheckedChange={(c) => toggle(u, c === true)} aria-label={`Select ${u.name}`} />
+                      </TableCell>
                       <TableCell>
                         <div className="relative flex min-w-0 items-center gap-3">
                           <Avatar name={u.name} email={u.email} />
@@ -310,10 +356,17 @@ export function AdminUsersView() {
             </div>
 
             {/* Phones: cards */}
+            <label className="flex items-center gap-3 border-b px-4 py-2.5 text-sm text-muted-foreground md:hidden">
+              <Checkbox checked={allOnPage} onCheckedChange={(c) => togglePage(c === true)} />
+              Select all on this page
+            </label>
             <ul className="divide-y md:hidden">
               {data.users.map((u) => (
                 <li key={u.id} className={cn("relative p-4", u.suspended && "opacity-70")}>
                   <div className="flex items-start gap-3">
+                    <div className="relative z-10 flex h-9 items-center">
+                      <Checkbox checked={selected.has(u.id)} onCheckedChange={(c) => toggle(u, c === true)} aria-label={`Select ${u.name}`} />
+                    </div>
                     <Avatar name={u.name} email={u.email} size="sm" />
                     <div className="min-w-0 flex-1">
                       <Link href={`/admin/users/${u.id}`} className="block truncate font-medium after:absolute after:inset-0" title={u.name}>
