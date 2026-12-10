@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  BookOpen,
   CalendarClock,
   Crown,
+  FlaskConical,
   Hash,
   Layers,
   Plus,
@@ -43,6 +45,11 @@ import { CashInHandCard, OverspentCard, useCashPosition } from "@/components/cas
 import { LoanSummaryCards } from "@/components/cash/loans";
 import { BudgetSnapshot } from "@/components/budgets/budget-snapshot";
 import { useTerms } from "@/hooks/use-terms";
+import { useUserGuide } from "@/hooks/use-user-guide";
+import { useUser } from "@/components/auth/user-context";
+
+/** Settings, with the "Try the demo" box highlighted. */
+const DEMO_HIGHLIGHT_URL = "/settings?highlight=demo#demo";
 
 function ChartCard({
   title,
@@ -95,7 +102,11 @@ export function DashboardView() {
 
   const summary = useMemo(() => summarize(categories, points, range), [categories, points, range]);
   const t = useTerms();
-  const stats = useMemo(() => categoryStats(categories, points), [categories, points]);
+  const user = useUser();
+  const guideUrl = useUserGuide();
+  /** Never added an expense (only the starter categories): point them at the demo and the guide. */
+  const brandNew = !user.isDemo && !user.viaAdmin && categories.every((c) => c.expenseCount === 0);
+  const stats =useMemo(() => categoryStats(categories, points), [categories, points]);
   const slices: CategorySlice[] = useMemo(
     () =>
       stats
@@ -168,7 +179,7 @@ export function DashboardView() {
                   <Plus /> Create {t.category}
                 </Button>
                 <Button variant="outline" asChild>
-                  <Link href="/settings">Try the demo</Link>
+                  <Link href={DEMO_HIGHLIGHT_URL}>Try the demo</Link>
                 </Button>
               </>
             }
@@ -286,17 +297,41 @@ export function DashboardView() {
           <EmptyState
             compact
             icon={Receipt}
-            title="No expenses in this period"
-            description="Try a wider date range, or add an expense to see your charts come alive."
+            title={brandNew ? "No expenses yet" : "No expenses in this period"}
+            description={
+              brandNew
+                ? "Add your first expense to see your charts come alive. Not sure where to start? Take a quick demo with sample data; your own account isn't touched."
+                : "Try a wider date range, or add an expense to see your charts come alive."
+            }
             action={
-              <>
-                <Button onClick={() => addExpenses()}>
-                  <Plus /> Add expenses
-                </Button>
-                <Button variant="outline" onClick={() => setState({ preset: "all", from: null, to: null })}>
-                  Show all time
-                </Button>
-              </>
+              brandNew ? (
+                <>
+                  <Button onClick={() => addExpenses()}>
+                    <Plus /> Add expenses
+                  </Button>
+                  <Button variant="outline" asChild>
+                    <Link href={DEMO_HIGHLIGHT_URL}>
+                      <FlaskConical /> Try the demo
+                    </Link>
+                  </Button>
+                  {guideUrl && (
+                    <Button variant="ghost" asChild>
+                      <a href={guideUrl} download>
+                        <BookOpen /> User guide (PDF)
+                      </a>
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Button onClick={() => addExpenses()}>
+                    <Plus /> Add expenses
+                  </Button>
+                  <Button variant="outline" onClick={() => setState({ preset: "all", from: null, to: null })}>
+                    Show all time
+                  </Button>
+                </>
+              )
             }
           />
         </Card>

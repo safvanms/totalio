@@ -19,7 +19,6 @@ import { useUser } from "@/components/auth/user-context";
 import { errorMessage } from "@/lib/api-client";
 import { Paywall, PlanBanner, useLocked, usePlan } from "@/components/billing/billing";
 import { exitDemo } from "./demo";
-import { WelcomeDemoPrompt } from "./welcome-demo";
 import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { BusinessBadge } from "@/components/billing/business-badge";
 import { useTerms, type Terms } from "@/hooks/use-terms";
@@ -491,7 +490,6 @@ export function AppShell({ children, notices = [] }: { children: React.ReactNode
       <BottomBar />
       {!locked && <AddFab />}
       <GlobalDialogs />
-      {!locked && <WelcomeDemoPrompt />}
     </div>
   );
 }
