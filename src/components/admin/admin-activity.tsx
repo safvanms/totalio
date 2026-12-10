@@ -2,14 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { LogIn, MapPin, NotebookPen, UserX } from "lucide-react";
-import { Card, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { LogIn, MapPin, NotebookPen, Trash2, UserX } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Card, Checkbox, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
 import { EmptyState, ErrorState } from "@/components/shared/common";
 import { Pagination } from "@/components/shared/pagination";
 import { LinkPendingOverlay } from "@/components/shared/link-pending";
 import { EncryptedMark } from "@/components/vault/encrypted-mark";
-import { api } from "@/lib/api-client";
+import { api, errorMessage } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
 import type { AdminDeletedList, AdminDeletedRow, AdminRecentEntryRow, AdminSignInList, AdminSignInMethod, AdminSignInRow } from "@/lib/admin-types";
 import { Avatar, describeDevice, fullDate, money, placeLabel, relativeTime } from "./admin-shared";
@@ -342,6 +345,14 @@ function useDeletedAccounts(page: number, pageSize: number) {
   });
 }
 
+function useRemoveDeletedAccounts() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api<{ removed: number }>("/api/admin/activity/deleted", { method: "DELETE", json: { ids } }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["admin", "activity", "deleted"] }),
+  });
+}
+
 /** Name and email of a deleted account (no link: the account is gone). */
 function GoneUserCell({ row, size = "md" }: { row: AdminDeletedRow; size?: "sm" | "md" }) {
   return (
@@ -386,6 +397,40 @@ export function DeletedAccountsCard() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const { data, isLoading, isFetching, error, refetch } = useDeletedAccounts(page, pageSize);
+  const remove = useRemoveDeletedAccounts();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const rows = data?.rows ?? [];
+  const pageSelected = rows.filter((r) => selected.has(r.id)).length;
+  const allOnPage: boolean | "indeterminate" = rows.length > 0 && pageSelected === rows.length ? true : pageSelected > 0 ? "indeterminate" : false;
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const togglePage = (on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const r of rows) {
+        if (on) next.add(r.id);
+        else next.delete(r.id);
+      }
+      return next;
+    });
+  const n = selected.size;
+  const onConfirm = async () => {
+    try {
+      const { removed } = await remove.mutateAsync([...selected]);
+      toast.success(`Removed ${removed} record${removed === 1 ? "" : "s"}`);
+      setSelected(new Set());
+      setConfirmOpen(false);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
 
   return (
     <Card className="overflow-hidden">
@@ -394,6 +439,28 @@ export function DeletedAccountsCard() {
         title="Deleted accounts"
         description={data ? `People who deleted their account (or were deleted by the admin), newest first. ${data.last30.toLocaleString()} in the last 30 days.` : "People who deleted their account (or were deleted by the admin), newest first."}
         count={data?.total}
+      />
+      {n > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-y bg-primary/5 px-3 py-2 sm:px-4">
+          <div className="flex items-center gap-3 text-sm">
+            <span className="font-medium">{n.toLocaleString()} selected</span>
+            <button type="button" onClick={() => setSelected(new Set())} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+              Clear
+            </button>
+          </div>
+          <Button variant="destructive" size="sm" onClick={() => setConfirmOpen(true)} disabled={n > 100} title={n > 100 ? "Remove at most 100 at a time" : undefined}>
+            <Trash2 /> Delete selected
+          </Button>
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={`Remove ${n} record${n === 1 ? "" : "s"} from this list?`}
+        description="The accounts are already deleted; this only clears them from the Deleted accounts history. It can't be undone."
+        confirmLabel="Delete"
+        loading={remove.isPending}
+        onConfirm={onConfirm}
       />
       {isLoading ? (
         <ListSkeleton />
@@ -408,6 +475,9 @@ export function DeletedAccountsCard() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-10 pr-0">
+                    <Checkbox checked={allOnPage} onCheckedChange={(c) => togglePage(c === true)} aria-label="Select all on this page" />
+                  </TableHead>
                   <TableHead className="min-w-[14rem]">Name</TableHead>
                   <TableHead>Deleted</TableHead>
                   <TableHead>Signed up</TableHead>
@@ -418,7 +488,10 @@ export function DeletedAccountsCard() {
               </TableHeader>
               <TableBody>
                 {data.rows.map((r) => (
-                  <TableRow key={r.id}>
+                  <TableRow key={r.id} data-state={selected.has(r.id) ? "selected" : undefined}>
+                    <TableCell className="w-10 pr-0">
+                      <Checkbox checked={selected.has(r.id)} onCheckedChange={(c) => toggle(r.id, c === true)} aria-label={`Select ${r.name}`} />
+                    </TableCell>
                     <TableCell>
                       <GoneUserCell row={r} />
                     </TableCell>
@@ -452,11 +525,18 @@ export function DeletedAccountsCard() {
           </div>
 
           {/* Phones: cards */}
+          <label className="flex items-center gap-3 border-b px-4 py-2.5 text-sm text-muted-foreground md:hidden">
+            <Checkbox checked={allOnPage} onCheckedChange={(c) => togglePage(c === true)} />
+            Select all on this page
+          </label>
           <ul className="divide-y md:hidden">
             {data.rows.map((r) => (
               <li key={r.id} className="space-y-3 p-4">
                 <div className="flex items-start justify-between gap-3">
-                  <GoneUserCell row={r} size="sm" />
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Checkbox checked={selected.has(r.id)} onCheckedChange={(c) => toggle(r.id, c === true)} aria-label={`Select ${r.name}`} />
+                    <GoneUserCell row={r} size="sm" />
+                  </div>
                   <DeletedByBadge by={r.deletedBy} />
                 </div>
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">

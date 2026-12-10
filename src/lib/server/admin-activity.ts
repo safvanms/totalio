@@ -1,4 +1,5 @@
 import "server-only";
+import { z } from "zod";
 import { prisma } from "./db";
 import { utcToDateKey } from "@/lib/dates";
 import type { AdminDeletedList, AdminRecentEntryRow, AdminSignInList, AdminSignInMethod, AdminSignInRow } from "@/lib/admin-types";
@@ -168,6 +169,13 @@ export async function recentEntries(limit = 20): Promise<AdminRecentEntryRow[]> 
     });
   }
   return rows;
+}
+
+/** Remove records from the deleted-accounts list (the accounts themselves are already gone). */
+export async function removeDeletedAccounts(input: unknown): Promise<{ removed: number }> {
+  const { ids } = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(100) }).parse(input);
+  const { count } = await prisma.deletedAccount.deleteMany({ where: { id: { in: ids } } });
+  return { removed: count };
 }
 
 /** Accounts that were deleted, newest first (paged). */
