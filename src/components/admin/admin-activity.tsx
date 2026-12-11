@@ -153,8 +153,7 @@ export function RecentSignInsCard() {
         <EmptyState icon={LogIn} title="No sign-ins yet" description="Sign-ins appear here as people use the app." compact />
       ) : (
         <div className={cn("transition-opacity", isFetching && "opacity-60")} aria-busy={isFetching}>
-          {/* md+: table */}
-          <div className="hidden overflow-x-auto md:block">
+          <div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -194,38 +193,6 @@ export function RecentSignInsCard() {
               </TableBody>
             </Table>
           </div>
-
-          {/* Phones: cards */}
-          <ul className="divide-y md:hidden">
-            {data.rows.map((r) => (
-              <li key={r.id} className="space-y-3 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <UserCell id={r.id} name={r.name} email={r.email} size="sm" />
-                  <MethodBadge method={r.method} />
-                </div>
-                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground">Last sign-in</dt>
-                    <dd className="flex flex-wrap items-center gap-1.5 font-medium">
-                      <Time at={r.lastSignInAt} /> <CountBadge n={r.signIns} />
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground">Last logout</dt>
-                    <dd className="font-medium">
-                      <LastLogout row={r} />
-                    </dd>
-                  </div>
-                  <div className="col-span-2 min-w-0">
-                    <dt className="text-muted-foreground">Signed in from</dt>
-                    <dd className="font-medium">
-                      <SignedInFrom row={r} />
-                    </dd>
-                  </div>
-                </dl>
-              </li>
-            ))}
-          </ul>
 
           <Pagination
             page={data.page}
@@ -286,7 +253,7 @@ export function RecentEntriesCard() {
         <EmptyState icon={NotebookPen} title="No entries yet" description="Entries appear here as people add expenses." compact />
       ) : (
         <>
-          <div className="hidden overflow-x-auto md:block">
+          <div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -314,21 +281,6 @@ export function RecentEntriesCard() {
               </TableBody>
             </Table>
           </div>
-          <ul className="divide-y md:hidden">
-            {rows.map((r) => (
-              <li key={r.userId} className="space-y-2.5 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <UserCell id={r.userId} name={r.name} email={r.email} size="sm" />
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    <Time at={r.lastActiveAt} />
-                  </span>
-                </div>
-                <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                  <EntryCell row={r} />
-                </div>
-              </li>
-            ))}
-          </ul>
         </>
       )}
     </Card>
@@ -470,8 +422,7 @@ export function DeletedAccountsCard() {
         <EmptyState icon={UserX} title="No deleted accounts" description="When someone deletes their account, it's listed here." compact />
       ) : (
         <div className={cn("transition-opacity", isFetching && "opacity-60")} aria-busy={isFetching}>
-          {/* md+: table */}
-          <div className="hidden overflow-x-auto md:block">
+          <div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -523,51 +474,6 @@ export function DeletedAccountsCard() {
               </TableBody>
             </Table>
           </div>
-
-          {/* Phones: cards */}
-          <label className="flex items-center gap-3 border-b px-4 py-2.5 text-sm text-muted-foreground md:hidden">
-            <Checkbox checked={allOnPage} onCheckedChange={(c) => togglePage(c === true)} />
-            Select all on this page
-          </label>
-          <ul className="divide-y md:hidden">
-            {data.rows.map((r) => (
-              <li key={r.id} className="space-y-3 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Checkbox checked={selected.has(r.id)} onCheckedChange={(c) => toggle(r.id, c === true)} aria-label={`Select ${r.name}`} />
-                    <GoneUserCell row={r} size="sm" />
-                  </div>
-                  <DeletedByBadge by={r.deletedBy} />
-                </div>
-                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground">Deleted</dt>
-                    <dd className="font-medium">
-                      <Time at={r.deletedAt} />
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground">Signed up</dt>
-                    <dd className="font-medium">
-                      {fullDate(r.signedUpAt)} <span className="font-normal text-muted-foreground">({lifetime(r)})</span>
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground">Last sign-in</dt>
-                    <dd className="font-medium">
-                      <Time at={r.lastLoginAt} />
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-muted-foreground">Used</dt>
-                    <dd className="font-medium">
-                      <UsageLine r={r} />
-                    </dd>
-                  </div>
-                </dl>
-              </li>
-            ))}
-          </ul>
 
           <Pagination
             page={data.page}
