@@ -250,7 +250,8 @@ export function AdminUsersView() {
           />
         ) : (
           <div className={cn("transition-opacity", isFetching && "opacity-60")} aria-busy={isFetching}>
-            <div>
+            {/* md+: table */}
+            <div className="hidden overflow-x-auto md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -307,6 +308,45 @@ export function AdminUsersView() {
                 </TableBody>
               </Table>
             </div>
+
+            {/* Phones: cards */}
+            <ul className="divide-y md:hidden">
+              {data.users.map((u) => (
+                <li key={u.id} className={cn("relative p-4", u.suspended && "opacity-70")}>
+                  <div className="flex items-start gap-3">
+                    <Avatar name={u.name} email={u.email} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/admin/users/${u.id}`} className="block truncate font-medium after:absolute after:inset-0" title={u.name}>
+                        {u.name}
+                        <LinkPendingOverlay label="Opening…" />
+                      </Link>
+                      <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                      <span className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {u.planState === "subscribed" && u.business ? <BusinessBadge /> : <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>}
+                        <UserBadges user={u} className="contents" />
+                      </span>
+                    </div>
+                    <div className="relative z-10 -mr-2 -mt-1">
+                      <UserRowActions user={u} />
+                    </div>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                    <div className="min-w-0">
+                      <dt className="text-muted-foreground">Expenses</dt>
+                      <dd className="truncate font-medium tabular">{u.expenseCount.toLocaleString()}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-muted-foreground">Total</dt>
+                      <dd className="truncate font-medium tabular">{u.encrypted ? <EncryptedMark /> : money(u.totalSpent, u.currency)}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-muted-foreground">Last active</dt>
+                      <dd className="truncate font-medium">{relativeTime(u.lastActiveAt)}</dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
 
             <Pagination
               page={data.page}
