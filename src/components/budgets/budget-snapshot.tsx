@@ -59,76 +59,68 @@ export function BudgetSnapshot({ className, range }: { className?: string; range
         </Link>
       </CardHeader>
       <CardContent>
-        <ul className="space-y-5">{list.map((a) => (isToday ? <TodayLine key={a.budget.id} a={a} /> : <MonthLine key={a.budget.id} a={a} />))}</ul>
+        <ul className="grid grid-cols-2 gap-2.5 sm:gap-3">{list.map((a) => <BudgetTile key={a.budget.id} a={a} today={isToday} />)}</ul>
       </CardContent>
     </Card>
   );
 }
 
-function Name({ a, right }: { a: BudgetAnalysis; right: React.ReactNode }) {
-  return (
-    <div className="mb-2 flex items-center gap-2.5">
-      {a.category ? <CategoryIcon icon={a.category.icon} color={a.category.color} size="xs" /> : <PiggyBank className="h-4 w-4 shrink-0 text-primary" />}
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{a.name}</span>
-      {right}
-    </div>
-  );
-}
-
-/** "₹838.71 left" / "₹87.10 overspent" */
-function Balance({ amount }: { amount: number }) {
+/** One budget as a small bordered card: amount of limit, a bar, and what's left. */
+function BudgetTile({ a, today }: { a: BudgetAnalysis; today: boolean }) {
   const { money } = useFormat();
-  const over = amount < 0;
-  return (
-    <span className={cn("tabular shrink-0 text-sm font-semibold", over ? "text-destructive" : "text-foreground")}>
-      {money(Math.abs(amount))}
-      <span className="font-normal text-muted-foreground">{over ? " overspent" : " left"}</span>
-    </span>
-  );
-}
-
-/** This month: spent against the month's budget. */
-function MonthLine({ a }: { a: BudgetAnalysis }) {
-  const { money } = useFormat();
-  return (
-    <li className="min-w-0">
-      <Name a={a} right={<Balance amount={a.remaining} />} />
-      <BudgetBar usedPct={a.usedPct} status={a.status} label={`${a.name}: share of budget used`} />
-      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="tabular truncate">
-          {money(a.spent)} spent of {money(a.limit)}
-        </span>
-        <span className={cn("tabular shrink-0 font-semibold", STATUS[a.status].text)}>{fmtPct(a.usedPct)} used</span>
-      </div>
-    </li>
-  );
-}
-
-/** Today: spent today against today's share (balance ÷ days left). */
-function TodayLine({ a }: { a: BudgetAnalysis }) {
-  const { money } = useFormat();
+  // Today: spent today against today's share (balance ÷ days left). Month: spent against the month's budget.
+  const spent = today ? a.spentToday : a.spent;
+  const limit = today ? a.todayAllowance : a.limit;
+  const left = today ? a.leftToday : a.remaining;
+  const usedPct = today ? (limit > 0 ? (spent / limit) * 100 : spent > 0 ? Infinity : 0) : a.usedPct;
+  const status: BudgetStatus = today ? (left < 0 ? "over" : usedPct >= 80 ? "warning" : "ok") : a.status;
+  const over = left < 0;
   const balance = a.limit - (a.spent - a.spentToday); // what was left this morning
-  const usedPct = a.todayAllowance > 0 ? (a.spentToday / a.todayAllowance) * 100 : a.spentToday > 0 ? Infinity : 0;
-  const status: BudgetStatus = a.leftToday < 0 ? "over" : usedPct >= 80 ? "warning" : "ok";
+
   return (
-    <li className="min-w-0">
-      <Name a={a} right={<Balance amount={a.leftToday} />} />
-      <BudgetBar usedPct={usedPct} status={status} label={`${a.name}: share of today's budget used`} />
-      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="tabular truncate">
-          {money(a.spentToday)} spent of {money(a.todayAllowance)} today
-        </span>
-        <span className={cn("tabular shrink-0 font-semibold", STATUS[status].text)}>{fmtPct(usedPct)} used</span>
-      </div>
-      <p className="mt-1 text-[11px] text-muted-foreground">
-        {balance > 0 ? (
-          <>
-            {money(balance)} balance ÷ {a.daysLeft} {a.daysLeft === 1 ? "day" : "days"} left = <span className="tabular font-medium text-foreground">{money(a.todayAllowance)}</span> a day
-          </>
+    <li className={cn("flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-3 sm:p-4", over && "border-destructive/30 bg-destructive/[0.03]")}>
+      <div className="flex min-w-0 items-center gap-2">
+        {a.category ? (
+          <CategoryIcon icon={a.category.icon} color={a.category.color} size="sm" />
         ) : (
-          <span className="text-destructive">This month&apos;s budget is already overspent by {money(-balance)}</span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <PiggyBank className="h-4 w-4" />
+          </span>
         )}
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold leading-tight" title={a.name}>
+            {a.name}
+          </p>
+          <p className="truncate text-[11px] text-muted-foreground">{today ? "Today's budget" : "Monthly budget"}</p>
+        </div>
+      </div>
+
+      <div className="flex items-baseline justify-between gap-1.5">
+        <p className="min-w-0 truncate">
+          <span className="tabular text-base font-semibold sm:text-lg">{money(spent)}</span>
+          <span className="tabular text-xs text-muted-foreground"> / {money(limit)}</span>
+        </p>
+        <span className={cn("tabular shrink-0 text-[11px] font-semibold", STATUS[status].text)}>{fmtPct(usedPct)}</span>
+      </div>
+
+      <BudgetBar usedPct={usedPct} status={status} size="sm" label={`${a.name}: share of ${today ? "today's " : ""}budget used`} />
+
+      <p className={cn("truncate text-xs font-semibold", over ? "text-destructive" : "text-success")}>
+        <span className="tabular">{money(Math.abs(left))}</span>
+        <span className="font-normal">{over ? " overspent" : today ? " left today" : " remaining"}</span>
       </p>
+
+      {today && (
+        <p className="text-[10.5px] leading-snug text-muted-foreground">
+          {balance > 0 ? (
+            <>
+              {money(balance)} ÷ {a.daysLeft} {a.daysLeft === 1 ? "day" : "days"} left
+            </>
+          ) : (
+            <span className="text-destructive">Month overspent by {money(-balance)}</span>
+          )}
+        </p>
+      )}
     </li>
   );
 }
