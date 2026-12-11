@@ -115,6 +115,29 @@ describe("history and advice", () => {
   });
 });
 
+describe("today's allowance", () => {
+  it("spreads what was left this morning over the days left, minus today's spending", () => {
+    // 3100 in December (31 days); 600 spent before today, 50 today; today is the 11th → 21 days left.
+    const points = [pt("food", "2026-12-02", 600), pt("food", "2026-12-11", 50), pt("food", "2026-11-20", 10)];
+    const a = analyzeBudget(budget({ amount: 3100 }), food, indexSpending(points), opts("2026-12-11"));
+    expect(a.daysLeft).toBe(21);
+    expect(a.spentToday).toBe(50);
+    expect(a.todayAllowance).toBeCloseTo((3100 - 600) / 21, 1);
+    expect(a.leftToday).toBeCloseTo((3100 - 600) / 21 - 50, 1);
+    // Entries in the last 30 days (Nov 12 – Dec 11).
+    expect(a.recentCount).toBe(3);
+  });
+
+  it("goes negative when today takes more than its share, and is 0 for past months", () => {
+    const points = [pt("food", "2026-12-11", 500)];
+    const a = analyzeBudget(budget({ amount: 3100 }), food, indexSpending(points), opts("2026-12-11"));
+    expect(a.leftToday).toBeLessThan(0);
+    const past = analyzeBudget(budget({ amount: 3100 }), food, indexSpending(points), opts("2026-12-11", "2026-11"));
+    expect(past.todayAllowance).toBe(0);
+    expect(past.leftToday).toBe(0);
+  });
+});
+
 describe("status", () => {
   it("over, at risk and warning", () => {
     const idx = indexSpending([pt("food", "2026-12-01", 3100)]);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { errorMessage } from "@/lib/api-client";
 import { BudgetBar, budgetHeadline, fmtPct, LeftAmount, PaceKey, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
 import { HistoryChart, OverviewChart, PaceChart } from "./budget-charts";
+import { TodayCard } from "./budget-today";
 
 type Filter = "all" | "attention" | BudgetStatus;
 type Sort = "attention" | "used" | "left" | "amount" | "name";
@@ -41,6 +42,20 @@ export function BudgetView() {
   const all = useMemo(() => (overview ? [...(overview.overall ? [overview.overall] : []), ...overview.items] : []), [overview]);
   const detail = all.find((a) => a.budget.id === detailId) ?? null;
   const isCurrent = month === currentMonth;
+
+  // Arriving from the dashboard's "See all" (/budgets#today): scroll to today's card once it's there.
+  const [fromLink, setFromLink] = useState(false);
+  const ready = !!overview && !loading;
+  useEffect(() => {
+    if (!ready || typeof window === "undefined" || window.location.hash !== "#today") return;
+    const el = document.getElementById("today");
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    setFromLink(true);
+    const t = window.setTimeout(() => setFromLink(false), 2400);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    return () => window.clearTimeout(t);
+  }, [ready]);
 
   const header = (
     <PageHeader
@@ -90,6 +105,9 @@ export function BudgetView() {
         <SummaryCard overview={overview} month={month} isCurrent={isCurrent} onOpenOverall={overview.overall ? () => setDetailId(overview.overall!.budget.id) : undefined} className="lg:col-span-2" />
         <StatusPanel overview={overview} filter={filter} onFilter={setFilter} />
       </div>
+
+      {/* Today: what each budget allows today */}
+      {isCurrent && <TodayCard overview={overview} highlight={fromLink} className="mt-4 sm:mt-5 lg:mt-6" />}
 
       {/* 2. Every budget, side by side */}
       <BudgetList

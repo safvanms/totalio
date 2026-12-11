@@ -165,6 +165,14 @@ export interface BudgetAnalysis {
   paceGap: number;
   dailyAvg: number;
   safeDaily: number;
+  /** Current month: what today may take, i.e. what was left this morning spread over the days left (0 otherwise) */
+  todayAllowance: number;
+  /** Current month: spent today */
+  spentToday: number;
+  /** todayAllowance − spentToday; below 0 = over today's share */
+  leftToday: number;
+  /** Entries in the last 30 days: how often this budget is used */
+  recentCount: number;
   projected: number;
   history: MonthResult[];
   overStreak: number;
@@ -325,6 +333,15 @@ export function analyzeBudget(
   const safeDaily = daysLeft ? r2(Math.max(0, remaining) / daysLeft) : 0;
   const usedPct = pct(spent, limit);
 
+  // Today: what was left this morning, spread over the days left, minus what's already spent today.
+  const spentToday = daysLeft && o.today >= from ? spentBetween(idx, s.key, o.today, o.today) : 0;
+  const todayAllowance = daysLeft ? r2(Math.max(0, limit - (spent - spentToday)) / daysLeft) : 0;
+  const leftToday = r2(todayAllowance - spentToday);
+  // How often this budget gets used: entries in the last 30 days (up to today or the month end).
+  const freqTo = isCurrent ? o.today : mEnd;
+  const freqFrom = addDays(freqTo, -29);
+  const recentCount = idx.points.filter((p) => (s.key === ALL || p.categoryId === s.key) && p.expenseDate >= freqFrom && p.expenseDate <= freqTo).length;
+
   let status: BudgetStatus = "ok";
   if (upcoming || !activeDays) status = "upcoming";
   else if (toMinor(spent) > toMinor(limit)) status = "over";
@@ -396,6 +413,10 @@ export function analyzeBudget(
     paceGap: r2(spent - expected),
     dailyAvg,
     safeDaily,
+    todayAllowance,
+    spentToday,
+    leftToday,
+    recentCount,
     projected,
     history,
     overStreak,
