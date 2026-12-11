@@ -1,23 +1,29 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Gauge, MoreHorizontal, Pencil, PiggyBank, Plus, Target, Trash2, Wallet, CalendarDays, Repeat, BellRing } from "lucide-react";
+import { ChevronLeft, ChevronRight, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/overlays";
-import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader, StatCard } from "@/components/shared/common";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useDeleteBudget, useSaveBudget } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { useTerms } from "@/hooks/use-terms";
 import { useDialogs } from "@/stores/dialog-store";
-import { addMonths, monthLabel, monthOf, type BudgetAnalysis, type BudgetOverview, type Insight, type MonthKey } from "@/lib/budget";
+import { addMonths, monthLabel, monthOf, type BudgetAnalysis, type BudgetOverview, type BudgetStatus, type Insight, type MonthKey } from "@/lib/budget";
 import { todayKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api-client";
-import { BudgetBar, fmtPct, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
-import { HealthGauge, HistoryChart, MiniHistory, OverviewChart, PaceChart } from "./budget-charts";
+import { BudgetBar, budgetHeadline, fmtPct, LeftAmount, PaceKey, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
+import { HistoryChart, OverviewChart, PaceChart } from "./budget-charts";
+
+type Filter = "all" | "attention" | BudgetStatus;
+type Sort = "attention" | "used" | "left" | "amount" | "name";
+
+const ATTENTION: BudgetStatus[] = ["over", "risk", "warning"];
 
 export function BudgetView() {
   const [picked, setPicked] = useState<MonthKey | null>(null);
@@ -27,6 +33,7 @@ export function BudgetView() {
   const openBudget = useDialogs((s) => s.openBudget);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<BudgetAnalysis | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
   const del = useDeleteBudget();
   const { money } = useFormat();
 
@@ -38,7 +45,7 @@ export function BudgetView() {
   const header = (
     <PageHeader
       title="Budgets"
-      description="Set a monthly limit per category, keep an eye on your pace, and get advice based on how you actually spend."
+      description="How much you have left this month, which budgets need attention, and what to do about it."
       actions={
         <>
           <MonthNav month={month} min={minMonth} max={currentMonth} onChange={(m) => setPicked(m === currentMonth ? null : m)} />
@@ -77,44 +84,41 @@ export function BudgetView() {
   return (
     <>
       {header}
-      <SummaryRow overview={overview} month={month} isCurrent={isCurrent} />
 
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-5 sm:gap-5 lg:grid-cols-3 lg:gap-6">
-        <AdviceCard overview={overview} onOpen={setDetailId} className="lg:col-span-2" />
-        <HealthCard overview={overview} />
+      {/* 1. Where you stand */}
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 lg:gap-6">
+        <SummaryCard overview={overview} month={month} isCurrent={isCurrent} onOpenOverall={overview.overall ? () => setDetailId(overview.overall!.budget.id) : undefined} className="lg:col-span-2" />
+        <StatusPanel overview={overview} filter={filter} onFilter={setFilter} />
       </div>
 
-      {overview.overall && (
-        <section aria-label="Overall budget" className="mt-4 sm:mt-5 lg:mt-6">
-          <BudgetCard a={overview.overall} wide onOpen={() => setDetailId(overview.overall!.budget.id)} onDelete={() => setDeleting(overview.overall)} />
-        </section>
-      )}
+      {/* 2. Every budget, side by side */}
+      <BudgetList
+        items={overview.items}
+        filter={filter}
+        onFilter={setFilter}
+        isCurrent={isCurrent}
+        onOpen={setDetailId}
+        onDelete={setDeleting}
+        onAdd={() => openBudget()}
+        className="mt-4 sm:mt-5 lg:mt-6"
+      />
 
-      <section aria-label="Category budgets" className="mt-4 grid grid-cols-1 gap-4 sm:mt-5 sm:grid-cols-2 sm:gap-5 lg:mt-6 xl:grid-cols-3 lg:gap-6">
-        {overview.items.map((a) => (
-          <BudgetCard key={a.budget.id} a={a} onOpen={() => setDetailId(a.budget.id)} onDelete={() => setDeleting(a)} />
-        ))}
-        <button
-          type="button"
-          onClick={() => openBudget()}
-          className="flex min-h-[180px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/[0.03] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Plus className="h-5 w-5" /> Add another budget
-        </button>
-      </section>
-
+      {/* 3. What to do */}
       <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-5 sm:gap-5 lg:mt-6 lg:grid-cols-3 lg:gap-6">
-        <Card className={cn("min-w-0", overview.suggestions.length ? "lg:col-span-2" : "lg:col-span-3")}>
-          <CardHeader>
-            <CardTitle>Budgeted vs spent</CardTitle>
-            <CardDescription>Your category budgets added up, month by month{isCurrent ? " (this month so far)" : ""}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <OverviewChart data={overview.trend} />
-          </CardContent>
-        </Card>
+        <AdviceCard overview={overview} onOpen={setDetailId} className={overview.suggestions.length ? "lg:col-span-2" : "lg:col-span-3"} />
         {overview.suggestions.length > 0 && <SuggestionsCard overview={overview} />}
       </div>
+
+      {/* 4. Month by month */}
+      <Card className="mt-4 min-w-0 sm:mt-5 lg:mt-6">
+        <CardHeader>
+          <CardTitle>Budgeted vs spent</CardTitle>
+          <CardDescription>Your category budgets added up, month by month{isCurrent ? " (this month so far)" : ""}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <OverviewChart data={overview.trend} />
+        </CardContent>
+      </Card>
 
       <BudgetDetailSheet a={detail} onClose={() => setDetailId(null)} onDelete={(a) => setDeleting(a)} />
       <ConfirmDialog
@@ -156,91 +160,352 @@ function MonthNav({ month, min, max, onChange }: { month: MonthKey; min: MonthKe
 
 /* Summary ------------------------------------------------------------------- */
 
-function SummaryRow({ overview, month, isCurrent }: { overview: BudgetOverview; month: MonthKey; isCurrent: boolean }) {
+function SummaryCard({ overview, month, isCurrent, onOpenOverall, className }: { overview: BudgetOverview; month: MonthKey; isCurrent: boolean; onOpenOverall?: () => void; className?: string }) {
   const { money } = useFormat();
-  const t = overview.totals;
-  const over = t.remaining < 0;
-  // The overall budget, when set, is the headline; otherwise the category budgets added up.
-  const head = overview.overall && overview.overall.status !== "upcoming" ? overview.overall : null;
-  const limit = head ? head.limit : t.limit;
-  const spent = head ? head.spent : t.spent;
-  const remaining = head ? head.remaining : t.remaining;
-  const usedPct = head ? head.usedPct : t.usedPct;
-  const pace = isCurrent && head ? (head.expected / Math.max(1, head.limit)) * 100 : null;
-  const status = head ? head.status : over ? "over" : usedPct >= 90 ? "warning" : "ok";
+  const h = budgetHeadline(overview);
+  const projectedOver = isCurrent && h.projected > h.limit;
+  const running = overview.items.filter((a) => a.status !== "upcoming");
+  const kept = running.filter((a) => a.remaining >= 0).length;
+
+  const kpis = [
+    { label: "Spent", value: money(h.spent), sub: `${fmtPct(h.usedPct)} of ${money(h.limit)}` },
+    { label: h.remaining < 0 ? "Over by" : "Left", value: money(Math.abs(h.remaining)), sub: h.remaining < 0 ? "above the budget" : "still to spend", tone: h.remaining < 0 ? "text-destructive" : "text-success" },
+    isCurrent
+      ? { label: "Safe per day", value: h.remaining > 0 ? money(h.safeDaily) : money(0), sub: `for ${h.daysLeft} ${h.daysLeft === 1 ? "day" : "days"} left` }
+      : { label: "Budgets kept", value: `${kept} of ${running.length}`, sub: "stayed within budget" },
+    isCurrent
+      ? { label: "Month end (projected)", value: money(h.projected), sub: projectedOver ? `${money(h.projected - h.limit)} over at this pace` : "within budget at this pace", tone: projectedOver ? "text-warning" : undefined }
+      : { label: "Average per day", value: money(h.spent / Math.max(1, new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate())), sub: "across the month" },
+  ];
 
   return (
-    <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-      <Card className="col-span-2 flex min-w-0 flex-col justify-between gap-3 p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[13px] font-medium text-muted-foreground">
-              {head ? "Overall budget" : "Total of your budgets"} · {monthLabel(month, true)}
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">
-              <span className="tabular">{money(spent)}</span>
-              <span className="text-base font-normal text-muted-foreground"> of {money(limit)}</span>
-            </p>
-          </div>
-          <StatusChip status={status} />
+    <Card className={cn("flex min-w-0 flex-col gap-4 p-4 sm:p-5", className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-muted-foreground">
+            {h.label} · {monthLabel(month, true)}
+          </p>
+          <p className="mt-1 text-3xl font-semibold tracking-tight sm:text-[34px]">
+            <LeftAmount remaining={h.remaining} />
+          </p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            <span className="tabular font-medium text-foreground">{money(h.spent)}</span> spent of <span className="tabular">{money(h.limit)}</span>
+          </p>
         </div>
-        <BudgetBar usedPct={usedPct} pacePct={pace} status={status} size="lg" label="Share of the budget used" />
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>
-            <span className={cn("font-semibold", remaining < 0 ? "text-destructive" : "text-foreground")}>{fmtPct(usedPct)}</span> used
-          </span>
-          <span>{remaining < 0 ? <span className="font-semibold text-destructive">{money(-remaining)} over</span> : <><span className="font-semibold text-foreground">{money(remaining)}</span> left</>}</span>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <StatusChip status={h.status} />
+          {onOpenOverall && (
+            <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-xs text-primary hover:text-primary" onClick={onOpenOverall}>
+              Details <ChevronRight />
+            </Button>
+          )}
         </div>
-      </Card>
-      <StatCard
-        label={isCurrent ? "Safe to spend per day" : "Left over"}
-        value={isCurrent ? money(head ? head.safeDaily : t.safeDaily) : money(Math.max(0, remaining))}
-        sub={isCurrent ? `for the remaining ${t.daysLeft} ${t.daysLeft === 1 ? "day" : "days"}` : remaining < 0 ? `Overspent ${money(-remaining)}` : "unspent this month"}
-        icon={Wallet}
-        tone={remaining < 0 ? "rose" : "success"}
-      />
-      <StatCard
-        label={isCurrent ? "Projected month end" : "Budgets kept"}
-        value={isCurrent ? money(head ? head.projected : t.projected) : `${overview.counts.ok + overview.counts.warning} of ${overview.items.length - overview.counts.upcoming}`}
-        sub={isCurrent ? ((head ? head.projected : t.projected) > limit ? `${money((head ? head.projected : t.projected) - limit)} over at this pace` : "within budget at this pace") : "categories within budget"}
-        icon={Target}
-        tone={isCurrent && (head ? head.projected : t.projected) > limit ? "amber" : "violet"}
-      />
-    </section>
+      </div>
+
+      <div className="space-y-1.5">
+        <BudgetBar usedPct={h.usedPct} pacePct={h.pacePct} status={h.status} size="lg" label="Share of the budget used" />
+        {h.pacePct != null && <PaceKey />}
+      </div>
+
+      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {kpis.map((k) => (
+          <Stat key={k.label} {...k} />
+        ))}
+      </dl>
+    </Card>
   );
 }
 
-function HealthCard({ overview }: { overview: BudgetOverview }) {
+/** Counts per status; each row filters the list below. */
+function StatusPanel({ overview, filter, onFilter }: { overview: BudgetOverview; filter: Filter; onFilter: (f: Filter) => void }) {
   const c = overview.counts;
-  const rows = (["over", "risk", "warning", "ok"] as const).filter((s) => c[s] > 0);
+  const total = c.over + c.risk + c.warning + c.ok;
+  const rows = (["over", "risk", "warning", "ok", "upcoming"] as const).filter((s) => c[s] > 0);
+  const health = overview.health;
+  const word = health === null ? null : health >= 80 ? "Healthy" : health >= 50 ? "Needs attention" : "Off track";
+  const tone = health === null ? "" : health >= 80 ? "text-success" : health >= 50 ? "text-warning" : "text-destructive";
   return (
-    <Card className="flex min-w-0 flex-col">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Gauge className="h-4 w-4 text-primary" /> Budget health
-        </CardTitle>
-        <CardDescription>How your budgets are doing this month</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col justify-center gap-4">
-        {overview.health === null ? (
-          <p className="text-sm text-muted-foreground">Your budgets start later; the score appears once they do.</p>
-        ) : (
-          <HealthGauge score={overview.health} />
+    <Card className="flex min-w-0 flex-col p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">Status of your budgets</h2>
+        {health !== null && (
+          <span className={cn("text-xs font-semibold", tone)} title="Budget health score">
+            <span className="tabular">{health}</span>/100 · {word}
+          </span>
         )}
-        <ul className="grid grid-cols-2 gap-2 text-xs">
-          {rows.map((s) => {
-            const S = STATUS[s];
-            return (
-              <li key={s} className={cn("flex items-center gap-1.5 rounded-lg px-2 py-1.5", S.chip)}>
-                <S.icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="font-semibold tabular">{c[s]}</span>
-                <span className="truncate">{S.label.toLowerCase()}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </CardContent>
+      </div>
+
+      {/* Stacked bar: share of budgets in each state */}
+      {total > 0 && (
+        <div className="mt-3 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden>
+          {(["over", "risk", "warning", "ok"] as const).map((s) => (c[s] ? <span key={s} className={STATUS[s].bar} style={{ width: `${(c[s] / total) * 100}%` }} /> : null))}
+        </div>
+      )}
+
+      <ul className="mt-3 space-y-1">
+        {rows.map((s) => {
+          const S = STATUS[s];
+          const active = filter === s;
+          return (
+            <li key={s}>
+              <button
+                type="button"
+                onClick={() => onFilter(active ? "all" : s)}
+                aria-pressed={active}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active && "bg-muted ring-1 ring-border",
+                )}
+              >
+                <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", S.chip)}>
+                  <S.icon className="h-3.5 w-3.5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{S.label}</span>
+                <span className="tabular font-semibold">{c[s]}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-auto pt-3 text-[11px] text-muted-foreground">Tap a status to show only those budgets.</p>
     </Card>
+  );
+}
+
+/* Budget list ------------------------------------------------------------------- */
+
+const STATUS_ORDER: Record<BudgetStatus, number> = { over: 0, risk: 1, warning: 2, ok: 3, upcoming: 4 };
+
+function sortItems(items: BudgetAnalysis[], sort: Sort) {
+  const by: Record<Sort, (x: BudgetAnalysis, y: BudgetAnalysis) => number> = {
+    attention: (x, y) => STATUS_ORDER[x.status] - STATUS_ORDER[y.status] || y.usedPct - x.usedPct,
+    used: (x, y) => y.usedPct - x.usedPct,
+    left: (x, y) => x.remaining - y.remaining,
+    amount: (x, y) => y.limit - x.limit,
+    name: (x, y) => x.name.localeCompare(y.name),
+  };
+  return [...items].sort((x, y) => by[sort](x, y) || x.name.localeCompare(y.name));
+}
+
+function BudgetList({
+  items,
+  filter,
+  onFilter,
+  isCurrent,
+  onOpen,
+  onDelete,
+  onAdd,
+  className,
+}: {
+  items: BudgetAnalysis[];
+  filter: Filter;
+  onFilter: (f: Filter) => void;
+  isCurrent: boolean;
+  onOpen: (id: string) => void;
+  onDelete: (a: BudgetAnalysis) => void;
+  onAdd: () => void;
+  className?: string;
+}) {
+  const [sort, setSort] = useState<Sort>("attention");
+  const t = useTerms();
+  const attention = items.filter((a) => ATTENTION.includes(a.status)).length;
+  const shown = sortItems(
+    items.filter((a) => (filter === "all" ? true : filter === "attention" ? ATTENTION.includes(a.status) : a.status === filter)),
+    sort,
+  );
+  const filterLabel = filter === "all" || filter === "attention" ? null : STATUS[filter].label;
+
+  return (
+    <Card className={cn("min-w-0 overflow-hidden", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">
+            {t.Category} budgets <span className="tabular text-sm font-normal text-muted-foreground">{items.length}</span>
+          </h2>
+          <p className="text-xs text-muted-foreground">{isCurrent ? "This month so far. Tap a budget for its charts and advice." : "Tap a budget for its charts and advice."}</p>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {filterLabel ? (
+            <button type="button" onClick={() => onFilter("all")} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-2.5 text-xs font-medium hover:bg-muted/70">
+              {filterLabel} <span aria-hidden>✕</span>
+              <span className="sr-only">Clear filter</span>
+            </button>
+          ) : (
+            <div role="radiogroup" aria-label="Show" className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
+              {(
+                [
+                  { v: "all", label: "All" },
+                  { v: "attention", label: `Needs attention${attention ? ` (${attention})` : ""}` },
+                ] as const
+              ).map((o) => (
+                <button
+                  key={o.v}
+                  type="button"
+                  role="radio"
+                  aria-checked={filter === o.v}
+                  onClick={() => onFilter(o.v)}
+                  className={cn("h-8 whitespace-nowrap rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-all hover:text-foreground sm:h-7", filter === o.v && "bg-card text-foreground shadow-sm dark:bg-white/[0.12]")}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
+            <SelectTrigger className="h-9 w-auto min-w-[10.5rem] flex-1 text-xs sm:h-8 sm:flex-none" aria-label="Sort budgets">
+              <ListFilter className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value="attention">Needs attention first</SelectItem>
+              <SelectItem value="used">Most used (%)</SelectItem>
+              <SelectItem value="left">Least left</SelectItem>
+              <SelectItem value="amount">Biggest budget</SelectItem>
+              <SelectItem value="name">Name (A–Z)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Column labels (wide screens) */}
+      {shown.length > 0 && (
+        <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_8.5rem_7.5rem_2.25rem] items-center gap-4 border-b bg-muted/40 px-5 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:grid">
+          <span>Budget</span>
+          <span>Used</span>
+          <span className="text-right">Left</span>
+          <span className="text-right">{isCurrent ? "Projected" : "Status"}</span>
+          <span className="sr-only">Actions</span>
+        </div>
+      )}
+
+      {shown.length ? (
+        <ul className="divide-y">
+          {shown.map((a) => (
+            <BudgetRow key={a.budget.id} a={a} onOpen={() => onOpen(a.budget.id)} onDelete={() => onDelete(a)} />
+          ))}
+        </ul>
+      ) : (
+        <p className="px-5 py-8 text-center text-sm text-muted-foreground">
+          {items.length ? "No budgets match this filter." : `No ${t.category} budgets yet.`}{" "}
+          {items.length > 0 && (
+            <button type="button" onClick={() => onFilter("all")} className="font-medium text-primary hover:underline">
+              Show all
+            </button>
+          )}
+        </p>
+      )}
+
+      <button
+        type="button"
+        onClick={onAdd}
+        className="flex w-full items-center justify-center gap-2 border-t px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-primary/[0.03] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <Plus className="h-4 w-4" /> Add a budget
+      </button>
+    </Card>
+  );
+}
+
+function BudgetRow({ a, onOpen, onDelete }: { a: BudgetAnalysis; onOpen: () => void; onDelete: () => void }) {
+  const { money } = useFormat();
+  const openBudget = useDialogs((s) => s.openBudget);
+  const S = STATUS[a.status];
+  const pace = a.isCurrent && a.activeDays ? (a.elapsedDays / a.activeDays) * 100 : null;
+  const upcoming = a.status === "upcoming";
+  const projectedOver = a.isCurrent && !upcoming && a.projected > a.limit;
+
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${a.name}`} className="relative z-10 text-muted-foreground">
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onOpen}>
+          <ChevronRight /> Details
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openBudget({ budget: a.budget })}>
+          <Pencil /> Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
+          <Trash2 /> Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  return (
+    <li className="relative px-4 py-3.5 transition-colors hover:bg-muted/40 sm:px-5 md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_8.5rem_7.5rem_2.25rem] md:items-center md:gap-4">
+      {/* Name */}
+      <div className="flex min-w-0 items-center gap-3">
+        {a.category ? (
+          <CategoryIcon icon={a.category.icon} color={a.category.color} size="sm" />
+        ) : (
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <PiggyBank className="h-4 w-4" />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <button type="button" onClick={onOpen} className="block max-w-full truncate text-left font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" title={a.name}>
+            {a.name}
+          </button>
+          <p className="truncate text-xs text-muted-foreground">
+            {money(a.budget.amount)}/month
+            {a.prorated && ` · ${a.proratePct}% this month`}
+            {a.carry > 0 && ` · +${money(a.carry, true)} rolled over`}
+          </p>
+        </div>
+        {/* Phones: left amount + menu on the name line */}
+        <div className="flex shrink-0 items-center gap-1 md:hidden">
+          {!upcoming && <LeftAmount remaining={a.remaining} className="text-sm" />}
+          {menu}
+        </div>
+      </div>
+
+      {/* Used */}
+      <div className="mt-2.5 min-w-0 md:mt-0">
+        <BudgetBar usedPct={a.usedPct} pacePct={pace} status={a.status} label={`${a.name}: share of budget used`} />
+        <p className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="tabular truncate">
+            {upcoming ? "Hasn't started yet" : `${money(a.spent)} of ${money(a.limit)}`}
+          </span>
+          <span className={cn("inline-flex shrink-0 items-center gap-1 font-semibold", S.text)}>
+            <S.icon className="h-3 w-3" aria-hidden />
+            <span className="tabular">{fmtPct(a.usedPct)}</span>
+            <span className="font-medium">· {S.label}</span>
+          </span>
+        </p>
+        {/* Phones: the per-day / projection line */}
+        {a.isCurrent && !upcoming && (
+          <p className={cn("mt-1 text-xs md:hidden", projectedOver ? "text-warning" : "text-muted-foreground")}>
+            {a.remaining > 0 ? `${money(a.safeDaily)}/day for ${a.daysLeft} ${a.daysLeft === 1 ? "day" : "days"}` : "Nothing left to spend"}
+            {" · "}
+            {projectedOver ? `heading for ${money(a.projected)}` : `on course for ${money(a.projected)}`}
+          </p>
+        )}
+      </div>
+
+      {/* Left (wide) */}
+      <div className="hidden text-right md:block">
+        {upcoming ? <span className="text-sm text-muted-foreground">—</span> : <LeftAmount remaining={a.remaining} suffix={false} className="text-sm" />}
+        <p className="text-[11px] text-muted-foreground">{upcoming ? "" : a.remaining < 0 ? "over budget" : a.isCurrent ? `${money(a.safeDaily)}/day` : "left over"}</p>
+      </div>
+
+      {/* Projected / status (wide) */}
+      <div className="hidden text-right md:block">
+        {a.isCurrent && !upcoming ? (
+          <>
+            <span className={cn("tabular text-sm font-semibold", projectedOver ? "text-warning" : "text-foreground")}>{money(a.projected)}</span>
+            <p className={cn("text-[11px]", projectedOver ? "text-warning" : "text-muted-foreground")}>{projectedOver ? `${money(a.projected - a.limit)} over` : "within budget"}</p>
+          </>
+        ) : (
+          <StatusChip status={a.status} />
+        )}
+      </div>
+
+      <div className="hidden justify-end md:flex">{menu}</div>
+    </li>
   );
 }
 
@@ -252,16 +517,16 @@ function AdviceCard({ overview, onOpen, className }: { overview: BudgetOverview;
   const all = [...(overview.overall ? [overview.overall] : []), ...overview.items];
   // The most important tip from each budget, worst first; plus page-wide notices.
   const tips = all
-    .flatMap((a) => a.insights.filter((i) => i.tone !== "info" || i.action).slice(0, 2).map((i) => ({ a, i })))
+    .flatMap((a) => a.insights.filter((i) => i.tone !== "info" || i.action).slice(0, 1).map((i) => ({ a, i })))
     .sort((x, y) => TONE_RANK[x.i.tone] - TONE_RANK[y.i.tone]);
-  const shown = tips.slice(0, 5);
+  const shown = tips.slice(0, 4);
   return (
     <Card className={cn("min-w-0", className)}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <TipIcon className="h-4 w-4 text-primary" /> Smart advice
+          <TipIcon className="h-4 w-4 text-primary" /> What to do
         </CardTitle>
-        <CardDescription>Worked out from this month&apos;s pace and your earlier months</CardDescription>
+        <CardDescription>The most useful advice from each budget, most urgent first</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2.5">
         {overview.notices.map((n) => (
@@ -316,100 +581,6 @@ function InsightRow({ insight, budget, onOpen, compact }: { insight: Insight; bu
   );
 }
 
-/* Budget card ------------------------------------------------------------------- */
-
-function BudgetCard({ a, onOpen, onDelete, wide }: { a: BudgetAnalysis; onOpen: () => void; onDelete: () => void; wide?: boolean }) {
-  const { money } = useFormat();
-  const openBudget = useDialogs((s) => s.openBudget);
-  const S = STATUS[a.status];
-  const pace = a.isCurrent && a.activeDays ? (a.elapsedDays / a.activeDays) * 100 : null;
-  const tip = a.insights[0];
-  const mini = [
-    ...a.history.slice(-5).map((h) => ({ label: h.label, spent: h.spent, limit: h.limit, over: h.over })),
-    { label: monthLabel(a.month), spent: a.spent, limit: a.limit, over: a.status === "over", current: true },
-  ];
-  return (
-    <Card className={cn("group flex min-w-0 flex-col gap-3 p-4 transition-shadow hover:shadow-elevated-hover sm:p-5", wide && "border-primary/25 bg-gradient-to-br from-primary/[0.05] to-transparent")}>
-      <div className="flex items-start justify-between gap-2">
-        <button type="button" onClick={onOpen} className="flex min-w-0 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {a.category ? (
-            <CategoryIcon icon={a.category.icon} color={a.category.color} size="md" />
-          ) : (
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <PiggyBank className="h-[18px] w-[18px]" />
-            </span>
-          )}
-          <span className="min-w-0">
-            <span className="block truncate font-semibold" title={a.name}>
-              {a.name}
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {money(a.budget.amount)} / month
-              {a.prorated && ` · ${a.proratePct}% this month`}
-              {a.carry > 0 && ` · +${money(a.carry, true)} rolled over`}
-            </span>
-          </span>
-        </button>
-        <div className="flex shrink-0 items-center gap-1">
-          <StatusChip status={a.status} />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${a.name}`} className="text-muted-foreground">
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => openBudget({ budget: a.budget })}>
-                <Pencil /> Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
-                <Trash2 /> Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
-
-      <div>
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="min-w-0 truncate">
-            <span className="tabular text-xl font-semibold tracking-tight">{money(a.spent)}</span>
-            <span className="text-sm text-muted-foreground"> of {money(a.limit)}</span>
-          </p>
-          <span className={cn("tabular text-sm font-semibold", S.text)}>{fmtPct(a.usedPct)}</span>
-        </div>
-        <BudgetBar className="mt-2" usedPct={a.usedPct} pacePct={pace} status={a.status} label={`${a.name}: share of budget used`} />
-        <p className="mt-2 text-xs text-muted-foreground">
-          {a.status === "upcoming" ? (
-            "Hasn't started yet"
-          ) : a.remaining < 0 ? (
-            <span className="font-medium text-destructive">{money(-a.remaining)} over budget</span>
-          ) : a.isCurrent ? (
-            <>
-              <span className="font-medium text-foreground">{money(a.remaining)}</span> left · {money(a.safeDaily)}/day for {a.daysLeft} {a.daysLeft === 1 ? "day" : "days"}
-            </>
-          ) : (
-            <>
-              <span className="font-medium text-foreground">{money(a.remaining)}</span> left over
-            </>
-          )}
-        </p>
-      </div>
-
-      {mini.length > 1 && <MiniHistory items={mini} />}
-
-      {tip && (
-        <p className={cn("line-clamp-2 rounded-lg px-2.5 py-2 text-xs leading-relaxed", TONE[tip.tone].bg)}>
-          <span className={cn("font-semibold", TONE[tip.tone].text)}>{tip.title}.</span> <span className="text-muted-foreground">{tip.text}</span>
-        </p>
-      )}
-
-      <Button variant="ghost" size="sm" className="mt-auto -mb-1 self-start px-2 text-primary hover:text-primary" onClick={onOpen}>
-        Details and charts <ChevronRight />
-      </Button>
-    </Card>
-  );
-}
 
 /* Detail drawer ------------------------------------------------------------------- */
 
@@ -600,20 +771,28 @@ function SuggestionsCard({ overview, className }: { overview: BudgetOverview; cl
 function BudgetSkeleton() {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        <Card className="col-span-2 p-5">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 lg:gap-6">
+        <Card className="p-5 lg:col-span-2">
           <Skeleton className="h-4 w-1/3" />
-          <Skeleton className="mt-3 h-8 w-1/2" />
+          <Skeleton className="mt-3 h-9 w-1/2" />
           <Skeleton className="mt-4 h-3.5 w-full rounded-full" />
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-16 rounded-xl" />
+            ))}
+          </div>
         </Card>
-        <CardSkeleton lines={2} />
-        <CardSkeleton lines={2} />
+        <CardSkeleton lines={4} />
       </div>
-      <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <CardSkeleton key={i} className="h-[260px]" lines={4} />
+      <Card className="mt-5 divide-y">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-3 p-4">
+            <Skeleton className="h-8 w-8 rounded-lg" />
+            <Skeleton className="h-4 w-1/4" />
+            <Skeleton className="ml-auto h-2.5 w-1/3 rounded-full" />
+          </div>
         ))}
-      </div>
+      </Card>
     </>
   );
 }

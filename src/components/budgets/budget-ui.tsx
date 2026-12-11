@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { AlertOctagon, AlertTriangle, CalendarClock, CheckCircle2, Info, Lightbulb, TrendingUp, type LucideIcon } from "lucide-react";
 import { useBudgets, useCategories, useExpensePoints } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
-import { analyzeAll, monthOf, type BudgetStatus, type InsightTone, type MonthKey } from "@/lib/budget";
+import { analyzeAll, monthOf, type BudgetOverview, type BudgetStatus, type InsightTone, type MonthKey } from "@/lib/budget";
 import { retentionCutoffKey, todayKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -79,6 +79,56 @@ export function BudgetBar({
 }
 
 export const fmtPct = (n: number) => (Number.isFinite(n) ? `${Math.round(n)}%` : "—");
+
+/**
+ * The one set of numbers that sums up a month: the overall budget when one is
+ * set (and running), otherwise the category budgets added up.
+ */
+export function budgetHeadline(o: BudgetOverview) {
+  const head = o.overall && o.overall.status !== "upcoming" ? o.overall : null;
+  const t = o.totals;
+  const running = o.items.filter((a) => a.status !== "upcoming");
+  const isCurrent = (head ?? running[0] ?? o.overall ?? o.items[0])?.isCurrent ?? false;
+  const limit = head ? head.limit : t.limit;
+  const spent = head ? head.spent : t.spent;
+  const remaining = head ? head.remaining : t.remaining;
+  const usedPct = head ? head.usedPct : t.usedPct;
+  const projected = head ? head.projected : t.projected;
+  const safeDaily = head ? head.safeDaily : t.safeDaily;
+  const expected = head ? head.expected : running.reduce((s, a) => s + a.expected, 0);
+  const pacePct = isCurrent && limit > 0 ? (expected / limit) * 100 : null;
+  const status: BudgetStatus = head
+    ? head.status
+    : remaining < 0
+      ? "over"
+      : isCurrent && projected > limit
+        ? "risk"
+        : usedPct >= 90
+          ? "warning"
+          : "ok";
+  return { head, label: head ? "Overall budget" : "All budgets", isCurrent, limit, spent, remaining, usedPct, projected, safeDaily, daysLeft: head ? head.daysLeft : t.daysLeft, pacePct, status };
+}
+
+/** "₹800 left" / "₹300 over" with the right colour. */
+export function LeftAmount({ remaining, className, suffix = true }: { remaining: number; className?: string; suffix?: boolean }) {
+  const { money } = useFormat();
+  const over = remaining < 0;
+  return (
+    <span className={cn("tabular font-semibold", over ? "text-destructive" : "text-foreground", className)}>
+      {money(Math.abs(remaining))}
+      {suffix && <span className={cn("font-normal", over ? "text-destructive" : "text-muted-foreground")}>{over ? " over" : " left"}</span>}
+    </span>
+  );
+}
+
+/** Even-pace marker key, shown under bars that carry the marker. */
+export function PaceKey({ className }: { className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-[11px] text-muted-foreground", className)}>
+      <span className="h-3 w-[2px] rounded-full bg-foreground/70" aria-hidden /> where even spending would be today
+    </span>
+  );
+}
 
 /** Everything the Budgets page needs for one month, analysed in the browser. */
 export function useBudgetOverview(month: MonthKey) {
