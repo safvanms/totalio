@@ -462,7 +462,7 @@ export function insightsFor(a: BudgetAnalysis, o: AnalyzeOptions): Insight[] {
     out.push({
       id: "streak",
       tone: "critical",
-      title: `Over budget ${a.overStreak} months in a row`,
+      title: `Overspent ${a.overStreak} months in a row`,
       text:
         `You are spending ${a.avgOverPct}% more than ${yourBudget}: on average ${money(a.avgOverAmount)} more each month. ` +
         `If this spending is necessary, update the budget to about ${money(raiseTo)}; otherwise, take care of ${spendingOn}.`,
@@ -473,14 +473,14 @@ export function insightsFor(a: BudgetAnalysis, o: AnalyzeOptions): Insight[] {
     out.push({
       id: "last-month",
       tone: "warning",
-      title: `Over budget in ${monthLabel(last.month, true)}`,
+      title: `Overspent in ${monthLabel(last.month, true)}`,
       text: `You spent ${money(last.spent - last.limit)} (${fmtPct(pct(last.spent - last.limit, last.limit))}) more than the budget that month. Keep an eye on it so it doesn't become a habit.`,
     });
   } else if (a.overMonths >= 2 && a.history.length >= 3) {
     out.push({
       id: "often-over",
       tone: "warning",
-      title: `Over budget in ${a.overMonths} of the last ${a.history.length} months`,
+      title: `Overspent in ${a.overMonths} of the last ${a.history.length} months`,
       text: `When it goes over, it's by about ${a.avgOverPct}% (${money(a.avgOverAmount)}). If those months are normal for you, consider a budget of ${money(raiseTo)}.`,
       action: { kind: "raise", amount: raiseTo },
     });
@@ -491,7 +491,7 @@ export function insightsFor(a: BudgetAnalysis, o: AnalyzeOptions): Insight[] {
     out.push({
       id: "over",
       tone: "critical",
-      title: `Over budget by ${money(-a.remaining)}`,
+      title: `Overspent by ${money(-a.remaining)}`,
       text: a.isCurrent
         ? `You've used ${fmtPct(a.usedPct)} of this month's budget with ${plural(a.daysLeft, "day")} still to go. Pause non-essential ${spendingOn} for the rest of the month.`
         : `You spent ${fmtPct(a.usedPct)} of the budget in ${monthLabel(a.month, true)}.`,

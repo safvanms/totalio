@@ -289,7 +289,7 @@ export function DashboardView() {
       {!loading && <LoanSummaryCards className="mt-3 sm:mt-5" />}
 
       {/* Budgets: this month's that need attention first (hidden until one exists) */}
-      {!loading && <BudgetSnapshot className="mt-4 sm:mt-5 lg:mt-6" />}
+      {!loading && <BudgetSnapshot range={range} className="mt-4 sm:mt-5 lg:mt-6" />}
 
       {!loading && points.length === 0 && <EarlierEntriesHint range={range} onShow={setState} className="mt-4 sm:mt-5 lg:mt-6" />}
       {!loading && points.length === 0 && (

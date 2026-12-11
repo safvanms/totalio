@@ -187,12 +187,12 @@ function SummaryCard({ overview, month, isCurrent, onOpenOverall, className }: {
 
   const kpis = [
     { label: "Spent", value: money(h.spent), sub: `${fmtPct(h.usedPct)} of ${money(h.limit)}` },
-    { label: h.remaining < 0 ? "Over by" : "Left", value: money(Math.abs(h.remaining)), sub: h.remaining < 0 ? "above the budget" : "still to spend", tone: h.remaining < 0 ? "text-destructive" : "text-success" },
+    { label: h.remaining < 0 ? "Overspent" : "Left", value: money(Math.abs(h.remaining)), sub: h.remaining < 0 ? "above the budget" : "still to spend", tone: h.remaining < 0 ? "text-destructive" : "text-success" },
     isCurrent
       ? { label: "Safe per day", value: h.remaining > 0 ? money(h.safeDaily) : money(0), sub: `for ${h.daysLeft} ${h.daysLeft === 1 ? "day" : "days"} left` }
       : { label: "Budgets kept", value: `${kept} of ${running.length}`, sub: "stayed within budget" },
     isCurrent
-      ? { label: "Month end (projected)", value: money(h.projected), sub: projectedOver ? `${money(h.projected - h.limit)} over at this pace` : "within budget at this pace", tone: projectedOver ? "text-warning" : undefined }
+      ? { label: "Month end (projected)", value: money(h.projected), sub: projectedOver ? `${money(h.projected - h.limit)} more than budget at this pace` : "within budget at this pace", tone: projectedOver ? "text-warning" : undefined }
       : { label: "Average per day", value: money(h.spent / Math.max(1, new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate())), sub: "across the month" },
   ];
 
@@ -507,7 +507,7 @@ function BudgetRow({ a, onOpen, onDelete }: { a: BudgetAnalysis; onOpen: () => v
       {/* Left (wide) */}
       <div className="hidden text-right md:block">
         {upcoming ? <span className="text-sm text-muted-foreground">—</span> : <LeftAmount remaining={a.remaining} suffix={false} className="text-sm" />}
-        <p className="text-[11px] text-muted-foreground">{upcoming ? "" : a.remaining < 0 ? "over budget" : a.isCurrent ? `${money(a.safeDaily)}/day` : "left over"}</p>
+        <p className="text-[11px] text-muted-foreground">{upcoming ? "" : a.remaining < 0 ? "overspent" : a.isCurrent ? `${money(a.safeDaily)}/day` : "left over"}</p>
       </div>
 
       {/* Projected / status (wide) */}
@@ -515,7 +515,7 @@ function BudgetRow({ a, onOpen, onDelete }: { a: BudgetAnalysis; onOpen: () => v
         {a.isCurrent && !upcoming ? (
           <>
             <span className={cn("tabular text-sm font-semibold", projectedOver ? "text-warning" : "text-foreground")}>{money(a.projected)}</span>
-            <p className={cn("text-[11px]", projectedOver ? "text-warning" : "text-muted-foreground")}>{projectedOver ? `${money(a.projected - a.limit)} over` : "within budget"}</p>
+            <p className={cn("text-[11px]", projectedOver ? "text-warning" : "text-muted-foreground")}>{projectedOver ? `${money(a.projected - a.limit)} more than budget` : "within budget"}</p>
           </>
         ) : (
           <StatusChip status={a.status} />
@@ -642,9 +642,9 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
               <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 <Stat label="Budget this month" value={money(a.limit)} sub={a.prorated ? `${a.activeDays}/${a.totalDays} days (${a.proratePct}%)` : a.carry > 0 ? `incl. ${money(a.carry)} rolled over` : "full month"} />
                 <Stat label="Spent" value={money(a.spent)} sub={`${fmtPct(a.usedPct)} used`} tone={a.status === "over" ? "text-destructive" : undefined} />
-                <Stat label={a.remaining < 0 ? "Over by" : "Left"} value={money(Math.abs(a.remaining))} tone={a.remaining < 0 ? "text-destructive" : "text-success"} />
+                <Stat label={a.remaining < 0 ? "Overspent" : "Left"} value={money(Math.abs(a.remaining))} tone={a.remaining < 0 ? "text-destructive" : "text-success"} />
                 {a.isCurrent && <Stat label="Safe per day" value={money(a.safeDaily)} sub={`${a.daysLeft} days left`} />}
-                {a.isCurrent && <Stat label="Projected" value={money(a.projected)} sub={a.projected > a.limit ? `${money(a.projected - a.limit)} over` : "within budget"} tone={a.projected > a.limit ? "text-warning" : undefined} />}
+                {a.isCurrent && <Stat label="Projected" value={money(a.projected)} sub={a.projected > a.limit ? `${money(a.projected - a.limit)} more than budget` : "within budget"} tone={a.projected > a.limit ? "text-warning" : undefined} />}
                 <Stat label="Daily average" value={money(a.dailyAvg)} sub={`over ${a.elapsedDays} days`} />
                 {a.usual !== null && <Stat label="Usual month" value={money(a.usual)} sub="recent months, weighted" />}
                 {a.trendPct !== null && <Stat label="Trend" value={`${a.trendPct > 0 ? "+" : ""}${Math.round(a.trendPct)}%`} sub="per month" tone={a.trendPct >= 8 ? "text-warning" : a.trendPct <= -8 ? "text-success" : undefined} />}

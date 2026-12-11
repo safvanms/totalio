@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 /* Status: always an icon + a word, never colour alone. */
 export const STATUS: Record<BudgetStatus, { label: string; icon: LucideIcon; text: string; chip: string; bar: string }> = {
-  over: { label: "Over budget", icon: AlertOctagon, text: "text-destructive", chip: "bg-destructive/10 text-destructive", bar: "bg-destructive" },
+  over: { label: "Overspent", icon: AlertOctagon, text: "text-destructive", chip: "bg-destructive/10 text-destructive", bar: "bg-destructive" },
   risk: { label: "At risk", icon: TrendingUp, text: "text-warning", chip: "bg-warning/15 text-warning", bar: "bg-warning" },
   warning: { label: "Nearly used", icon: AlertTriangle, text: "text-warning", chip: "bg-warning/15 text-warning", bar: "bg-warning" },
   ok: { label: "On track", icon: CheckCircle2, text: "text-success", chip: "bg-success/10 text-success", bar: "bg-success" },
@@ -116,7 +116,7 @@ export function LeftAmount({ remaining, className, suffix = true }: { remaining:
   return (
     <span className={cn("tabular font-semibold", over ? "text-destructive" : "text-foreground", className)}>
       {money(Math.abs(remaining))}
-      {suffix && <span className={cn("font-normal", over ? "text-destructive" : "text-muted-foreground")}>{over ? " over" : " left"}</span>}
+      {suffix && <span className={cn("font-normal", over ? "text-destructive" : "text-muted-foreground")}>{over ? " overspent" : " left"}</span>}
     </span>
   );
 }

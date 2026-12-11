@@ -95,7 +95,7 @@ export function HistoryChart({ history, current, className }: { history: MonthRe
                     const diff = (row.spent ?? 0) - (row.limit ?? 0);
                     return (
                       <span className={cn("font-medium", row.over ? "text-destructive" : "text-success")}>
-                        {row.over ? `Over by ${money(diff)}` : `${money(-diff)} under`}
+                        {row.over ? `Overspent ${money(diff)}` : `${money(-diff)} under`}
                         {row.before && <span className="block font-normal text-muted-foreground">Before the budget started</span>}
                       </span>
                     );
@@ -112,7 +112,7 @@ export function HistoryChart({ history, current, className }: { history: MonthRe
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <LegendRow items={[{ label: "Spent", color: PRIMARY }, ...(anyOver ? [{ label: "Over budget", color: DANGER }] : []), { label: "Budget", color: NEUTRAL }]} />
+      <LegendRow items={[{ label: "Spent", color: PRIMARY }, ...(anyOver ? [{ label: "Overspent", color: DANGER }] : []), { label: "Budget", color: NEUTRAL }]} />
     </div>
   );
 }
@@ -141,7 +141,7 @@ export function OverviewChart({ data }: { data: OverviewPoint[] }) {
                     const d = row.spent - row.budgeted;
                     return (
                       <span className={cn("font-medium", d > 0 ? "text-destructive" : "text-success")}>
-                        {d > 0 ? `Over by ${money(d)}` : `${money(-d)} under`}
+                        {d > 0 ? `Overspent ${money(d)}` : `${money(-d)} under`}
                         {row.estimated && <span className="block font-normal text-muted-foreground">Before your budgets started: compared with today&apos;s amounts</span>}
                       </span>
                     );
@@ -162,7 +162,7 @@ export function OverviewChart({ data }: { data: OverviewPoint[] }) {
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <LegendRow items={[{ label: "Budgeted", color: OTHER_COLOR }, { label: "Spent", color: PRIMARY }, ...(data.some((d) => d.budgeted && d.spent > d.budgeted) ? [{ label: "Over budget", color: DANGER }] : [])]} />
+      <LegendRow items={[{ label: "Budgeted", color: OTHER_COLOR }, { label: "Spent", color: PRIMARY }, ...(data.some((d) => d.budgeted && d.spent > d.budgeted) ? [{ label: "Overspent", color: DANGER }] : [])]} />
       {data.some((d) => d.estimated) && <p className="text-[11px] text-muted-foreground">Faded months are before your budgets started, compared with today&apos;s amounts.</p>}
     </div>
   );
