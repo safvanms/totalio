@@ -1,0 +1,19 @@
+appId: in.totalio.app
+name: Sign in with email, see the dashboard, sign out
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Welcome back"
+- tapOn: "Email"
+- inputText: ${EMAIL}
+- tapOn: "Password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Dashboard"
+    timeout: 20000
+- tapOn:
+    id: "user-menu"
+- tapOn: "Sign out"
+- assertVisible: "Welcome back"

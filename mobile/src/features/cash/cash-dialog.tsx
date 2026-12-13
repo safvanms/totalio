@@ -1,0 +1,150 @@
+import * as React from "react";
+import { View } from "react-native";
+import { addDays, endOfMonth, format, startOfMonth } from "date-fns";
+import { Button, Dialog, Field, Input, Text, Textarea, toast } from "~/components/ui";
+import { DateField } from "~/components/shared/date-field";
+import { useSaveCash } from "~/hooks/use-data";
+import { useFormat } from "~/hooks/use-settings";
+import { useZodForm } from "~/hooks/use-form";
+import { errorMessage } from "~/lib/api";
+import { pluralize } from "~/lib/utils";
+import { useDialogs } from "~/stores/dialog-store";
+import { daysInRange, retentionCutoffKey, toDateKey, todayKey } from "@/lib/dates";
+import { sourceLabel } from "@/lib/sources";
+import { cashInputSchema } from "@/lib/validation";
+import { Chip, FormAlert, MoneyInput, cleanAmount, useOpenSession } from "./kit";
+import { SourcePicker } from "./source-fields";
+
+const TITLES = ["Salary", "Bonus", "Commission", "Increment", "Gift", "Other income"];
+
+function periods(): { label: string; from: string; to: string }[] {
+  const now = new Date();
+  const today = todayKey();
+  return [
+    { label: "This month", from: toDateKey(startOfMonth(now)), to: toDateKey(endOfMonth(now)) },
+    { label: "Rest of month", from: today, to: toDateKey(endOfMonth(now)) },
+    { label: "Next 7 days", from: today, to: toDateKey(addDays(now, 6)) },
+    { label: "Today only", from: today, to: today },
+  ];
+}
+
+/** "Add money" / "Edit money added" (mounted once in GlobalDialogs, opened with useDialogs().openCash). */
+export function CashDialog() {
+  const open = useDialogs((s) => s.cash.open);
+  const session = useOpenSession(open);
+  return <CashDialogBody key={session} />;
+}
+
+function CashDialogBody() {
+  const { cash: state, closeCash } = useDialogs();
+  const editing = state.entry ?? null;
+  const save = useSaveCash();
+  const { currency, money, date } = useFormat();
+  const month = periods()[0];
+  const form = useZodForm(
+    cashInputSchema,
+    editing
+      ? {
+          title: editing.title,
+          amount: String(editing.amount) as unknown as number,
+          startDate: editing.startDate,
+          endDate: editing.endDate,
+          note: editing.note ?? "",
+          sourceType: editing.sourceType ?? "CASH",
+          bankName: editing.bankName ?? "",
+        }
+      : { title: "", amount: "" as unknown as number, startDate: month.from, endDate: month.to, note: "", sourceType: "CASH", bankName: "" },
+  );
+  const e = form.errors;
+  const { title, startDate, endDate, amount, sourceType, bankName } = form.values;
+  const validRange = !!startDate && !!endDate && endDate >= startDate;
+  const days = validRange ? daysInRange(startDate, endDate) : 0;
+
+  const onSubmit = form.handleSubmit(async (v) => {
+    try {
+      await save.mutateAsync({ ...v, id: editing?.id });
+      toast.success(editing ? "Saved" : `${money(v.amount)} added to ${sourceLabel(v)}`);
+      closeCash();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  });
+
+  return (
+    <Dialog
+      open={state.open}
+      onOpenChange={(o) => !o && closeCash()}
+      title={editing ? "Edit money added" : "Add money"}
+      description="Expenses dated within this period are deducted from it on your dashboard."
+      footer={
+        <>
+          <Button variant="outline" onPress={closeCash}>
+            Cancel
+          </Button>
+          <Button loading={form.submitting} onPress={onSubmit}>
+            {editing ? "Save changes" : "Add money"}
+          </Button>
+        </>
+      }
+    >
+      <Field label="Name" error={e.title} required>
+        <Input {...form.field("title")} placeholder="e.g. Salary" maxLength={60} autoComplete="off" autoCorrect={false} />
+        <View className="flex-row flex-wrap gap-1.5" accessibilityLabel="Quick names">
+          {TITLES.map((t) => (
+            <Chip key={t} label={t} active={title === t} onPress={() => form.set("title", t)} />
+          ))}
+        </View>
+      </Field>
+      <Field label="Amount" error={e.amount} required>
+        <MoneyInput currencySymbol={currency.symbol} value={String(amount ?? "")} onChangeText={(t) => form.set("amount", cleanAmount(t) as unknown as number)} invalid={!!e.amount} />
+      </Field>
+      <View className="gap-2">
+        <Text className="text-sm font-medium">Where is it?</Text>
+        <SourcePicker
+          value={{ sourceType: sourceType === "BANK" ? "BANK" : "CASH", bankName: (bankName as string | null | undefined) ?? null }}
+          onChange={(v) => {
+            form.set("sourceType", v.sourceType);
+            form.set("bankName", v.bankName ?? "");
+          }}
+        />
+        {e.bankName ? <Text className="text-xs text-destructive">{e.bankName}</Text> : null}
+      </View>
+      <View className="gap-2">
+        <Text className="text-sm font-medium">Period</Text>
+        <View className="flex-row flex-wrap gap-1.5">
+          {periods().map((p) => (
+            <Chip
+              key={p.label}
+              label={p.label}
+              active={startDate === p.from && endDate === p.to}
+              onPress={() => {
+                form.set("startDate", p.from);
+                form.set("endDate", p.to);
+              }}
+            />
+          ))}
+        </View>
+      </View>
+      <View className="flex-row gap-3">
+        <Field label="From" error={e.startDate} required className="flex-1">
+          <DateField value={startDate} onChange={(d) => d && form.set("startDate", d)} min={retentionCutoffKey()} max={todayKey()} invalid={!!e.startDate} />
+        </Field>
+        <Field label="Until" error={e.endDate} required className="flex-1">
+          <DateField value={endDate} onChange={(d) => d && form.set("endDate", d)} min={startDate || retentionCutoffKey()} invalid={!!e.endDate} />
+        </Field>
+      </View>
+      {validRange ? (
+        <View className="-mt-1 rounded-lg bg-muted/60 px-3 py-2" accessibilityLiveRegion="polite">
+          <Text className="text-xs text-muted-foreground">
+            {Number(amount) > 0 ? <Text className="text-xs font-medium text-foreground">{money(Number(amount))}</Text> : "This money"} covers {date(startDate)}
+            {startDate !== endDate ? ` – ${date(endDate)}` : ""} ({pluralize(days, "day")}). Nothing carries over after {format(new Date(`${endDate}T00:00:00`), "d MMM")}.
+          </Text>
+        </View>
+      ) : null}
+      <Field label="Note" error={e.note}>
+        <Textarea value={(form.values.note as string | null | undefined) ?? ""} onChangeText={(t) => form.set("note", t)} placeholder="Optional" maxLength={500} />
+      </Field>
+      <FormAlert message={e.root} />
+    </Dialog>
+  );
+}

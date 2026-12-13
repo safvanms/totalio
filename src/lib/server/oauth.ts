@@ -6,7 +6,7 @@ import { prisma } from "./db";
 import { audit } from "./audit";
 import { HttpError } from "./http";
 import { createUserTx } from "./accounts";
-import { getCurrentUser, startSession, type SessionUser } from "./auth";
+import { getCurrentUser, requireUser, startSession, type SessionUser } from "./auth";
 import { getSignInPause } from "./site-controls";
 
 /*
@@ -332,6 +332,12 @@ async function exchangeAndVerify(req: Request, p: Provider, code: string, nonce:
     throw new OAuthError("oauth_failed");
   }
   if (!claims.sub || !claims.nonce || !sameString(String(claims.nonce), nonce)) throw new OAuthError("oauth_failed");
+  return toProfile(claims);
+}
+
+type IdClaims = JWTPayload & { email?: string; email_verified?: boolean | string; name?: string; nonce?: string };
+
+function toProfile(claims: IdClaims): Profile {
   const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : null;
   return {
     sub: String(claims.sub),
@@ -339,6 +345,146 @@ async function exchangeAndVerify(req: Request, p: Provider, code: string, nonce:
     emailVerified: claims.email_verified === true || claims.email_verified === "true",
     name: typeof claims.name === "string" ? claims.name.trim().slice(0, 60) : null,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile app: native "Continue with Google / Apple"                    */
+/* ------------------------------------------------------------------ */
+/*
+ * The iOS/Android app signs in with the platform's own Google / Apple sheet,
+ * which hands it an ID token. The app sends that token here; it is verified
+ * exactly like the website's (provider JWKS, issuer, audience, expiry, nonce)
+ * and then the same linking rules apply (signInWithIdentity / linkIdentity).
+ *
+ *  1. GET  /api/auth/oauth/{provider}/native   → { state, nonce }  (a 10-minute OAuthState row)
+ *  2. POST /api/auth/oauth/{provider}/native   { state, idToken, name?, mode? } → session token
+ *
+ * Audiences: the website's client ID plus the app's own client IDs
+ * (GOOGLE_IOS_CLIENT_ID, GOOGLE_ANDROID_CLIENT_ID; APPLE_BUNDLE_ID for Apple).
+ */
+
+/** Messages for the app (the website shows the same ones on /login). */
+export const OAUTH_MESSAGES: Record<string, string> = {
+  oauth_unavailable: "That sign-in option isn't set up yet.",
+  oauth_cancelled: "Sign-in was cancelled.",
+  oauth_expired: "That sign-in expired. Please try again.",
+  oauth_failed: "We couldn't complete the sign-in. Please try again.",
+  oauth_account_exists:
+    "An account with this email already exists. Sign in with your password, then connect Google or Apple in Settings → Account.",
+  oauth_no_email: "Your account didn't share a verified email address, so we couldn't sign you in.",
+  oauth_suspended: "This account has been suspended. Contact the site administrator.",
+  oauth_signups_closed: "New sign-ups are closed on this site.",
+  oauth_linked_elsewhere: "That account is already connected to a different Totalio account.",
+  oauth_not_here: "That isn't available here.",
+  oauth_paused: "Sign-ins are paused right now. Please try again later.",
+};
+
+/** Client IDs a native ID token may be issued to. */
+function nativeAudiences(id: ProviderId): string[] {
+  const list =
+    id === "google"
+      ? [env("GOOGLE_CLIENT_ID"), env("GOOGLE_IOS_CLIENT_ID"), env("GOOGLE_ANDROID_CLIENT_ID")]
+      : [env("APPLE_BUNDLE_ID"), env("APPLE_CLIENT_ID")];
+  return [...new Set(list.filter(Boolean))];
+}
+
+/** Native sign-in needs the provider's ID-token settings only (no client secret). */
+function nativeProvider(id: string) {
+  if (id !== "google" && id !== "apple") return null;
+  const audiences = nativeAudiences(id);
+  // Google needs the web client ID (the app's token is issued to it); Apple needs the app's bundle ID.
+  if (id === "google" ? !env("GOOGLE_CLIENT_ID") : !env("APPLE_BUNDLE_ID")) return null;
+  return id === "google"
+    ? {
+        id: "google" as const,
+        audiences,
+        jwksUrl: env("OAUTH_GOOGLE_JWKS_URL") || "https://www.googleapis.com/oauth2/v3/certs",
+        issuers: env("OAUTH_GOOGLE_ISSUER") ? [env("OAUTH_GOOGLE_ISSUER")] : ["https://accounts.google.com", "accounts.google.com"],
+      }
+    : { id: "apple" as const, audiences, jwksUrl: "https://appleid.apple.com/auth/keys", issuers: ["https://appleid.apple.com"] };
+}
+
+/** Which providers the app can offer (for the sign-in screen). */
+export function nativeProviders(): ProviderId[] {
+  return PROVIDERS.filter((p) => nativeProvider(p));
+}
+
+export class NativeOAuthError extends HttpError {
+  constructor(code: string) {
+    super(code === "oauth_suspended" || code === "oauth_signups_closed" || code === "oauth_paused" ? 403 : 400, OAUTH_MESSAGES[code] ?? OAUTH_MESSAGES.oauth_failed, { code });
+  }
+}
+
+/** Step 1: a one-time state + nonce for the app's sign-in sheet. */
+export async function startNativeOAuth(id: string): Promise<{ state: string; nonce: string }> {
+  const p = nativeProvider(id);
+  if (!p) throw new NativeOAuthError("oauth_unavailable");
+  const state = b64url(randomBytes(32));
+  const nonce = b64url(randomBytes(32));
+  await prisma.oAuthState.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  await prisma.oAuthState.create({
+    data: { id: state, provider: p.id, nonce, verifier: null, next: "/dashboard", mode: "native", expiresAt: new Date(Date.now() + STATE_MINUTES * 60_000) },
+  });
+  return { state, nonce };
+}
+
+const nativeInput = (input: unknown) => {
+  const b = (input ?? {}) as Record<string, unknown>;
+  const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : "");
+  return { state: str(b.state, 200), idToken: str(b.idToken, 8000), name: str(b.name, 120).trim().slice(0, 60), mode: b.mode === "link" ? "link" : "login" };
+};
+
+/**
+ * Step 2: verify the app's ID token and sign in (or connect it to the signed-in account when mode is "link").
+ * Returns the user id to start a session for (null after linking).
+ */
+export async function finishNativeOAuth(id: string, input: unknown): Promise<{ userId: string | null; provider: ProviderId }> {
+  const p = nativeProvider(id);
+  if (!p) throw new NativeOAuthError("oauth_unavailable");
+  const { state, idToken, name, mode } = nativeInput(input);
+  const row = state ? await prisma.oAuthState.findUnique({ where: { id: state } }) : null;
+  if (row) await prisma.oAuthState.delete({ where: { id: row.id } }).catch(() => {});
+  if (!row || row.provider !== p.id || row.mode !== "native" || row.expiresAt.getTime() < Date.now()) throw new NativeOAuthError("oauth_expired");
+  if (!idToken) throw new NativeOAuthError("oauth_failed");
+
+  let claims: IdClaims;
+  try {
+    ({ payload: claims } = await jwtVerify(idToken, jwks(p.jwksUrl), { issuer: p.issuers, audience: p.audiences, clockTolerance: 60 }));
+  } catch (e) {
+    console.error(`Native ${p.id} ID token rejected:`, (e as Error).message);
+    throw new NativeOAuthError("oauth_failed");
+  }
+  if (!claims.sub) throw new NativeOAuthError("oauth_failed");
+  // The nonce ties the token to this sign-in (Apple may carry its SHA-256). Google's native
+  // SDK can't always pass one: then the token must have been issued in the last 10 minutes.
+  if (claims.nonce) {
+    const n = String(claims.nonce);
+    if (!sameString(n, row.nonce) && !sameString(n, createHash("sha256").update(row.nonce).digest("hex"))) throw new NativeOAuthError("oauth_failed");
+  } else if (p.id === "apple" || !claims.iat || Date.now() / 1000 - claims.iat > STATE_MINUTES * 60) {
+    throw new NativeOAuthError("oauth_failed");
+  }
+  const profile = toProfile(claims);
+  if (!profile.name && name) profile.name = name; // Apple gives the name to the app only, the first time
+
+  if (mode === "link") {
+    const me = await requireUser();
+    if (me.isDemo || me.viaAdmin) throw new NativeOAuthError("oauth_not_here");
+    try {
+      await linkIdentity(me.id, p.id, profile);
+    } catch (e) {
+      if (e instanceof OAuthError) throw new NativeOAuthError(e.code);
+      throw e;
+    }
+    return { userId: null, provider: p.id };
+  }
+  if ((await getSignInPause()).paused) throw new NativeOAuthError("oauth_paused");
+  try {
+    return { userId: await signInWithIdentity(p.id, profile), provider: p.id };
+  } catch (e) {
+    if (e instanceof OAuthError) throw new NativeOAuthError(e.code);
+    if (e instanceof HttpError && e.status === 403) throw new NativeOAuthError("oauth_signups_closed");
+    throw e;
+  }
 }
 
 /** Returns the user to sign in, creating or linking as described at the top. */

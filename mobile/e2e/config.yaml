@@ -1,0 +1,5 @@
+# Maestro: `maestro test e2e/flows` against a dev / preview build on a simulator or device.
+# Set credentials of a throwaway test account (never a real person's):
+#   maestro test -e EMAIL=test@example.com -e PASSWORD=... e2e/flows
+flows:
+  - "flows/*"

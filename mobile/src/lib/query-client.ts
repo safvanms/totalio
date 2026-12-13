@@ -1,0 +1,56 @@
+import { AppState, Platform } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
+import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
+import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
+import { ApiRequestError } from "./api";
+import { APP_VERSION } from "./config";
+import { kv, KEYS } from "./storage";
+
+/*
+ * React Query, as on the website, plus what a phone needs:
+ *  - online/offline from NetInfo: queries pause offline and resume on reconnect;
+ *  - refetch when the app comes back to the foreground;
+ *  - the cache is saved on the device (SQLite kv), so the app opens instantly
+ *    and keeps working offline with the last data it saw (persistOptions below).
+ */
+onlineManager.setEventListener((setOnline) =>
+  NetInfo.addEventListener((s) => setOnline(s.isConnected !== false && s.isInternetReachable !== false)),
+);
+
+focusManager.setEventListener((handleFocus) => {
+  const sub = AppState.addEventListener("change", (state) => {
+    if (Platform.OS !== "web") handleFocus(state === "active");
+  });
+  return () => sub.remove();
+});
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 7 * 24 * 3_600_000, // keep for the saved cache
+      networkMode: "offlineFirst",
+      retry: (count, e) => !(e instanceof ApiRequestError && e.status >= 400 && e.status < 500) && count < 2,
+    },
+    mutations: { networkMode: "always", retry: false },
+  },
+});
+
+export const persister = createSyncStoragePersister({
+  key: KEYS.queryCache,
+  storage: { getItem: kv.get, setItem: kv.set, removeItem: kv.remove },
+  throttleTime: 2_000,
+});
+
+export const persistOptions = {
+  persister,
+  maxAge: 7 * 24 * 3_600_000,
+  buster: APP_VERSION,
+  dehydrateOptions: {
+    // Only data that loaded fine, and never one-off lookups.
+    shouldDehydrateQuery: (q: { state: { status: string }; queryKey: readonly unknown[] }) =>
+      q.state.status === "success" && !["auth-methods", "reset-token"].includes(String(q.queryKey[0])),
+  },
+};
+
+export const isOnline = () => onlineManager.isOnline();

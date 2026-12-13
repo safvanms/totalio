@@ -1,5 +1,5 @@
 import { json, readJson, route } from "@/lib/server/http";
-import { requireUser, startSession } from "@/lib/server/auth";
+import { requireUser, startSession, withToken } from "@/lib/server/auth";
 import { completePendingSignup, verifyEmailCode } from "@/lib/server/verify-email";
 import { assertSignInsOpen } from "@/lib/server/site-controls";
 
@@ -14,8 +14,8 @@ export const POST = route(async (req) => {
   if (body && typeof body === "object" && body.email) {
     await assertSignInsOpen(); // before the account is created, so the code can still be used later
     const userId = await completePendingSignup(body);
-    await startSession(userId, { method: "signup" });
-    return json({ ok: true });
+    const token = await startSession(userId, { method: "signup" });
+    return json(withToken({ ok: true }, token));
   }
   const user = await requireUser();
   await verifyEmailCode(user.id, body);

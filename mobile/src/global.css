@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* The website's colours (../src/app/globals.css), light and dark. */
+:root {
+  --background: 220 33% 98%;
+  --foreground: 224 32% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 224 32% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 224 32% 12%;
+  --primary: 243 75% 59%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 226 40% 95%;
+  --secondary-foreground: 243 40% 26%;
+  --muted: 220 24% 95%;
+  --muted-foreground: 220 10% 42%;
+  --accent: 238 70% 96%;
+  --accent-foreground: 243 60% 40%;
+  --success: 160 84% 32%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 45%;
+  --warning-foreground: 0 0% 100%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 20% 90%;
+  --input: 220 20% 87%;
+  --ring: 243 75% 59%;
+  --sidebar: 0 0% 100%;
+  --sidebar-foreground: 224 20% 30%;
+  --sidebar-accent: 238 70% 96%;
+  --sidebar-border: 220 20% 91%;
+  --chart-grid: 220 16% 92%;
+  --chart-axis: 220 10% 46%;
+}
+
+.dark:root {
+  --background: 228 28% 6%;
+  --foreground: 220 20% 94%;
+  --card: 228 20% 12%;
+  --card-foreground: 220 20% 94%;
+  --popover: 228 20% 13.5%;
+  --popover-foreground: 220 20% 94%;
+  --primary: 243 85% 68%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 228 18% 17%;
+  --secondary-foreground: 220 20% 90%;
+  --muted: 228 17% 16.5%;
+  --muted-foreground: 220 12% 64%;
+  --accent: 243 30% 20%;
+  --accent-foreground: 240 80% 86%;
+  --success: 158 64% 48%;
+  --success-foreground: 160 80% 8%;
+  --warning: 38 92% 56%;
+  --warning-foreground: 30 80% 10%;
+  --destructive: 0 72% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 228 15% 20%;
+  --input: 228 15% 24%;
+  --ring: 243 85% 68%;
+  --sidebar: 228 26% 8%;
+  --sidebar-foreground: 220 14% 76%;
+  --sidebar-accent: 243 30% 17%;
+  --sidebar-border: 228 16% 15%;
+  --chart-grid: 228 14% 19%;
+  --chart-axis: 220 10% 62%;
+}

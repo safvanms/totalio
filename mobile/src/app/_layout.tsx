@@ -1,0 +1,138 @@
+import "../global.css";
+import "~/lib/sync"; // defines the background sync task (must run at startup)
+import * as React from "react";
+import { View } from "react-native";
+import { Stack, router, useSegments } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import * as Notifications from "expo-notifications";
+import { StatusBar } from "expo-status-bar";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
+import {
+  useFonts,
+  Geist_100Thin,
+  Geist_200ExtraLight,
+  Geist_300Light,
+  Geist_400Regular,
+  Geist_500Medium,
+  Geist_600SemiBold,
+  Geist_700Bold,
+  Geist_800ExtraBold,
+  Geist_900Black,
+} from "@expo-google-fonts/geist";
+import { ThemeProvider, DarkTheme, DefaultTheme } from "expo-router";
+import { queryClient, persistOptions, persister } from "~/lib/query-client";
+import { useAuth, onSignOut } from "~/stores/auth-store";
+import { useLock, watchAppLock } from "~/stores/lock-store";
+import { on } from "~/lib/events";
+import { applyThemePreference } from "~/lib/theme-preference";
+import { useTheme } from "~/lib/theme";
+import { openFromNotification, unregisterPush } from "~/lib/notifications";
+import { unregisterBackgroundSync } from "~/lib/sync";
+import { Toaster, toast } from "~/components/ui";
+import { LockOverlay } from "~/components/layout/lock-screen";
+
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+applyThemePreference();
+
+// Signing out: this phone stops getting the account's notifications and forgets its data.
+onSignOut(async () => {
+  await unregisterPush();
+  await unregisterBackgroundSync();
+  await queryClient.cancelQueries();
+  queryClient.clear();
+  persister.removeClient();
+  useLock.setState({ locked: false });
+});
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Geist_100Thin,
+    Geist_200ExtraLight,
+    Geist_300Light,
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_600SemiBold,
+    Geist_700Bold,
+    Geist_800ExtraBold,
+    Geist_900Black,
+  });
+  const status = useAuth((s) => s.status);
+  const bootstrap = useAuth((s) => s.bootstrap);
+  const signOut = useAuth((s) => s.signOut);
+  const { dark, colors } = useTheme();
+  const lastResponse = Notifications.useLastNotificationResponse();
+
+  React.useEffect(() => {
+    void bootstrap();
+    const stopLock = watchAppLock();
+    const stopExpired = on("session-expired", () => {
+      toast.info("Your session ended. Please sign in again.");
+      void signOut({ local: true });
+    });
+    return () => {
+      stopLock();
+      stopExpired();
+    };
+  }, [bootstrap, signOut]);
+
+  React.useEffect(() => {
+    if (fontsLoaded && status !== "loading") void SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded, status]);
+
+  React.useEffect(() => {
+    if (status === "signedIn" && lastResponse) openFromNotification(lastResponse);
+  }, [status, lastResponse]);
+
+  // Signing in, out or confirming the email swaps the Stack.Protected groups; the
+  // index route's <Redirect> can fire while that swap is still settling and get
+  // dropped (a blank screen after sign-in). So on every change after launch, go to
+  // the new home explicitly once the navigator has caught up.
+  const segments = useSegments();
+  const segmentsRef = React.useRef(segments);
+  segmentsRef.current = segments;
+  const prevStatus = React.useRef(status);
+  React.useEffect(() => {
+    const prev = prevStatus.current;
+    prevStatus.current = status;
+    if (prev === status || prev === "loading" || status === "loading") return;
+    const group = status === "signedIn" ? "(app)" : status === "verify" ? "verify-email" : "(auth)";
+    const home = status === "signedIn" ? "/dashboard" : status === "verify" ? "/verify-email" : "/login";
+    const t = setTimeout(() => {
+      if (segmentsRef.current[0] !== group) router.replace(home);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [status]);
+
+  if (!fontsLoaded || status === "loading") return null;
+
+  const navTheme = {
+    ...(dark ? DarkTheme : DefaultTheme),
+    colors: { ...(dark ? DarkTheme : DefaultTheme).colors, background: colors.background, card: colors.card, text: colors.foreground, border: colors.border, primary: colors.primary },
+  };
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+        <ThemeProvider value={navTheme}>
+          <View className={dark ? "dark flex-1 bg-background" : "flex-1 bg-background"}>
+            <StatusBar style={dark ? "light" : "dark"} />
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+              <Stack.Protected guard={status === "signedIn"}>
+                <Stack.Screen name="(app)" />
+              </Stack.Protected>
+              <Stack.Protected guard={status === "verify"}>
+                <Stack.Screen name="verify-email" />
+              </Stack.Protected>
+              <Stack.Protected guard={status === "signedOut"}>
+                <Stack.Screen name="(auth)" />
+              </Stack.Protected>
+            </Stack>
+            <LockOverlay />
+            <Toaster />
+          </View>
+        </ThemeProvider>
+      </PersistQueryClientProvider>
+    </GestureHandlerRootView>
+  );
+}

@@ -63,6 +63,7 @@ model User {
   emailCodes     EmailCode[]
   vault          Vault?
   budgets        Budget[]
+  pushDevices    PushDevice[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -497,6 +498,26 @@ model Vault {
   migratedAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+}
+
+/// A phone or tablet running the mobile app that can receive push notifications (Expo push service).
+/// Registered after sign-in, removed on sign-out or when the push service reports the token is gone.
+model PushDevice {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Expo push token, "ExponentPushToken[…]"
+  token      String   @unique
+  /// "ios" | "android"
+  platform   String
+  /// JSON { budget, plan, account }: which kinds of notification this device wants (all on by default)
+  prefs      String   @default("{}")
+  appVersion String?
+  createdAt  DateTime @default(now())
+  /// Last time the app checked in from this device
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 /// A monthly spending limit for one category, or for all spending (categoryId null).

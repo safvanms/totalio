@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { conflict, HttpError } from "./http";
 import { dummyHash, hashPassword, verifyPassword } from "./password";
-import { endOtherSessions, endSession, startSession, type SessionUser } from "./auth";
+import { endOtherSessions, endSession, startSession, withToken, type SessionUser } from "./auth";
 import { audit, quote } from "./audit";
 import { assertSignInsOpen } from "./site-controls";
 import { changePasswordSchema, deleteAccountSchema, loginSchema, nameSchema, signupSchema } from "@/lib/validation";
@@ -53,7 +53,7 @@ export async function createUserTx(
 }
 
 /** Email + password sign-up; signs the new account in. */
-export async function signup(input: unknown): Promise<(SessionUser & { claimed: number }) | { pending: true; email: string; retryIn: number }> {
+export async function signup(input: unknown): Promise<(SessionUser & { claimed: number; token?: string }) | { pending: true; email: string; retryIn: number }> {
   const data = signupSchema.parse(input);
   await assertSignInsOpen();
   const passwordHash = await hashPassword(data.password);
@@ -71,10 +71,10 @@ export async function signup(input: unknown): Promise<(SessionUser & { claimed: 
 
   // Email can't be sent on this server: create the account straight away.
   const result = await prisma.$transaction((tx) => createUserTx(tx, { email: data.email, name: data.name, passwordHash }));
-  await startSession(result.user.id, { method: "signup" });
+  const token = await startSession(result.user.id, { method: "signup" });
   await audit({ userId: result.user.id, actor: "user", action: "auth.signup", summary: "Created the account with email and password" });
   const u = result.user;
-  return { id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed };
+  return withToken({ id: u.id, email: u.email, name: u.name, viaAdmin: false, isDemo: false, claimed: result.claimed }, token);
 }
 
 const INVALID = "Incorrect email or password.";
@@ -88,7 +88,7 @@ async function checkPassword(password: string, hash: string | null): Promise<boo
   return verifyPassword(password, hash);
 }
 
-export async function login(input: unknown): Promise<SessionUser> {
+export async function login(input: unknown): Promise<SessionUser & { token?: string }> {
   const { email, password } = loginSchema.parse(input);
   await assertSignInsOpen();
   const user = await prisma.user.findUnique({ where: { email } });
@@ -135,9 +135,9 @@ export async function login(input: unknown): Promise<SessionUser> {
   if (user.failedLogins || user.lockedUntil) {
     await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
   }
-  await startSession(user.id, { method: "password" });
+  const token = await startSession(user.id, { method: "password" });
   await audit({ userId: user.id, actor: "user", action: "auth.login", summary: "Signed in with email and password" });
-  return { id: user.id, email: user.email, name: user.name, viaAdmin: false, isDemo: user.isDemo };
+  return withToken({ id: user.id, email: user.email, name: user.name, viaAdmin: false, isDemo: user.isDemo }, token);
 }
 
 export async function updateName(user: SessionUser, input: unknown): Promise<SessionUser> {

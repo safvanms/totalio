@@ -1,0 +1,511 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { api, errorMessage, qs } from "~/lib/api";
+import { toast } from "~/components/ui/toast";
+import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue } from "~/lib/outbox";
+import { isOnline } from "~/lib/query-client";
+import { useUiStore } from "~/stores/ui-store";
+import type { BudgetInput, CashInput, CategoryInput, ExpenseInput, LoanInput, Backup } from "@/lib/validation";
+import type { Budget, CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
+import { normalizeSource } from "@/lib/sources";
+import { roundMoney } from "@/lib/money";
+
+/*
+ * The website's data hooks (src/hooks/use-data.ts), against the same API, with
+ * the same query keys and the same instant cache updates. On the phone, writes
+ * to expenses, money, borrow/lend and budgets also work offline: they're queued
+ * (lib/outbox.ts) and shown at once with a temporary id, then sent when online.
+ *
+ * End-to-end encrypted accounts (Totalio Business vault) are opened on the
+ * website; the app shows a notice instead (components/shared/vault-notice).
+ */
+
+const toPoint = (e: Expense): ExpensePoint => ({
+  id: e.id,
+  categoryId: e.categoryId,
+  particular: e.particular,
+  amount: e.amount,
+  expenseDate: e.expenseDate,
+  sourceType: e.sourceType,
+  bankName: e.bankName,
+});
+const inRangeKey = (key: readonly unknown[], date: string) => {
+  const [, from, to] = key as [string, string | null, string | null];
+  return (!from || date >= from) && (!to || date <= to);
+};
+const cents = (n: number) => Math.round(n * 100);
+
+function patchCategory(qc: QueryClient, saved: Category) {
+  qc.setQueryData<Category[]>(keys.categories, (list) => {
+    if (!list) return list;
+    const old = list.find((c) => c.id === saved.id);
+    if (!old) return [...list, saved];
+    return list.map((c) => (c.id === saved.id ? { ...saved, total: old.total, expenseCount: old.expenseCount, dependentIds: old.dependentIds } : c));
+  });
+}
+
+function patchPoints(qc: QueryClient, saved: Expense[]) {
+  const ids = new Set(saved.map((e) => e.id));
+  for (const [key, list] of qc.getQueriesData<ExpensePoint[]>({ queryKey: ["points"] })) {
+    if (!list) continue;
+    const next = list.filter((p) => !ids.has(p.id));
+    for (const e of saved) if (inRangeKey(key, e.expenseDate)) next.push(toPoint(e));
+    next.sort((a, b) => a.expenseDate.localeCompare(b.expenseDate));
+    qc.setQueryData(key, next);
+  }
+  for (const e of saved) {
+    if (qc.getQueryData(["expense", e.id])) qc.setQueryData(["expense", e.id], e);
+    qc.setQueriesData<Paginated<Expense>>({ queryKey: ["expenses"] }, (page) =>
+      page && page.items.some((x) => x.id === e.id)
+        ? {
+            ...page,
+            items: page.items.map((x) => (x.id === e.id ? e : x)),
+            sum: (cents(page.sum) - cents(page.items.find((x) => x.id === e.id)!.amount) + cents(e.amount)) / 100,
+          }
+        : page,
+    );
+  }
+}
+
+/** Offline: new rows go to the top of the first page of every cached list too. */
+function prependToLists(qc: QueryClient, rows: Expense[]) {
+  qc.setQueriesData<Paginated<Expense>>({ queryKey: ["expenses"] }, (page) =>
+    page && page.page === 1
+      ? { ...page, items: [...rows, ...page.items].slice(0, page.pageSize), total: page.total + rows.length, sum: (cents(page.sum) + rows.reduce((t, r) => t + cents(r.amount), 0)) / 100 }
+      : page,
+  );
+}
+
+async function removeExpenses(qc: QueryClient, ids: string[]) {
+  const gone = new Set(ids);
+  await Promise.all([qc.cancelQueries({ queryKey: ["points"] }), qc.cancelQueries({ queryKey: ["expenses"] })]);
+  const before = [...qc.getQueriesData({ queryKey: ["points"] }), ...qc.getQueriesData({ queryKey: ["expenses"] })];
+  qc.setQueriesData<ExpensePoint[]>({ queryKey: ["points"] }, (list) => list?.filter((p) => !gone.has(p.id)));
+  qc.setQueriesData<Paginated<Expense>>({ queryKey: ["expenses"] }, (page) => {
+    if (!page) return page;
+    const removed = page.items.filter((x) => gone.has(x.id));
+    if (!removed.length) return page;
+    return {
+      ...page,
+      items: page.items.filter((x) => !gone.has(x.id)),
+      total: Math.max(0, page.total - removed.length),
+      sum: (cents(page.sum) - removed.reduce((t, x) => t + cents(x.amount), 0)) / 100,
+    };
+  });
+  return () => before.forEach(([key, data]) => qc.setQueryData(key, data));
+}
+
+/** An expense as it will look once saved (offline stand-in). */
+function localExpense(input: ExpenseInput, id = newLocalId(), base?: Expense): Expense {
+  const now = new Date().toISOString();
+  const src = normalizeSource(input.sourceType ?? base?.sourceType, input.bankName ?? base?.bankName);
+  return {
+    id,
+    categoryId: String(input.categoryId ?? base?.categoryId ?? ""),
+    particular: String(input.particular ?? base?.particular ?? "").trim(),
+    amount: roundMoney(Number(input.amount ?? base?.amount ?? 0)),
+    expenseDate: String(input.expenseDate ?? base?.expenseDate ?? now.slice(0, 10)),
+    description: (input.description ?? base?.description ?? null) || null,
+    notes: (input.notes ?? base?.notes ?? null) || null,
+    sourceType: src.sourceType,
+    bankName: src.bankName,
+    createdAt: base?.createdAt ?? now,
+    updatedAt: now,
+  };
+}
+
+export const keys = {
+  categories: ["categories"] as const,
+  category: (id: string) => ["categories", id] as const,
+  points: (range: DateRange) => ["points", range.from, range.to] as const,
+  expenses: (params: object) => ["expenses", params] as const,
+  expense: (id: string) => ["expense", id] as const,
+  settings: ["settings"] as const,
+  cash: ["cash"] as const,
+  loans: ["loans"] as const,
+  budgets: ["budgets"] as const,
+};
+
+/* Queries ------------------------------------------------------------- */
+
+export function useCategories() {
+  return useQuery({ queryKey: keys.categories, queryFn: () => api<Category[]>("/api/categories") });
+}
+
+export function useCategory(id: string | null) {
+  return useQuery({ queryKey: keys.category(id ?? ""), queryFn: () => api<Category>(`/api/categories/${id}`), enabled: !!id });
+}
+
+export function useExpensePoints(range: DateRange, opts: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: keys.points(range),
+    queryFn: () => api<ExpensePoint[]>(`/api/data${qs({ from: range.from, to: range.to })}`),
+    placeholderData: keepPreviousData,
+    enabled: opts.enabled ?? true,
+  });
+}
+
+export interface ExpenseQuery {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  categoryIds?: string[];
+  from?: string | null;
+  to?: string | null;
+  min?: number | null;
+  max?: number | null;
+  sort?: "expenseDate" | "amount" | "particular" | "category" | "createdAt";
+  order?: "asc" | "desc";
+}
+
+export function expenseQueryString(q: ExpenseQuery) {
+  return qs({
+    page: q.page,
+    pageSize: q.pageSize,
+    q: q.q,
+    categoryIds: q.categoryIds,
+    from: q.from,
+    to: q.to,
+    min: q.min ?? undefined,
+    max: q.max ?? undefined,
+    sort: q.sort,
+    order: q.order,
+  });
+}
+
+export function useExpenses(q: ExpenseQuery) {
+  return useQuery({ queryKey: keys.expenses(q), queryFn: () => api<Paginated<Expense>>(`/api/expenses${expenseQueryString(q)}`), placeholderData: keepPreviousData });
+}
+
+export function useExpense(id: string | null) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.expense(id ?? ""),
+    queryFn: () => api<Expense>(`/api/expenses/${id}`),
+    enabled: !!id && !isLocalId(id),
+    // A row still waiting to sync: show what the lists hold.
+    initialData: () => {
+      if (!id) return undefined;
+      for (const [, page] of qc.getQueriesData<Paginated<Expense>>({ queryKey: ["expenses"] })) {
+        const hit = page?.items.find((e) => e.id === id);
+        if (hit) return hit;
+      }
+      return undefined;
+    },
+  });
+}
+
+export function useSettingsQuery() {
+  return useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>("/api/settings"), staleTime: 5 * 60_000 });
+}
+
+/* Mutations ----------------------------------------------------------- */
+
+function useInvalidateAll() {
+  const qc = useQueryClient();
+  return () =>
+    isOnline()
+      ? Promise.all([
+          qc.invalidateQueries({ queryKey: ["categories"] }),
+          qc.invalidateQueries({ queryKey: ["budgets"] }),
+          qc.invalidateQueries({ queryKey: ["points"] }),
+          qc.invalidateQueries({ queryKey: ["expenses"] }),
+          qc.invalidateQueries({ queryKey: ["expense"] }),
+          qc.invalidateQueries({ queryKey: ["billing"] }),
+        ])
+      : Promise.resolve([]);
+}
+
+const offlineNote = () => (isOnline() ? undefined : "Saved on this phone. It will sync when you're back online.");
+
+export function useCreateCategory() {
+  const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CategoryInput) => api<Category>("/api/categories", { method: "POST", json: input }),
+    onSuccess: (c) => {
+      patchCategory(qc, c);
+      toast.success(`Category "${c.name}" created`);
+      void invalidate();
+    },
+  });
+}
+
+export function useUpdateCategory() {
+  const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: Partial<CategoryInput> }) => api<Category>(`/api/categories/${id}`, { method: "PATCH", json: input }),
+    onSuccess: (c) => {
+      patchCategory(qc, c);
+      toast.success(`Category "${c.name}" saved`);
+      void invalidate();
+    },
+  });
+}
+
+export function useDeleteCategory() {
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: (c: Pick<Category, "id" | "name">) => api(`/api/categories/${c.id}`, { method: "DELETE" }).then(() => c),
+    onSuccess: (c) => {
+      toast.success(`Category "${c.name}" deleted`);
+      void invalidate();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useCreateExpenses() {
+  const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (rows: ExpenseInput[]) =>
+      sendOrQueue<Expense[]>(
+        {
+          method: "POST",
+          path: "/api/expenses",
+          json: rows.length === 1 ? rows[0] : { expenses: rows },
+          label: rows.length === 1 ? `Add "${rows[0].particular}"` : `Add ${rows.length} expenses`,
+        },
+        () => rows.map((r) => localExpense(r)),
+      ),
+    onSuccess: (rows) => {
+      patchPoints(qc, rows);
+      if (rows.some((r) => isLocalId(r.id))) prependToLists(qc, rows);
+      toast.success(rows.length === 1 ? `Added "${rows[0].particular}"` : `Added ${rows.length} expenses`, { description: offlineNote() });
+      void invalidate();
+    },
+  });
+}
+
+export function useUpdateExpense() {
+  const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: Partial<ExpenseInput> }) =>
+      sendOrQueue<Expense>(
+        { method: "PATCH", path: `/api/expenses/${id}`, json: input, label: `Edit "${input.particular ?? "expense"}"` },
+        () => localExpense(input as ExpenseInput, id, qc.getQueryData<Expense>(keys.expense(id))),
+      ),
+    onSuccess: (saved) => {
+      patchPoints(qc, [saved]);
+      toast.success("Expense updated", { description: offlineNote() });
+      void invalidate();
+    },
+  });
+}
+
+export function useDeleteExpenses() {
+  const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      if (!isOnline() || ids.some(isLocalId)) {
+        enqueueExpenseDelete(ids);
+        return { deleted: ids.length };
+      }
+      return api<{ deleted: number }>("/api/expenses", { method: "DELETE", json: { ids } });
+    },
+    onMutate: (ids) => removeExpenses(qc, ids),
+    onSuccess: ({ deleted }) => {
+      toast.success(deleted === 1 ? "Expense deleted" : `${deleted} expenses deleted`, { description: offlineNote() });
+      void invalidate();
+    },
+    onError: (e, _ids, restore) => {
+      restore?.();
+      toast.error(errorMessage(e));
+    },
+  });
+}
+
+export function useSaveSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (s: Settings) => api<Settings>("/api/settings", { method: "PUT", json: s }),
+    onSuccess: (s) => {
+      qc.setQueryData(keys.settings, s);
+      useUiStore.getState().resetRanges();
+      toast.success("Settings saved");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export type DataActionResult = {
+  mode?: "replace" | "merge";
+  categories?: number;
+  expenses?: number;
+  settings?: boolean;
+  categoriesCreated?: number;
+  categoriesMatched?: number;
+  expensesSkipped?: number;
+  olderLeftOut?: number;
+};
+
+export function useDataAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { action: "restore" | "merge"; backup: unknown } | { action: "sample" } | { action: "clear" }) =>
+      api<DataActionResult>("/api/backup", { method: "POST", json: body, timeoutMs: 90_000 }),
+    onSuccess: () => void qc.invalidateQueries(),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Borrowing & lending ------------------------------------------------- */
+
+export function useLoans() {
+  return useQuery({ queryKey: keys.loans, queryFn: () => api<LoanEntry[]>("/api/loans") });
+}
+
+function localLoan(input: LoanInput, id = newLocalId()): LoanEntry {
+  const now = new Date().toISOString();
+  const amount = roundMoney(Number(input.amount ?? 0));
+  const repaid = roundMoney(Number(input.repaid ?? 0));
+  return {
+    id,
+    type: input.type,
+    person: String(input.person ?? "").trim(),
+    amount,
+    repaid,
+    outstanding: Math.max(0, roundMoney(amount - repaid)),
+    settled: amount > 0 && repaid >= amount,
+    loanDate: String(input.loanDate ?? now.slice(0, 10)),
+    dueDate: (input.dueDate as string | null | undefined) ?? null,
+    note: (input.note as string | null | undefined) ?? null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function useSaveLoan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: LoanInput & { id?: string }) =>
+      sendOrQueue<LoanEntry>(
+        id
+          ? { method: "PATCH", path: `/api/loans/${id}`, json: input, label: `Edit entry for ${input.person}` }
+          : { method: "POST", path: "/api/loans", json: input, label: `${input.type === "LENT" ? "Lent to" : "Borrowed from"} ${input.person}` },
+        () => {
+          const row = localLoan(input as LoanInput, id);
+          qc.setQueryData<LoanEntry[]>(keys.loans, (list) => (list ? [row, ...list.filter((l) => l.id !== row.id)] : [row]));
+          return row;
+        },
+      ),
+    onSuccess: () => void (isOnline() && qc.invalidateQueries({ queryKey: keys.loans })),
+  });
+}
+
+export function useDeleteLoan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      sendOrQueue({ method: "DELETE", path: `/api/loans/${id}`, label: "Delete a borrow/lend entry" }, () => {
+        qc.setQueryData<LoanEntry[]>(keys.loans, (list) => list?.filter((l) => l.id !== id));
+        return { ok: true };
+      }),
+    onSuccess: () => void (isOnline() && qc.invalidateQueries({ queryKey: keys.loans })),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Budgets ------------------------------------------------------------- */
+
+export function useBudgets() {
+  return useQuery({ queryKey: keys.budgets, queryFn: () => api<Budget[]>("/api/budgets") });
+}
+
+export function useSaveBudget() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: BudgetInput & { id?: string }) =>
+      sendOrQueue<Budget>(
+        id ? { method: "PATCH", path: `/api/budgets/${id}`, json: input, label: "Edit a budget" } : { method: "POST", path: "/api/budgets", json: input, label: "Set a budget" },
+        () => {
+          const now = new Date().toISOString();
+          return {
+            id: id ?? newLocalId(),
+            categoryId: (input.categoryId as string | null | undefined) || null,
+            amount: roundMoney(Number(input.amount)),
+            startDate: String(input.startDate ?? now.slice(0, 10)),
+            alertAt: Number(input.alertAt ?? 80),
+            rollover: !!input.rollover,
+            note: (input.note as string | null | undefined) ?? null,
+            createdAt: now,
+            updatedAt: now,
+          };
+        },
+      ),
+    onSuccess: (saved) => {
+      qc.setQueryData<Budget[]>(keys.budgets, (list) => (list ? [...list.filter((b) => b.id !== saved.id), saved] : list));
+      if (isOnline()) void qc.invalidateQueries({ queryKey: keys.budgets });
+    },
+  });
+}
+
+export function useDeleteBudget() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => sendOrQueue({ method: "DELETE", path: `/api/budgets/${id}`, label: "Delete a budget" }, () => ({ ok: true })).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<Budget[]>(keys.budgets, (list) => list?.filter((b) => b.id !== id));
+      if (isOnline()) void qc.invalidateQueries({ queryKey: keys.budgets });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Cash in hand ------------------------------------------------------- */
+
+export function useCash() {
+  return useQuery({ queryKey: keys.cash, queryFn: () => api<CashEntry[]>("/api/cash") });
+}
+
+export function useSaveCash() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: CashInput & { id?: string }) =>
+      sendOrQueue<CashEntry>(
+        id ? { method: "PATCH", path: `/api/cash/${id}`, json: input, label: `Edit "${input.title}"` } : { method: "POST", path: "/api/cash", json: input, label: `Add money "${input.title}"` },
+        () => {
+          const now = new Date().toISOString();
+          const src = normalizeSource(input.sourceType, input.bankName);
+          const row: CashEntry = {
+            id: id ?? newLocalId(),
+            title: String(input.title ?? "").trim(),
+            amount: roundMoney(Number(input.amount)),
+            startDate: String(input.startDate),
+            endDate: String(input.endDate ?? input.startDate),
+            note: (input.note as string | null | undefined) ?? null,
+            sourceType: src.sourceType,
+            bankName: src.bankName,
+            createdAt: now,
+            updatedAt: now,
+          };
+          qc.setQueryData<CashEntry[]>(keys.cash, (list) => (list ? [row, ...list.filter((c) => c.id !== row.id)] : [row]));
+          return row;
+        },
+      ),
+    onSuccess: () => {
+      if (isOnline()) void Promise.all([qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]);
+    },
+  });
+}
+
+export function useDeleteCash() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      sendOrQueue({ method: "DELETE", path: `/api/cash/${id}`, label: "Delete a money entry" }, () => {
+        qc.setQueryData<CashEntry[]>(keys.cash, (list) => list?.filter((c) => c.id !== id));
+        return { ok: true };
+      }),
+    onSuccess: () => void (isOnline() && qc.invalidateQueries({ queryKey: keys.cash })),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Exports ------------------------------------------------------------- */
+
+export const fetchBackup = () => api<Backup>("/api/backup", { timeoutMs: 90_000 });
+export const fetchExpenseRows = (q: ExpenseQuery) => api<Expense[]>(`/api/expenses/export${expenseQueryString(q)}`, { timeoutMs: 90_000 });

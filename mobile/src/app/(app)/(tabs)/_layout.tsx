@@ -1,0 +1,43 @@
+import * as React from "react";
+import { View } from "react-native";
+import { Tabs } from "expo-router/js-tabs";
+import { useSegments } from "expo-router";
+import { AppHeader } from "~/components/layout/app-header";
+import { AddFab, GlassTabBar } from "~/components/layout/tab-bar";
+import { useDialogs } from "~/stores/dialog-store";
+import { useAddExpenses } from "~/hooks/use-add-expenses";
+import { useCategories } from "~/hooks/use-data";
+import { useTerms } from "~/hooks/use-terms";
+import { useUiStore } from "~/stores/ui-store";
+
+/** The five tabs (Dashboard, Account, Expenses, Categories, Reports), header and floating +, as on the website's phone layout. */
+export default function TabsLayout() {
+  const segments = useSegments();
+  const tab = segments[segments.length - 1] ?? "dashboard";
+  const { openCash, openCategory } = useDialogs();
+  const addExpenses = useAddExpenses();
+  const { isPending } = useCategories();
+  const t = useTerms();
+  const setCompact = useUiStore((s) => s.setCompactBar);
+  React.useEffect(() => setCompact(false), [tab, setCompact]);
+
+  const action =
+    tab === "cash"
+      ? { label: "Add Money", run: () => openCash() }
+      : tab === "categories"
+        ? { label: `Add ${t.Category}`, run: () => openCategory({ type: "NORMAL" }) }
+        : { label: "Add Expenses", run: () => addExpenses() };
+
+  return (
+    <View className="flex-1 bg-background">
+      <Tabs tabBar={(props) => <GlassTabBar {...props} />} screenOptions={{ header: () => <AppHeader />, sceneStyle: { backgroundColor: "transparent" } }}>
+        <Tabs.Screen name="dashboard" />
+        <Tabs.Screen name="cash" />
+        <Tabs.Screen name="expenses" />
+        <Tabs.Screen name="categories" />
+        <Tabs.Screen name="reports" />
+      </Tabs>
+      <AddFab tab={tab} label={action.label} onPress={action.run} disabled={isPending} />
+    </View>
+  );
+}

@@ -30,6 +30,36 @@ export interface SessionUser {
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/*
+ * Mobile apps (iOS / Android, mobile/ in this repo) use the same sessions as the
+ * website, but carry the token in an `Authorization: Bearer` header instead of a
+ * cookie. They identify themselves with `X-Totalio-Client: mobile/<version>` so
+ * sign-in responses return the token in the JSON body (kept in the device's
+ * secure keychain/keystore) instead of setting a cookie. A browser page can't
+ * send that header cross-site without a CORS preflight, which this API never allows.
+ */
+export const CLIENT_HEADER = "x-totalio-client";
+const BEARER_RE = /^Bearer\s+([A-Za-z0-9_-]{20,100})$/;
+
+/** True when this request comes from the Totalio mobile app. */
+export async function isMobileClient(): Promise<boolean> {
+  return /^mobile\b/i.test((await headers()).get(CLIENT_HEADER) ?? "");
+}
+
+/** The session token of this request: the mobile app's bearer token, else the website's cookie. */
+async function requestToken(): Promise<{ token: string; bearer: boolean } | null> {
+  const auth = (await headers()).get("authorization");
+  const m = auth ? BEARER_RE.exec(auth.trim()) : null;
+  if (m) return { token: m[1], bearer: true };
+  const cookie = (await cookies()).get(SESSION_COOKIE)?.value;
+  return cookie ? { token: cookie, bearer: false } : null;
+}
+
+/** Adds the new session token to a sign-in response for the mobile app (startSession returns it only there). */
+export function withToken<T extends object>(body: T, token: string | undefined): T & { token?: string } {
+  return token ? { ...body, token } : body;
+}
+
 export function cookieOptions(expires: Date) {
   return {
     httpOnly: true,
@@ -64,14 +94,15 @@ export function requestPlace(h: Headers) {
   };
 }
 
-/**
- * Creates a session row and sets the cookie. `viaAdmin` sessions (the admin
- * opening someone's account) are short-lived and don't count as a sign-in.
- */
 /** How a session started (shown to the admin on the user's devices). */
 export type SignInMethod = "password" | "signup" | "google" | "apple" | "reset" | "demo" | "admin";
 
-export async function startSession(userId: string, opts: { viaAdmin?: boolean; method?: SignInMethod } = {}) {
+/**
+ * Creates a session row and sets the cookie. `viaAdmin` sessions (the admin
+ * opening someone's account) are short-lived and don't count as a sign-in.
+ * The mobile app gets no cookie: the token is returned instead (undefined for the website).
+ */
+export async function startSession(userId: string, opts: { viaAdmin?: boolean; method?: SignInMethod } = {}): Promise<string | undefined> {
   // Admin paused sign-ins: no new sessions (the admin's "Open their account" and the demo of someone already signed in still work).
   if (!opts.viaAdmin && opts.method !== "demo") await (await import("./site-controls")).assertSignInsOpen();
   const token = randomBytes(32).toString("base64url");
@@ -91,15 +122,16 @@ export async function startSession(userId: string, opts: { viaAdmin?: boolean; m
         data: { lastLoginAt: new Date(), lastLoginIp: place.ip, lastLoginCountry: place.country, lastLoginRegion: place.region, lastLoginCity: place.city },
       }),
     ]);
+  if (!opts.viaAdmin && (await isMobileClient())) return token;
   (await cookies()).set(SESSION_COOKIE, token, cookieOptions(expiresAt));
+  return undefined;
 }
 
 /** Ends the current session (if any) and clears the cookie. */
 export async function endSession() {
-  const jar = await cookies();
-  const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) await prisma.session.deleteMany({ where: { tokenHash: sha256(token) } });
-  jar.delete(SESSION_COOKIE);
+  const current = await requestToken();
+  if (current) await prisma.session.deleteMany({ where: { tokenHash: sha256(current.token) } });
+  if (!current?.bearer) (await cookies()).delete(SESSION_COOKIE);
 }
 
 /**
@@ -107,9 +139,9 @@ export async function endSession() {
  * Expired sessions are removed; active ones are renewed (sliding expiry).
  */
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
-  const jar = await cookies();
-  const token = jar.get(SESSION_COOKIE)?.value;
-  if (!token || token.length > 100) return null;
+  const current = await requestToken();
+  const token = current?.token;
+  if (!current || !token || token.length > 100) return null;
   const session = await prisma.session.findUnique({
     where: { tokenHash: sha256(token) },
     include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true, createdAt: true, emailPending: true, demoPromptSeenAt: true } } },
@@ -122,10 +154,13 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!session.viaAdmin && session.expiresAt.getTime() - Date.now() < RENEW_WITHIN_DAYS * 86_400_000) {
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
     await prisma.session.update({ where: { id: session.id }, data: { expiresAt } }).catch(() => {});
-    try {
-      jar.set(SESSION_COOKIE, token, cookieOptions(expiresAt));
-    } catch {
-      /* cookies are read-only while rendering a page; the API will renew it */
+    // The mobile app keeps its token as it is; only the website's cookie needs the new expiry.
+    if (!current.bearer) {
+      try {
+        (await cookies()).set(SESSION_COOKIE, token, cookieOptions(expiresAt));
+      } catch {
+        /* cookies are read-only while rendering a page; the API will renew it */
+      }
     }
   }
   const { id, email, name, isDemo, createdAt, emailPending, demoPromptSeenAt } = session.user;
@@ -166,7 +201,7 @@ export function authedRoute<C = unknown>(fn: (req: Request, ctx: C, user: Sessio
 
 /** Sign out everywhere except (optionally) the current session. */
 export async function endOtherSessions(userId: string) {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const token = (await requestToken())?.token;
   await prisma.session.deleteMany({
     where: { userId, ...(token ? { NOT: { tokenHash: sha256(token) } } : {}) },
   });

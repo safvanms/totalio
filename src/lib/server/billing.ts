@@ -286,6 +286,13 @@ async function applyPayment(orderId: string, payment: RzpPayment, source: "check
     await tx.user.update({ where: { id: userId }, data: { paidUntil } });
     return paidUntil;
   }).then(async (end) => {
+    // Mobile app: confirm on the person's phones (after the response; never fails the payment).
+    try {
+      const { after } = await import("next/server");
+      after(() => import("./push-alerts").then((m) => m.paymentPush(userId, end)));
+    } catch {
+      /* outside a request (scripts): skip the notification */
+    }
     await audit({
       userId,
       actor: source === "webhook" ? "system" : "user",

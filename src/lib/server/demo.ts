@@ -29,7 +29,8 @@ async function purgeExpiredDemos() {
   for (const { id } of old) await purgeUser(id).catch(() => {});
 }
 
-export async function startDemo(user: SessionUser) {
+/** Returns the demo session token for the mobile app (which keeps its own token aside itself). */
+export async function startDemo(user: SessionUser): Promise<string | undefined> {
   if (user.isDemo) throw new HttpError(409, "You're already in the demo.");
   await purgeExpiredDemos();
 
@@ -50,7 +51,7 @@ export async function startDemo(user: SessionUser) {
     // Same lifetime as the demo; the real session row itself is untouched.
     jar.set(RETURN_COOKIE, ownToken, cookieOptions(new Date(Date.now() + DEMO_HOURS * 3_600_000)));
   }
-  await startSession(demo.id, { method: "demo" });
+  return startSession(demo.id, { method: "demo" });
 }
 
 /** Deletes the demo account and puts the visitor back into their own account. */

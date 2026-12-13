@@ -1,0 +1,133 @@
+import { create } from "zustand";
+import * as Crypto from "expo-crypto";
+import { api, ApiRequestError } from "./api";
+import { emit } from "./events";
+import { isOnline } from "./query-client";
+import { kv, KEYS } from "./storage";
+
+/*
+ * Offline writes. When the phone is offline, adding/editing/deleting expenses,
+ * money, borrow/lend entries and budgets is saved here and sent in order once
+ * it's back online (on reconnect, on app start, and by the background task).
+ *
+ * A write is only queued when the device is known to be offline *before*
+ * sending, so a request that may have reached the server is never sent twice.
+ * New rows get a temporary "local_…" id; editing or deleting such a row before
+ * it's sent changes or drops the queued create instead of calling the server.
+ */
+
+export interface OutboxItem {
+  id: string;
+  method: "POST" | "PATCH" | "PUT" | "DELETE";
+  path: string;
+  json?: unknown;
+  /** Shown in the "waiting to sync" list, e.g. 'Add "Lunch"' */
+  label: string;
+  /** The temporary id this create stands for */
+  localId?: string;
+  createdAt: string;
+  attempts: number;
+}
+
+export interface OutboxFailure {
+  label: string;
+  error: string;
+  at: string;
+}
+
+interface OutboxState {
+  items: OutboxItem[];
+  failures: OutboxFailure[];
+  syncing: boolean;
+  clearFailures: () => void;
+}
+
+export const useOutbox = create<OutboxState>()(() => ({
+  items: kv.getJSON<OutboxItem[]>(KEYS.outbox, []),
+  failures: [],
+  syncing: false,
+  clearFailures: () => useOutbox.setState({ failures: [] }),
+}));
+
+const save = (items: OutboxItem[]) => {
+  kv.setJSON(KEYS.outbox, items);
+  useOutbox.setState({ items });
+};
+
+export const isLocalId = (id: string | null | undefined) => !!id && id.startsWith("local_");
+export const newLocalId = () => `local_${Crypto.randomUUID().replace(/-/g, "")}`;
+
+export function enqueue(item: Omit<OutboxItem, "id" | "createdAt" | "attempts">) {
+  const items = useOutbox.getState().items;
+  // Edits/deletes of a row that isn't on the server yet act on its queued create.
+  const target = item.path.match(/\/(local_[a-z0-9]+)$/)?.[1];
+  if (target) {
+    const create = items.find((i) => i.localId === target);
+    if (create) {
+      if (item.method === "DELETE") return save(items.filter((i) => i !== create));
+      return save(items.map((i) => (i === create ? { ...i, json: { ...(i.json as object), ...(item.json as object) } } : i)));
+    }
+  }
+  save([...items, { ...item, id: Crypto.randomUUID(), createdAt: new Date().toISOString(), attempts: 0 }]);
+}
+
+/** Bulk delete of expenses: local ids are dropped from the queue, the rest are sent. */
+export function enqueueExpenseDelete(ids: string[]) {
+  const local = ids.filter(isLocalId);
+  const remote = ids.filter((id) => !isLocalId(id));
+  if (local.length) save(useOutbox.getState().items.filter((i) => !i.localId || !local.includes(i.localId)));
+  if (remote.length) enqueue({ method: "DELETE", path: "/api/expenses", json: { ids: remote }, label: `Delete ${remote.length} expense${remote.length === 1 ? "" : "s"}` });
+}
+
+/**
+ * Runs a write now when online; when offline, queues it and returns `offline()`
+ * (an optimistic stand-in so the screen updates at once).
+ */
+export async function sendOrQueue<T>(
+  req: { method: OutboxItem["method"]; path: string; json?: unknown; label: string; localId?: string },
+  offline: () => T,
+): Promise<T> {
+  const target = req.path.match(/\/(local_[a-z0-9]+)$/)?.[1];
+  if (!isOnline() || target) {
+    enqueue(req);
+    return offline();
+  }
+  return api<T>(req.path, { method: req.method, json: req.json });
+}
+
+let flushing: Promise<number> | null = null;
+
+/** Sends what's queued, in order. Stops at the first connection problem. Returns how many were sent. */
+export function flushOutbox(): Promise<number> {
+  flushing ??= (async () => {
+    let sent = 0;
+    useOutbox.setState({ syncing: true });
+    try {
+      while (useOutbox.getState().items.length) {
+        const [item, ...rest] = useOutbox.getState().items;
+        try {
+          await api(item.path, { method: item.method, json: item.json });
+          sent++;
+          save(rest);
+        } catch (e) {
+          if (e instanceof ApiRequestError && (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500)) {
+            save([{ ...item, attempts: item.attempts + 1 }, ...rest]);
+            break; // try again later
+          }
+          if (e instanceof ApiRequestError && e.status === 401) break; // signed out: keep it for the next sign-in
+          // Refused by the server (e.g. plan ended, date too old): drop it and tell the person.
+          save(rest);
+          useOutbox.setState((s) => ({ failures: [...s.failures, { label: item.label, error: e instanceof Error ? e.message : "Failed", at: new Date().toISOString() }] }));
+        }
+      }
+    } finally {
+      useOutbox.setState({ syncing: false });
+      flushing = null;
+    }
+    if (sent) emit("synced");
+    return sent;
+  })();
+  return flushing;
+}
+
+export const pendingCount = () => useOutbox.getState().items.length;

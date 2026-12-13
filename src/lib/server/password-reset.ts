@@ -86,7 +86,8 @@ export async function checkResetToken(token: string | undefined): Promise<{ vali
   return row ? { valid: true, email: row.user.email } : { valid: false };
 }
 
-export async function resetPassword(input: unknown): Promise<void> {
+/** Returns the new session token for the mobile app (undefined for the website, which gets a cookie). */
+export async function resetPassword(input: unknown): Promise<string | undefined> {
   const { token, newPassword } = resetPasswordSchema.parse(input);
   // Resetting signs the person in, so it waits while the admin has paused sign-ins (the link stays valid).
   await (await import("./site-controls")).assertSignInsOpen();
@@ -100,6 +101,7 @@ export async function resetPassword(input: unknown): Promise<void> {
     prisma.passwordReset.deleteMany({ where: { userId: row.userId, usedAt: null } }),
     prisma.session.deleteMany({ where: { userId: row.userId } }),
   ]);
-  await startSession(row.userId, { method: "reset" });
+  const sessionToken = await startSession(row.userId, { method: "reset" });
   await audit({ userId: row.userId, actor: "user", action: "auth.reset_done", summary: "Reset the password with the emailed link; signed out everywhere else" });
+  return sessionToken;
 }

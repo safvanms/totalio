@@ -1,0 +1,21 @@
+appId: in.totalio.app
+name: Add an expense with the network off, it syncs when back online
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Dashboard"
+    timeout: 20000
+- setAirplaneMode: enabled
+- tapOn: "Add Expenses"
+- tapOn: "Amount"
+- inputText: "123"
+- tapOn: "Note"
+- inputText: "Maestro offline lunch"
+- hideKeyboard
+- tapOn: "Save"
+- tapOn: "Expenses"
+- assertVisible: "Maestro offline lunch"
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible: ".*waiting to sync.*"
+    timeout: 30000
