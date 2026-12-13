@@ -14,6 +14,15 @@ import { Badge, Icon, Separator, Segmented, Text, toast } from "~/components/ui"
 import { useOutbox } from "~/lib/outbox";
 import { confirm } from "~/components/ui/confirm";
 
+function Item({ icon, label, onPress, className, textClassName }: { icon: LucideIcon; label: string; onPress: () => void; className?: string; textClassName?: string }) {
+  return (
+    <Pressable accessibilityRole="menuitem" onPress={onPress} className={cn("h-11 flex-row items-center gap-3 rounded-lg px-2 active:bg-accent", className)}>
+      <Icon as={icon} size={18} className={cn("text-muted-foreground", textClassName)} />
+      <Text className={cn("flex-1 text-[15px]", textClassName)}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /** The website's account menu (avatar, top right): a dropdown under the avatar with profile, Budgets, Formula Builder, Settings, sign out. */
 export function UserMenu() {
   const user = useUser();
@@ -40,13 +49,6 @@ export function UserMenu() {
     setOpen(false);
     router.push(href as never);
   };
-
-  const Item = ({ icon, label, onPress, className, textClassName }: { icon: LucideIcon; label: string; onPress: () => void; className?: string; textClassName?: string }) => (
-    <Pressable accessibilityRole="menuitem" onPress={onPress} className={cn("h-11 flex-row items-center gap-3 rounded-lg px-2 active:bg-accent", className)}>
-      <Icon as={icon} size={18} className={cn("text-muted-foreground", textClassName)} />
-      <Text className={cn("flex-1 text-[15px]", textClassName)}>{label}</Text>
-    </Pressable>
-  );
 
   return (
     <>

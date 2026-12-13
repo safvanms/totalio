@@ -13,7 +13,8 @@ import { useUiStore } from "~/stores/ui-store";
 /** The five tabs (Dashboard, Account, Expenses, Categories, Reports), header and floating +, as on the website's phone layout. */
 export default function TabsLayout() {
   const segments = useSegments();
-  const tab = segments[segments.length - 1] ?? "dashboard";
+  // The tab is the segment after (tabs): Expenses > History still counts as the Expenses tab.
+  const tab = segments[segments.indexOf("(tabs)" as never) + 1] ?? "dashboard";
   const { openCash, openCategory } = useDialogs();
   const addExpenses = useAddExpenses();
   const { isPending } = useCategories();

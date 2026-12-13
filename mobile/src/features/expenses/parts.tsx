@@ -128,12 +128,8 @@ export function ExpensesNav({ className }: { className?: string }) {
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => {
-              if (active) return;
-              if (tab.href === "/expenses") {
-                if (router.canGoBack()) router.back();
-                else router.replace("/expenses");
-              }
-              else router.push(tab.href);
+              // Both live inside the Expenses tab: swap in place, like a segmented control.
+              if (!active) router.replace(tab.href);
             }}
             className={cn("h-full flex-1 flex-row items-center justify-center gap-1.5 rounded-md px-3", active ? "bg-card shadow-sm" : "shadow-none")}
           >

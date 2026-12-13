@@ -5,7 +5,7 @@ import { Check, Download, FileSpreadsheet, FileText, Filter, Plus, Receipt, Sear
 import { Badge, Button, Card, Checkbox, Dialog, Field, Icon, Input, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { CategoryIcon, EmptyState, ErrorState } from "~/components/shared/common";
 import { DateField } from "~/components/shared/date-field";
-import { AppRefreshControl } from "~/components/layout/screen";
+import { AppRefreshControl, useCompactOnScroll } from "~/components/layout/screen";
 import { fetchExpenseRows, useCategories, useDeleteExpenses, useExpenses, type ExpenseQuery } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
@@ -75,6 +75,7 @@ function ExportButton({ getTables, filename, heading, disabled }: { getTables: (
 
 /** Every expense, searchable and filterable, with bulk delete and export (the website's /expenses/history). */
 export function ExpenseHistoryScreen() {
+  const onScroll = useCompactOnScroll();
   const { data: categories = [] } = useCategories();
   const normal = React.useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
   const t = useTerms();
@@ -376,7 +377,9 @@ export function ExpenseHistoryScreen() {
         data={isLoading || error ? [] : items}
         keyExtractor={(e) => e.id}
         extraData={selected}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 64 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 160 }}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
         keyboardShouldPersistTaps="handled"
         refreshControl={<AppRefreshControl />}
         ListHeaderComponent={header}
