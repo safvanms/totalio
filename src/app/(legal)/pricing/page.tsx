@@ -349,7 +349,7 @@ function Subscribed({ plan }: { plan: BillingStatus }) {
               <Link href="/dashboard">Open {SITE.name}</Link>
             </Button>
             <Button asChild variant="outline" className="flex-1">
-              <Link href="/settings#plan">
+              <Link href="/settings?s=plan">
                 <ReceiptText /> Payments &amp; receipts
               </Link>
             </Button>

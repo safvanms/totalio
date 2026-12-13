@@ -46,7 +46,7 @@ export function UserMenu() {
       <DropdownMenuContent align="end" className="w-64">
         {/* Name + email open the account settings. */}
         <DropdownMenuItem asChild className="block py-2">
-          <Link href="/settings#account" onClick={tap("/settings#account")} aria-label={`Account settings for ${user.name}`}>
+          <Link href="/settings?s=account" onClick={tap("/settings")} aria-label={`Account settings for ${user.name}`}>
             <span className="flex min-w-0 items-center gap-2.5">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium" title={user.name}>

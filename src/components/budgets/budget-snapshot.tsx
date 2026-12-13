@@ -60,7 +60,7 @@ export function BudgetSnapshot({ className, range }: { className?: string; range
         </Link>
       </CardHeader>
       <CardContent>
-        <ul className="grid grid-cols-2 gap-2.5 sm:gap-3">{list.map((a) => <BudgetTile key={a.budget.id} a={a} today={isToday} />)}</ul>
+        <ul className="grid grid-cols-2 gap-2.5 sm:gap-3 [&>li:last-child:nth-child(odd)]:col-span-2">{list.map((a) => <BudgetTile key={a.budget.id} a={a} today={isToday} />)}</ul>
       </CardContent>
     </Card>
   );

@@ -74,7 +74,7 @@ export function TodayCard({ overview, className, highlight }: { overview: Budget
         )}
       </div>
 
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 sm:[&>li:last-child:nth-child(odd)]:col-span-2">
         {items.map((a) => {
           const over = a.leftToday < 0;
           const used = a.todayAllowance > 0 ? Math.min(100, (a.spentToday / a.todayAllowance) * 100) : a.spentToday > 0 ? 100 : 0;

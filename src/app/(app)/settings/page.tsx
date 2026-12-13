@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import {
@@ -86,36 +86,49 @@ type SectionId = "account" | "plan" | "encryption" | "appearance" | "regional" |
 const SECTION_IDS: SectionId[] = ["account", "plan", "encryption", "appearance", "regional", "dashboard", "data", "danger"];
 const asSection = (v: string | null | undefined): SectionId | null => (SECTION_IDS.includes(v as SectionId) ? (v as SectionId) : null);
 
-/** The open section lives in ?s=… so the browser or phone back button returns to the menu. */
+/**
+ * The open section lives only in ?s=… (read through Next's search params), so
+ * the back button returns to the menu and any link to plain /settings, such as
+ * the user menu's "Settings", always shows the full list again.
+ */
 function useOpenSection() {
-  const [section, setSection] = useState<SectionId | null>(null);
+  const params = useSearchParams();
+  const section = asSection(params.get("s"));
+
+  // Old links (#account, #plan, #demo, ?highlight=demo, ?linked=…, ?oauth_error=…) are rewritten to ?s=…
   useEffect(() => {
-    const read = () => {
-      const params = new URLSearchParams(window.location.search);
-      // Old links: #account, #plan, #encryption, #demo, ?highlight=demo
+    const normalize = () => {
+      const now = new URLSearchParams(window.location.search);
+      if (asSection(now.get("s"))) return;
       const hash = window.location.hash.slice(1);
-      setSection(
-        asSection(params.get("s")) ??
-          (hash === "demo" || params.get("highlight") === "demo" ? "data" : params.has("linked") || params.has("oauth_error") ? "account" : asSection(hash)),
-      );
+      const target = hash === "demo" || now.get("highlight") === "demo" ? "data" : now.has("linked") || now.has("oauth_error") ? "account" : asSection(hash);
+      if (!target) return;
+      now.set("s", target);
+      window.history.replaceState(window.history.state, "", `/settings?${now.toString()}`);
     };
-    read();
-    window.addEventListener("popstate", read);
-    return () => window.removeEventListener("popstate", read);
-  }, []);
+    normalize();
+    window.addEventListener("hashchange", normalize);
+    return () => window.removeEventListener("hashchange", normalize);
+  }, [params]);
+
+  // Opened from the menu here: closing goes back (so the back button and "close" agree).
+  // Arrived straight on a section (a link to ?s=…): closing replaces, so it never leaves Settings.
+  const openedHere = useRef(false);
   const open = (id: SectionId) => {
     window.history.pushState(null, "", `/settings?s=${id}`);
-    setSection(id);
+    openedHere.current = true;
     window.scrollTo({ top: 0 });
   };
   const close = () => {
-    if (new URLSearchParams(window.location.search).get("s")) window.history.back();
-    else {
-      window.history.replaceState(null, "", "/settings");
-      setSection(null);
-    }
+    if (openedHere.current) window.history.back();
+    else window.history.replaceState(null, "", "/settings");
+    openedHere.current = false;
     window.scrollTo({ top: 0 });
   };
+  // Leaving the section any other way (user menu, back button) resets it.
+  useEffect(() => {
+    if (!section) openedHere.current = false;
+  }, [section]);
   return { section, open, close };
 }
 

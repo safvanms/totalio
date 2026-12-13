@@ -267,7 +267,7 @@ export function PlanBanner() {
           {plan.state === "paid" ? "Renew" : "Upgrade"}
         </Link>
       ) : (
-        <Link href="/settings#plan" className="shrink-0 rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50">
+        <Link href="/settings?s=plan" className="shrink-0 rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50">
           Details
         </Link>
       )}

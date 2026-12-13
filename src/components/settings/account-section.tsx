@@ -331,7 +331,7 @@ export function AccountSection() {
     shown.current = key;
     if (linked === "google" || linked === "apple") toast.success(`${PROVIDER_LABEL[linked]} connected. You can now sign in with it.`);
     if (failed) toast.error(LINK_ERRORS[failed] ?? "We couldn't connect that account. Please try again.");
-    router.replace("/settings#account", { scroll: false });
+    router.replace("/settings?s=account", { scroll: false });
   }, [search, router]);
   return (
     <Card id="account" className="scroll-mt-24">
