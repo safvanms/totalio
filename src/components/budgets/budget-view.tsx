@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter } from "lucide-react";
+import { ChevronLeft, ChevronRight, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/overlays";
@@ -17,7 +17,7 @@ import { todayKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api-client";
-import { BudgetBar, budgetHeadline, fmtPct, LeftAmount, PaceKey, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
+import { BudgetBar, budgetHeadline, fmtPct, LeftAmount, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
 import { HistoryChart, OverviewChart, PaceChart } from "./budget-charts";
 import { TodayCard } from "./budget-today";
 
@@ -181,37 +181,25 @@ function MonthNav({ month, min, max, onChange }: { month: MonthKey; min: MonthKe
 function SummaryCard({ overview, month, isCurrent, onOpenOverall, className }: { overview: BudgetOverview; month: MonthKey; isCurrent: boolean; onOpenOverall?: () => void; className?: string }) {
   const { money } = useFormat();
   const h = budgetHeadline(overview);
-  const projectedOver = isCurrent && h.projected > h.limit;
-  const running = overview.items.filter((a) => a.status !== "upcoming");
-  const kept = running.filter((a) => a.remaining >= 0).length;
-
-  const kpis = [
-    { label: "Spent", value: money(h.spent), sub: `${fmtPct(h.usedPct)} of ${money(h.limit)}` },
-    { label: h.remaining < 0 ? "Overspent" : "Left", value: money(Math.abs(h.remaining)), sub: h.remaining < 0 ? "above the budget" : "still to spend", tone: h.remaining < 0 ? "text-destructive" : "text-success" },
-    isCurrent
-      ? { label: "Safe per day", value: h.remaining > 0 ? money(h.safeDaily) : money(0), sub: `for ${h.daysLeft} ${h.daysLeft === 1 ? "day" : "days"} left` }
-      : { label: "Budgets kept", value: `${kept} of ${running.length}`, sub: "stayed within budget" },
-    isCurrent
-      ? { label: "Month end (projected)", value: money(h.projected), sub: projectedOver ? `${money(h.projected - h.limit)} more than budget at this pace` : "within budget at this pace", tone: projectedOver ? "text-warning" : undefined }
-      : { label: "Average per day", value: money(h.spent / Math.max(1, new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate())), sub: "across the month" },
-  ];
+  const over = h.remaining < 0;
+  const projectedOver = isCurrent && !over && h.projected > h.limit;
+  const fill = Number.isFinite(h.usedPct) ? Math.min(100, Math.max(0, h.usedPct)) : 100;
 
   return (
-    <Card className={cn("flex min-w-0 flex-col gap-4 p-4 sm:p-5", className)}>
+    <Card className={cn("flex min-w-0 flex-col gap-4 p-4 sm:p-6", className)}>
+      {/* Total budget */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13px] font-medium text-muted-foreground">
-            {h.label} · {monthLabel(month, true)}
+          <p className="text-sm font-medium text-muted-foreground">
+            Total budget · {monthLabel(month, true)}
+            {h.head && <span className="text-xs"> (overall)</span>}
           </p>
-          <p className="mt-1 text-3xl font-semibold tracking-tight sm:text-[34px]">
-            <LeftAmount remaining={h.remaining} />
-          </p>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            <span className="tabular font-medium text-foreground">{money(h.spent)}</span> spent of <span className="tabular">{money(h.limit)}</span>
-          </p>
+          <p className="tabular mt-1 truncate text-3xl font-semibold tracking-tight sm:text-4xl">{money(h.limit)}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-2">
-          <StatusChip status={h.status} />
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-400 text-white shadow-sm dark:bg-amber-500">
+            <Wallet className="h-5 w-5" />
+          </span>
           {onOpenOverall && (
             <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-xs text-primary hover:text-primary" onClick={onOpenOverall}>
               Details <ChevronRight />
@@ -220,17 +208,56 @@ function SummaryCard({ overview, month, isCurrent, onOpenOverall, className }: {
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <BudgetBar usedPct={h.usedPct} pacePct={h.pacePct} status={h.status} size="lg" label="Share of the budget used" />
-        {h.pacePct != null && <PaceKey />}
+      {/* Spent / Remaining */}
+      <div className="grid grid-cols-2 gap-3">
+        <SummaryTile label="Spent" value={money(h.spent)} tone="spent" />
+        <SummaryTile label={over ? "Overspent" : "Remaining"} value={money(Math.abs(h.remaining))} tone={over ? "over" : "left"} />
       </div>
 
-      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {kpis.map((k) => (
-          <Stat key={k.label} {...k} />
-        ))}
-      </dl>
+      {/* Progress */}
+      <div>
+        <div className="h-3 w-full overflow-hidden rounded-full bg-sky-100 dark:bg-sky-400/15" role="progressbar" aria-label="Share of the budget spent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill)}>
+          <div
+            className={cn("h-full rounded-full transition-[width] duration-700 ease-out", over ? "bg-gradient-to-r from-amber-400 via-orange-500 to-red-600" : "bg-gradient-to-r from-green-500 via-amber-400 to-orange-500")}
+            // Stretch the gradient over the whole track so the colour says how far along you are.
+            style={{ width: `${fill}%`, backgroundSize: fill > 0 ? `${(100 / fill) * 100}% 100%` : undefined }}
+          />
+        </div>
+        <p className="mt-2 text-center text-sm text-muted-foreground">
+          <span className={cn("tabular font-semibold", over ? "text-destructive" : "text-foreground")}>{fmtPct(h.usedPct)}</span> of budget spent
+        </p>
+        {isCurrent && (
+          <p className={cn("mt-1 text-center text-xs", over ? "text-destructive" : projectedOver ? "text-warning" : "text-muted-foreground")}>
+            {over
+              ? "You've spent more than this month's budget"
+              : projectedOver
+                ? `At this pace you'll spend ${money(h.projected)}, ${money(h.projected - h.limit)} more than the budget`
+                : `You can spend ${money(h.safeDaily)} a day for the ${h.daysLeft} ${h.daysLeft === 1 ? "day" : "days"} left`}
+          </p>
+        )}
+      </div>
     </Card>
+  );
+}
+
+const TILE = {
+  spent: { box: "bg-orange-100 dark:bg-orange-500/15", label: "text-orange-600 dark:text-orange-300", blob: "bg-orange-200/70 dark:bg-orange-400/15" },
+  left: { box: "bg-amber-100 dark:bg-amber-400/15", label: "text-amber-700 dark:text-amber-300", blob: "bg-amber-200/80 dark:bg-amber-300/15" },
+  over: { box: "bg-red-100 dark:bg-red-500/15", label: "text-red-600 dark:text-red-300", blob: "bg-red-200/70 dark:bg-red-400/15" },
+} as const;
+
+function SummaryTile({ label, value, tone }: { label: string; value: string; tone: keyof typeof TILE }) {
+  const t = TILE[tone];
+  return (
+    <div className={cn("relative min-w-0 overflow-hidden rounded-2xl p-3.5 sm:p-4", t.box)}>
+      {/* Decorative circles, as in the design */}
+      <span aria-hidden className={cn("pointer-events-none absolute -bottom-10 -right-8 h-28 w-28 rounded-full", t.blob)} />
+      <span aria-hidden className={cn("pointer-events-none absolute -bottom-4 -right-2 h-16 w-16 rounded-full opacity-70", t.blob)} />
+      <p className={cn("relative text-sm font-semibold", t.label)}>{label}</p>
+      <p className="tabular relative mt-1.5 truncate text-xl font-semibold tracking-tight text-foreground sm:text-2xl" title={value}>
+        {value}
+      </p>
+    </div>
   );
 }
 
