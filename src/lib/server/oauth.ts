@@ -8,6 +8,7 @@ import { HttpError } from "./http";
 import { createUserTx } from "./accounts";
 import { getCurrentUser, requireUser, startSession, type SessionUser } from "./auth";
 import { getSignInPause } from "./site-controls";
+import { SIGNUP_COOKIE } from "@/lib/tracking";
 
 /*
  * "Continue with Google / Apple" (OpenID Connect, authorization-code flow).
@@ -293,8 +294,11 @@ export async function handleCallback(req: Request, id: string): Promise<Response
       return redirect(`${safeNext(row.next, "/settings#account").split("#")[0]}?linked=${p.id}#account`);
     }
     if ((await getSignInPause()).paused) throw new OAuthError("oauth_paused");
-    const userId = await signInWithIdentity(p.id, profile);
+    let created = false;
+    const userId = await signInWithIdentity(p.id, profile, () => (created = true));
     await startSession(userId, { method: p.id === "apple" ? "apple" : "google" });
+    // A new account: the next page reports the sign-up conversion (see src/lib/tracking.ts).
+    if (created) jar.set(SIGNUP_COOKIE, p.id, { path: "/", maxAge: 600, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
     return redirect(safeNext(row.next));
   } catch (e) {
     if (e instanceof OAuthError) return back(e.code);
@@ -488,7 +492,7 @@ export async function finishNativeOAuth(id: string, input: unknown): Promise<{ u
 }
 
 /** Returns the user to sign in, creating or linking as described at the top. */
-async function signInWithIdentity(provider: ProviderId, profile: Profile): Promise<string> {
+async function signInWithIdentity(provider: ProviderId, profile: Profile, onCreated?: () => void): Promise<string> {
   const known = await prisma.oAuthAccount.findUnique({
     where: { provider_providerAccountId: { provider, providerAccountId: profile.sub } },
     include: { user: { select: { id: true, suspended: true } } },
@@ -519,6 +523,7 @@ async function signInWithIdentity(provider: ProviderId, profile: Profile): Promi
     return created;
   });
   await audit({ userId: user.id, actor: "user", action: "auth.signup", summary: `Created the account with ${label} (${profile.email})` });
+  onCreated?.();
   return user.id;
 }
 

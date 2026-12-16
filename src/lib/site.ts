@@ -22,8 +22,19 @@ export const SITE: Readonly<Record<"name" | "url" | "owner" | "email" | "phone" 
   /** Payments are non-refundable; exceptional refunds (duplicate/failed payments) reach the original payment method within */
   refundProcessing: "5–7 working days",
   /** Date the policies were last changed */
-  updated: "5 December 2026",
+  updated: "16 December 2026",
 };
+
+/**
+ * Ad and analytics conversion tracking (public IDs, not secrets). An empty
+ * value turns that one off. Only the production site sends events.
+ */
+export const TRACKING = {
+  /** Meta Events Manager → Data sources → your pixel */
+  metaPixelId: "1817166746240613",
+  /** GA4 → Admin → Data streams → Web → Measurement ID, e.g. "G-XXXXXXXXXX" */
+  gaMeasurementId: "G-9HYWN6FK8W",
+} as const;
 
 export const LEGAL_LINKS = [
   { href: "/contact", label: "Contact Us" },

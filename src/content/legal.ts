@@ -167,7 +167,7 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
       title: "Privacy Policy",
       description: `How ${S.name} collects, uses, stores and protects your personal data and expense records, and the choices you have.`,
       intro: [
-        `This policy explains what information ${S.name} (${S.url}), based in ${S.country}, collects, why, and the choices you have. We collect only what is needed to run the app, and we never sell your data or show ads.`,
+        `This policy explains what information ${S.name} (${S.url}), based in ${S.country}, collects, why, and the choices you have. We collect only what is needed to run the app and measure our website and ads, and we never sell your data or show ads.`,
       ],
       sections: [
         {
@@ -194,7 +194,8 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
                 "to sign you in, keep your account secure and prevent abuse;",
                 "to process payments and manage your plan;",
                 "to send essential emails, such as password reset links (no marketing emails);",
-                "to answer your support requests.",
+                "to answer your support requests;",
+                "to measure how people find us and which of our ads lead to sign-ups and purchases (see “Cookies” below).",
               ],
             },
           ],
@@ -208,7 +209,8 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
                 "**Vercel** (hosting) and our cloud database provider, which store and serve the app and its data;",
                 "**Razorpay** (payments);",
                 "**Resend** (account emails such as password resets);",
-                "**Google**, only if you choose “Continue with Google”.",
+                "**Google**, only if you choose “Continue with Google”;",
+                "**Meta** (Meta Pixel) and **Google** (Google Analytics), for visit and ad measurement, as described under “Cookies”.",
               ],
             },
             "We may also disclose information if required by law. We never sell or rent your data.",
@@ -217,7 +219,8 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
         {
           title: "Cookies",
           blocks: [
-            "We use only essential cookies: one to keep you signed in, and short-lived ones that secure sign-in with Google. There are no advertising or third-party tracking cookies.",
+            "We use essential cookies: one to keep you signed in, and short-lived ones that secure sign-in with Google.",
+            "We also use the **Meta Pixel** and **Google Analytics**, which set their own cookies, to understand how visitors use our website and to measure our advertising. They receive the pages you visit, your browser and device details and IP address, and the fact that an account was created or a plan was bought (with the plan and price). They never receive your entries, categories, balances, name or email address. Meta and Google handle this data under their own privacy policies. You can block these cookies in your browser settings or with an ad blocker without affecting how the app works.",
           ],
         },
         {

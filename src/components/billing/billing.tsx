@@ -13,6 +13,7 @@ import { useUser } from "@/components/auth/user-context";
 import { api, errorMessage } from "@/lib/api-client";
 import { endingMessage, FREE_DAYS, FREE_ENTRIES, priceLabel, type BillingStatus, type PaymentRow } from "@/lib/billing";
 import { BUSINESS_FEATURES, durationLabel, startingPrice } from "@/lib/plans";
+import { trackBeginCheckout, trackPurchase } from "@/lib/tracking";
 import { BusinessBadge } from "./business-badge";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +102,7 @@ async function payWithRazorpay(planId?: string): Promise<BillingStatus | null> {
       json: { plan: planId },
     }),
   ]);
+  const conversion = { planId, planName: order.description, amountMinor: order.amount, currency: order.currency };
   return new Promise((resolve, reject) => {
     const rzp = new Razorpay({
       key: order.keyId,
@@ -114,6 +116,7 @@ async function payWithRazorpay(planId?: string): Promise<BillingStatus | null> {
       handler: async (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
         try {
           const res = await api<{ billing: BillingStatus }>("/api/billing/verify", { method: "POST", json: r });
+          trackPurchase({ ...conversion, paymentId: r.razorpay_payment_id });
           resolve(res.billing);
         } catch (e) {
           reject(e);
@@ -124,6 +127,7 @@ async function payWithRazorpay(planId?: string): Promise<BillingStatus | null> {
     // A failed attempt keeps Checkout open so the payer can try another method.
     rzp.on("payment.failed", (r) => toast.error(r.error?.description ?? "The payment failed. Try another method."));
     rzp.open();
+    trackBeginCheckout({ ...conversion, orderId: order.orderId });
   });
 }
 

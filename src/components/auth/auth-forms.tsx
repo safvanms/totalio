@@ -8,6 +8,7 @@ import { Eye, EyeOff, Info, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
 import { api, errorMessage } from "@/lib/api-client";
+import { queueSignUp } from "@/lib/tracking";
 import { forgotPasswordSchema, loginSchema, newPasswordSchema, signupSchema, type LoginInput, type SignupInput } from "@/lib/validation";
 import { z } from "zod";
 import { cn } from "@/lib/utils";
@@ -219,6 +220,7 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
     try {
       const r = await api<{ pending?: boolean; email?: string }>("/api/auth/signup", { method: "POST", json: v });
       // The account is created once the emailed code is entered.
+      if (!r.pending) queueSignUp("email");
       succeed(r.pending ? `/verify-email?email=${encodeURIComponent(r.email ?? v.email)}` : undefined);
     } catch (e) {
       const msg = errorMessage(e);

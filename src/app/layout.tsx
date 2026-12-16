@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { Providers } from "@/components/providers";
-import { SITE } from "@/lib/site";
+import { Tracking } from "@/components/tracking";
+import { SITE, TRACKING } from "@/lib/site";
 import "./globals.css";
 
 /**
@@ -34,6 +35,14 @@ const description =
 const title = "Totalio · Money Management & Expense Tracker App";
 
 const indexable = process.env.VERCEL_ENV !== "preview";
+
+/**
+ * Meta Pixel and Google Analytics 4 (IDs in src/lib/site.ts): production only,
+ * so local development and preview deployments never send events.
+ */
+const tracked = process.env.NODE_ENV === "production" && process.env.VERCEL_ENV !== "preview";
+const metaPixelId = tracked ? TRACKING.metaPixelId || undefined : undefined;
+const gaId = tracked ? TRACKING.gaMeasurementId || undefined : undefined;
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
@@ -118,6 +127,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body className="min-h-dvh font-sans">
         <Providers>{children}</Providers>
+        <Tracking metaPixelId={metaPixelId} gaId={gaId} />
       </body>
     </html>
   );

@@ -6,6 +6,7 @@ import { LogOut, MailCheck, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/primitives";
 import { api, errorMessage } from "@/lib/api-client";
+import { queueSignUp } from "@/lib/tracking";
 
 /**
  * "Enter the 6-digit code we emailed you". Sends the first code when the
@@ -61,6 +62,8 @@ export function VerifyEmailForm({ email, pending = false }: { email: string; /**
     try {
       await api("/api/auth/verify-email", { method: "POST", json: pending ? { email, code: value } : { code: value } });
       setDone(true);
+      // A pending sign-up is created by this code (otherwise an existing account was just verified).
+      if (pending) queueSignUp("email");
       window.location.assign("/dashboard");
     } catch (e) {
       setError(errorMessage(e));
