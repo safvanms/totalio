@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
+import { BookOpen, ChevronRight, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -18,6 +18,7 @@ import { BusinessBadge } from "@/components/billing/business-badge";
 import { useTerms } from "@/hooks/use-terms";
 import { forgetKey } from "@/lib/vault/key-store";
 import { useTap } from "./app-shell";
+import { useUserGuide } from "@/hooks/use-user-guide";
 
 export async function signOut(reason = "signedout") {
   await api("/api/auth/logout", { method: "POST" });
@@ -32,6 +33,7 @@ export function UserMenu() {
   const t = useTerms();
   const [busy, setBusy] = useState(false);
   const tap = useTap();
+  const guideUrl = useUserGuide();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -97,6 +99,14 @@ export function UserMenu() {
             <Settings /> Settings
           </Link>
         </DropdownMenuItem>
+        {/* Shown only once the admin has uploaded a guide at /admin/site. */}
+        {guideUrl && (
+          <DropdownMenuItem asChild>
+            <a href={guideUrl} download>
+              <BookOpen /> Download user guide
+            </a>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={busy}

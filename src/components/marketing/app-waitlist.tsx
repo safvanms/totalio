@@ -41,21 +41,22 @@ export function AppWaitlist({ className }: { className?: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={cn("inline-flex items-center gap-2 rounded-full border bg-card/80 px-4 py-2 text-[14px] font-medium shadow-sm backdrop-blur transition hover:bg-card", className)}
+        className={cn("inline-flex items-center gap-2 whitespace-nowrap rounded-full border bg-card/80 px-4 py-2 text-[13.5px] font-medium shadow-sm backdrop-blur transition hover:bg-card", className)}
       >
-        <Smartphone className="h-4 w-4 text-primary" />
-        Android &amp; iPhone apps are coming.
+        <Smartphone className="h-4 w-4 shrink-0 text-primary" />
+        <span className="sm:hidden">Mobile app coming soon.</span>
+        <span className="hidden sm:inline">Android &amp; iPhone apps are coming.</span>
         <span className="font-semibold text-primary">Join the waitlist</span>
       </button>
     );
   }
 
   return (
-    <form onSubmit={submit} className={cn("mx-auto w-full max-w-lg rounded-2xl border bg-card/90 p-3 text-left shadow-sm backdrop-blur", className)}>
-      <p className="flex items-center gap-2 px-1 text-[13.5px] font-medium">
-        <Smartphone className="h-4 w-4 text-primary" /> Get an email when the mobile app launches
+    <form onSubmit={submit} className={cn("mx-auto w-full max-w-md rounded-2xl border bg-card/90 p-4 text-left shadow-sm backdrop-blur sm:max-w-lg", className)}>
+      <p className="flex items-center gap-2 text-[14px] font-semibold">
+        <Smartphone className="h-4 w-4 shrink-0 text-primary" /> Get an email when the mobile app launches
       </p>
-      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+      <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
         <label className="sr-only" htmlFor="waitlist-email">
           Email address
         </label>
@@ -67,35 +68,37 @@ export function AppWaitlist({ className }: { className?: string }) {
           placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="h-11 min-w-0 flex-1 rounded-xl border bg-background px-3.5 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-11 w-full min-w-0 shrink-0 rounded-xl border bg-background px-3.5 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:flex-1"
         />
-        <label className="sr-only" htmlFor="waitlist-platform">
-          Your phone
-        </label>
-        <select
-          id="waitlist-platform"
-          value={platform}
-          onChange={(e) => setPlatform(e.target.value as Platform)}
-          className="h-11 rounded-xl border bg-background px-3 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <option value="android">Android</option>
-          <option value="ios">iPhone</option>
-          <option value="any">Either</option>
-        </select>
-        <button
-          type="submit"
-          disabled={state === "busy"}
-          className="h-11 rounded-xl bg-primary px-5 text-[14px] font-semibold text-primary-foreground transition hover:brightness-110 disabled:opacity-60"
-        >
-          {state === "busy" ? "Joining…" : "Notify me"}
-        </button>
+        <div className="flex gap-2.5">
+          <label className="sr-only" htmlFor="waitlist-platform">
+            Your phone
+          </label>
+          <select
+            id="waitlist-platform"
+            value={platform}
+            onChange={(e) => setPlatform(e.target.value as Platform)}
+            className="h-11 min-w-0 flex-1 rounded-xl border bg-background px-3 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none"
+          >
+            <option value="android">Android</option>
+            <option value="ios">iPhone</option>
+            <option value="any">Either</option>
+          </select>
+          <button
+            type="submit"
+            disabled={state === "busy"}
+            className="h-11 flex-1 whitespace-nowrap rounded-xl bg-primary px-5 text-[14px] font-semibold text-primary-foreground transition hover:brightness-110 disabled:opacity-60 sm:flex-none"
+          >
+            {state === "busy" ? "Joining…" : "Notify me"}
+          </button>
+        </div>
       </div>
       {error && (
-        <p className="mt-2 px-1 text-[13px] text-destructive" role="alert">
+        <p className="mt-2 text-[13px] text-destructive" role="alert">
           {error}
         </p>
       )}
-      <p className="mt-2 px-1 text-[11.5px] text-muted-foreground">Only used to tell you about the app launch. No spam.</p>
+      <p className="mt-2.5 text-[11.5px] text-muted-foreground">Only used to tell you about the app launch. No spam.</p>
     </form>
   );
 }

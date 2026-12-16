@@ -342,27 +342,29 @@ function Hero({ hasFree, priceLine }: { hasFree: boolean; priceLine: string }) {
         {/* Promise strip: every claim here is explained and kept true on /security. */}
         <Link
           href="/security"
-          className="landing-rise mx-auto mt-6 inline-flex max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-2xl border border-success/30 bg-success/[0.06] px-4 py-2.5 text-[14px] font-medium transition [--rise-delay:280ms] hover:bg-success/10"
+          className="landing-rise mx-auto mt-7 flex max-w-full flex-col items-center gap-1.5 text-[13.5px] font-medium transition [--rise-delay:280ms] hover:opacity-80 sm:inline-flex sm:flex-row sm:gap-4 sm:rounded-full sm:border sm:border-success/30 sm:bg-success/[0.06] sm:px-5 sm:py-2"
         >
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
             Import your bank statement.
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Check className="h-4 w-4 shrink-0 text-success" />
-            No bank login.
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Check className="h-4 w-4 shrink-0 text-success" />
-            No SMS permission.
+          <span className="inline-flex items-center gap-x-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-4 w-4 shrink-0 text-success" strokeWidth={3} />
+              No bank login.
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-4 w-4 shrink-0 text-success" strokeWidth={3} />
+              No SMS permission.
+            </span>
           </span>
         </Link>
         {hasFree && (
-          <p className="landing-rise mt-4 text-[13px] text-muted-foreground [--rise-delay:300ms]">
-            {FREE_RULE} Then {priceLine}.
+          <p className="landing-rise mx-auto mt-4 max-w-sm text-balance text-[12.5px] text-muted-foreground [--rise-delay:300ms] sm:max-w-none">
+            Free for {FREE_RULE_SHORT}. Then {priceLine}.
           </p>
         )}
-        <div className="landing-rise mt-5 [--rise-delay:340ms]">
+        <div className="landing-rise mt-6 [--rise-delay:340ms]">
           <AppWaitlist />
         </div>
       </div>
