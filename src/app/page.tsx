@@ -524,7 +524,7 @@ const PARTS = [
   {
     tag: "Money in",
     icon: ArrowDownLeft,
-    title: "Every rupee, in its place.",
+    title: "Every penny, in its place.",
     text: "Add your salary and other income to cash in hand or to any bank: SBI, HDFC, ICICI and more. Once, every month or every year.",
     rows: [
       { icon: Wallet, t: "Cash in hand and every bank, kept apart" },
@@ -966,7 +966,7 @@ function Footer() {
               <Wallet className="h-7 w-7" />
             </span>
             <p className="text-[24px] font-[650] leading-tight tracking-[-0.03em] sm:text-[28px]">
-              Every rupee, totalled.
+              Every penny, totalled.
               <br />
               <span className="text-white/55">Every month, a little clearer.</span>
             </p>
@@ -1069,7 +1069,7 @@ function Footer() {
           <p>
             © {new Date().getFullYear()} {SITE.name}. All rights reserved.
           </p>
-          <p>Every rupee, totalled.</p>
+          <p>Every penny, totalled.</p>
         </div>
       </div>
     </footer>

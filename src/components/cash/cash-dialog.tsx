@@ -18,6 +18,7 @@ import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import { SourcePicker } from "./source-fields";
 import { sourceLabel } from "@/lib/sources";
+import { celebrate } from "@/components/shared/success-burst";
 
 const TITLES = ["Salary", "Bonus", "Commission", "Increment", "Gift", "Other income"];
 
@@ -70,8 +71,9 @@ export function CashDialog() {
   const onSubmit = form.handleSubmit(async (v) => {
     try {
       await save.mutateAsync({ ...v, id: editing?.id });
-      toast.success(editing ? "Saved" : `${money(v.amount)} added to ${sourceLabel(v)}`);
       closeCash();
+      if (editing) toast.success("Saved");
+      else celebrate(`${money(v.amount)} added`, `to ${sourceLabel(v)}`);
     } catch (e) {
       toast.error(errorMessage(e));
     }

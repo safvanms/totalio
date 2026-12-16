@@ -47,6 +47,7 @@ const LABELS: Record<string, string> = {
   "cash.create": "Added money",
   "cash.update": "Edited a money entry",
   "cash.delete": "Deleted a money entry",
+  "cash.transfer": "Moved money between accounts",
   "cash.loan-create": "Added a borrow/lend entry",
   "cash.loan-update": "Edited a borrow/lend entry",
   "cash.loan-delete": "Deleted a borrow/lend entry",

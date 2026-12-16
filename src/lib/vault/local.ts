@@ -162,6 +162,7 @@ export function buildBackup(data: PlainData, settings: Settings): Backup {
       note: c.note,
       sourceType: c.sourceType,
       bankName: c.bankName,
+      ...(c.transferId ? { transferId: c.transferId } : {}),
       createdAt: c.createdAt,
     })),
     loans: byDate(data.loans, (l) => `${l.loanDate}|${l.createdAt}`).map((l) => ({

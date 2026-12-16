@@ -84,7 +84,7 @@ const moneyManagement: SeoPage = {
     },
     {
       q: "Is Totalio a money tracking app or a budgeting app?",
-      a: "Both. Totalio tracks every rupee you earn and spend, and shows how much of your monthly income is left so you can plan and stay within your budget.",
+      a: "Both. Totalio tracks every penny you earn and spend, and shows how much of your monthly income is left so you can plan and stay within your budget.",
     },
     {
       q: "Is my money data safe?",

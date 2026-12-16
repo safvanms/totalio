@@ -1,11 +1,12 @@
 import "server-only";
 import type { CashEntry as Row } from "@prisma/client";
 import { prisma } from "./db";
-import { notFound } from "./http";
+import { badRequest, notFound } from "./http";
 import { z } from "zod";
-import { cashInputSchema, dateKeySchema } from "@/lib/validation";
+import { cashInputSchema, cashTransferSchema, dateKeySchema } from "@/lib/validation";
 import { dateKeyToUTC, utcToDateKey } from "@/lib/dates";
 import { roundMoney } from "@/lib/money";
+import { randomUUID } from "node:crypto";
 import type { CashEntry } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote } from "./audit";
 import { assertNotFuture, assertWithinRetention } from "./retention";
@@ -38,6 +39,7 @@ export const toDto = (r: Row): CashEntry => ({
   endDate: utcToDateKey(r.endDate),
   note: r.note,
   ...normalizeSource(r.sourceType, r.bankName),
+  transferId: r.transferId ?? null,
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
 });
@@ -81,6 +83,7 @@ async function owned(userId: string, id: string): Promise<CashEntry> {
 
 export async function updateCash(userId: string, id: string, input: unknown): Promise<CashEntry> {
   const before = await owned(userId, id);
+  if (before.transferId) throw badRequest("A transfer can't be edited. Delete it and make a new one.");
   if (await isEncrypted(userId)) {
     const { id: _ignored, ...rest } = sealedData({ ...(input as object), id });
     const row = toDto(await prisma.cashEntry.update({ where: { id }, data: rest }));
@@ -103,10 +106,88 @@ export async function updateCash(userId: string, id: string, input: unknown): Pr
 
 export async function deleteCash(userId: string, id: string) {
   const before = await owned(userId, id);
+  if (before.transferId) {
+    // Both halves of a transfer go together, so the accounts stay in balance.
+    await prisma.cashEntry.deleteMany({ where: { userId, transferId: before.transferId } });
+    if (await isEncrypted(userId)) {
+      await audit({ userId, action: "cash.delete", entityId: id, summary: sealedSummary("cash.delete", "a transfer") });
+      return;
+    }
+    await audit({
+      userId,
+      action: "cash.delete",
+      entityId: id,
+      summary: `Deleted a transfer of ${fmtMoney(Math.abs(before.amount), await currencyOf(userId))} · ${fmtDay(before.startDate)}`,
+      details: { before: snap(before) },
+    });
+    return;
+  }
   await prisma.cashEntry.delete({ where: { id } });
   if (await isEncrypted(userId)) {
     await audit({ userId, action: "cash.delete", entityId: id, summary: sealedSummary("cash.delete") });
     return;
   }
   await audit({ userId, action: "cash.delete", entityId: id, summary: `Deleted money ${line(before, await currencyOf(userId))}`, details: { before: snap(before) } });
+}
+
+/* Transfers between accounts (contra entries) ---------------------------- */
+
+/**
+ * A transfer only counts inside a period that money was added for, so its day
+ * must fall in the period of some (non-transfer) money entry.
+ */
+async function assertInPeriod(userId: string, date: string) {
+  const day = dateKeyToUTC(date);
+  const covering = await prisma.cashEntry.count({ where: { userId, transferId: null, startDate: { lte: day }, endDate: { gte: day } } });
+  if (!covering) throw badRequest("Add money for this period first: a transfer moves money that's already in your accounts.");
+}
+
+const sealedTransferSchema = z.object({
+  date: dateKeySchema,
+  /** The half the money leaves, then the half it arrives in */
+  legs: z.tuple([z.object({ id: rowIdSchema, enc: sealedSchema }), z.object({ id: rowIdSchema, enc: sealedSchema })]),
+});
+
+/**
+ * Moves money from one account to another: two linked rows on the same day,
+ * `−amount` for the account it leaves and `+amount` for the one it arrives in.
+ * Encrypted accounts send both halves sealed (amounts and accounts hidden).
+ */
+export async function createTransfer(userId: string, input: unknown): Promise<CashEntry[]> {
+  const transferId = randomUUID();
+  if (await isEncrypted(userId)) {
+    if (!hasEnc((input as { legs?: unknown[] })?.legs?.[0])) throw needsEncryptedWrite();
+    const v = sealedTransferSchema.parse(input);
+    assertWithinRetention(v.date, "The date");
+    assertNotFuture(v.date, "The date");
+    await assertInPeriod(userId, v.date);
+    const day = dateKeyToUTC(v.date);
+    const rows = await prisma.$transaction(
+      v.legs.map((l) => prisma.cashEntry.create({ data: { id: l.id, userId, enc: l.enc, startDate: day, endDate: day, transferId, ...WIPED_CASH } })),
+    );
+    await audit({ userId, action: "cash.transfer", entityId: rows[1].id, summary: sealedSummary("cash.transfer", fmtDay(v.date)) });
+    return rows.map(toDto);
+  }
+  const v = cashTransferSchema.parse(input);
+  assertWithinRetention(v.date, "The date");
+  assertNotFuture(v.date, "The date");
+  await assertInPeriod(userId, v.date);
+  const from = normalizeSource(v.fromType, v.fromBank);
+  const to = normalizeSource(v.toType, v.toBank);
+  const amount = roundMoney(v.amount);
+  const day = dateKeyToUTC(v.date);
+  const common = { userId, startDate: day, endDate: day, note: v.note ?? null, transferId };
+  const rows = await prisma.$transaction([
+    prisma.cashEntry.create({ data: { ...common, title: `Transfer to ${sourceLabel(to)}`, amount: -amount, ...from } }),
+    prisma.cashEntry.create({ data: { ...common, title: `Transfer from ${sourceLabel(from)}`, amount, ...to } }),
+  ]);
+  const cur = await currencyOf(userId);
+  await audit({
+    userId,
+    action: "cash.transfer",
+    entityId: rows[1].id,
+    summary: `Moved ${fmtMoney(amount, cur)} from ${sourceLabel(from)} to ${sourceLabel(to)} · ${fmtDay(v.date)}`,
+    details: { after: { amount, from: sourceLabel(from), to: sourceLabel(to), date: v.date, note: v.note ?? null } },
+  });
+  return rows.map(toDto);
 }

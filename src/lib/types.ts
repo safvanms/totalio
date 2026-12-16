@@ -100,6 +100,11 @@ export interface CashEntry {
   /** Where the money is kept ("CASH" = cash in hand) */
   sourceType: SourceType;
   bankName: string | null;
+  /**
+   * Set on both halves of a transfer between accounts (same value on each).
+   * The half the money leaves has a negative amount; the pair adds up to 0.
+   */
+  transferId?: string | null;
   createdAt: string;
   updatedAt: string;
 }

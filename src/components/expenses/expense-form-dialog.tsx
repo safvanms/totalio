@@ -16,7 +16,8 @@ import { expenseInputSchema, type ExpenseInput, type ExpenseValues } from "@/lib
 import { useDialogs } from "@/stores/dialog-store";
 import { Shapes } from "lucide-react";
 import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
-import { normalizeSource } from "@/lib/sources";
+import { useFundsCheck } from "@/components/cash/funds-warning";
+import { normalizeSource, toOption } from "@/lib/sources";
 import { useTerms } from "@/hooks/use-terms";
 import { BillScan, matchCategory } from "@/components/expenses/bill-scan";
 import type { BillScanResult } from "@/lib/bill-scan-types";
@@ -45,6 +46,7 @@ export function ExpenseFormDialog() {
   const update = useUpdateExpense();
   const { currency } = useFormat();
   const sources = useMoneySources();
+  const confirmFunds = useFundsCheck();
 
   const form = useForm<ExpenseInput, unknown, ExpenseValues>({
     resolver: zodResolver(expenseInputSchema),
@@ -80,6 +82,13 @@ export function ExpenseFormDialog() {
 
   const submit = (another: boolean) =>
     form.handleSubmit(async (v) => {
+      // Warn when the account doesn't have enough left (only if amount, account or date changed when editing).
+      const changed =
+        !editing ||
+        editing.amount !== v.amount ||
+        editing.expenseDate !== v.expenseDate ||
+        toOption(editing).key !== toOption(v).key;
+      if (changed && !(await confirmFunds([v], { replacing: editing?.id }))) return;
       try {
         if (editing) {
           await update.mutateAsync({ id: editing.id, input: v });

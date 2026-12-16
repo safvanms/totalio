@@ -267,6 +267,9 @@ model CashEntry {
   startDate DateTime
   endDate   DateTime
   note      String?
+  /// Set on both halves of a transfer between accounts (contra entry), with the same value on each.
+  /// The half the money leaves has a negative amount, the half it arrives in a positive one, so the pair adds up to 0.
+  transferId String?
   /// End-to-end encrypted title, amount, note and money source (Totalio Business). When set, the plain columns above hold placeholders
   /// and only the account owner's browser can read the real values. Null = stored in plain text.
   enc       String?
@@ -275,6 +278,7 @@ model CashEntry {
 
   @@index([userId, startDate])
   @@index([userId, endDate])
+  @@index([userId, transferId])
 }
 
 /// A Google / Apple identity linked to a user (one per provider identity).

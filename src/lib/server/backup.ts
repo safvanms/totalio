@@ -4,6 +4,7 @@ import { buildGraph, findCycleFrom, parseFormula, parseStoredFormula, referenced
 import type { FormulaToken } from "@/lib/formula/tokens";
 import { dateKeyToUTC, isValidDateKey, utcToDateKey, retentionCutoffKey, latestTodayKey } from "@/lib/dates";
 import { MAX_AMOUNT, roundMoney } from "@/lib/money";
+import { isValidCashAmount } from "@/lib/cash";
 import { ICON_NAMES } from "@/lib/constants";
 import { backupSchema, dashboardPrefsSchema, type Backup } from "@/lib/validation";
 import { badRequest } from "./http";
@@ -59,6 +60,7 @@ export async function createBackup(db: PrismaClient, userId: string): Promise<Ba
       endDate: utcToDateKey(c.endDate),
       note: c.note,
       ...normalizeSource(c.sourceType, c.bankName),
+      ...(c.transferId ? { transferId: c.transferId } : {}),
       createdAt: c.createdAt.toISOString(),
     })),
     loans: loans.map((l) => ({
@@ -135,7 +137,7 @@ function checkCash(b: Backup) {
   for (const c of b.cash ?? []) {
     const name = c.title.slice(0, 30);
     if (!c.title.trim() || c.title.length > 60) throw badRequest(`Cash entry "${name}" has an invalid name.`);
-    if (!(c.amount > 0) || c.amount > MAX_AMOUNT) throw badRequest(`Cash entry "${name}" has an invalid amount.`);
+    if (!isValidCashAmount(c)) throw badRequest(`Cash entry "${name}" has an invalid amount.`);
     if (!isValidDateKey(c.startDate) || !isValidDateKey(c.endDate) || c.endDate < c.startDate) {
       throw badRequest(`Cash entry "${name}" has invalid dates.`);
     }
@@ -153,6 +155,7 @@ async function insertCash(tx: Prisma.TransactionClient, userId: string, rows: No
       endDate: dateKeyToUTC(c.endDate),
       note: c.note ?? null,
       ...normalizeSource(c.sourceType, c.bankName),
+      transferId: c.transferId ?? null,
       createdAt: c.createdAt ? new Date(c.createdAt) : undefined,
     })),
   });

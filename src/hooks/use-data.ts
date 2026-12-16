@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiRequestError, errorMessage, qs } from "@/lib/api-client";
-import type { BudgetInput, CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
+import type { BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
 import type { Budget, CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
 import { useUiStore } from "@/stores/ui-store";
 import { requireKey, vaultOn } from "@/stores/vault-store";
@@ -455,6 +455,16 @@ export function useSaveCash() {
           ? api<CashEntry>(`/api/cash/${id}`, { method: "PATCH", json: input })
           : api<CashEntry>("/api/cash", { method: "POST", json: input }),
     onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]),
+  });
+}
+
+/** Move money between accounts (contra entry). */
+export function useTransferCash() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CashTransferInput) =>
+      vaultOn() ? sealed.transferCash(input) : api<CashEntry[]>("/api/cash/transfer", { method: "POST", json: input }),
+    onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash })]),
   });
 }
 

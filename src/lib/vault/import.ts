@@ -11,6 +11,7 @@ import { buildGraph, findCycleFrom, parseFormula, referencedCategoryIds } from "
 import type { FormulaToken } from "@/lib/formula/tokens";
 import { isValidDateKey, latestTodayKey, retentionCutoffKey } from "@/lib/dates";
 import { MAX_AMOUNT, roundMoney, toMinor } from "@/lib/money";
+import { isValidCashAmount } from "@/lib/cash";
 import { ICON_NAMES } from "@/lib/constants";
 import { normalizeSource } from "@/lib/sources";
 import { dashboardPrefsSchema, type Backup } from "@/lib/validation";
@@ -75,7 +76,7 @@ function validate(b: Backup) {
   for (const c of b.cash ?? []) {
     const name = c.title.slice(0, 30);
     if (!c.title.trim() || c.title.length > 60) fail(`Cash entry "${name}" has an invalid name.`);
-    if (!(c.amount > 0) || c.amount > MAX_AMOUNT) fail(`Cash entry "${name}" has an invalid amount.`);
+    if (!isValidCashAmount(c)) fail(`Cash entry "${name}" has an invalid amount.`);
     if (!isValidDateKey(c.startDate) || !isValidDateKey(c.endDate) || c.endDate < c.startDate) fail(`Cash entry "${name}" has invalid dates.`);
   }
   for (const l of b.loans ?? []) {
@@ -284,6 +285,7 @@ export async function importIntoVault(key: CryptoKey, file: Backup, mode: "repla
       id: c.id,
       startDate: c.startDate,
       endDate: c.endDate,
+      transferId: c.transferId ?? null,
       createdAt: c.createdAt,
       enc: await sealCash(key, c.id, { title: c.title, amount: c.amount, note: c.note ?? null, ...normalizeSource(c.sourceType, c.bankName) }),
     })),

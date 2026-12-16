@@ -20,6 +20,7 @@ import { useTerms } from "@/hooks/use-terms";
 import { BillScan, matchCategory, type BillFillOptions } from "@/components/expenses/bill-scan";
 import type { BillScanResult } from "@/lib/bill-scan-types";
 import { ExpenseDateInput } from "@/components/expenses/expense-form-dialog";
+import { useFundsCheck } from "@/components/cash/funds-warning";
 import { SplitPanel, emptySplit, splitResult, type SplitState } from "@/components/expenses/split-expense";
 // Voice input is turned off for now (not reliable enough). Uncomment this, voiceProps and <VoiceAdd> below to bring it back.
 // import { VoiceAdd } from "@/components/expenses/voice-add";
@@ -66,6 +67,7 @@ export function QuickAddDialog() {
   const t = useTerms();
   const create = useCreateExpenses();
   const { currency, money } = useFormat();
+  const confirmFunds = useFundsCheck();
 
   const [categoryId, setCategoryId] = useState<string>("");
   const sources = useMoneySources();
@@ -303,6 +305,7 @@ export function QuickAddDialog() {
     if (!splitCheck.ready) return setFormError(`Pick 2 or more ${t.categories} and make the amounts add up to the total.`);
     const names = split.ids.map((id) => normal.find((c) => c.id === id)?.name ?? "").join(", ");
     const notes = `Split of ${money(base.data.amount)} between ${names}`.slice(0, 1000);
+    if (!(await confirmFunds([base.data]))) return;
     try {
       await create.mutateAsync(split.ids.map((id, i) => ({ ...base.data, categoryId: id, amount: splitCheck.amounts[i], notes })));
       closeQuickAdd();
@@ -327,6 +330,7 @@ export function QuickAddDialog() {
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return setFormError("Fix the highlighted rows.");
+    if (!(await confirmFunds(payload))) return;
     try {
       await create.mutateAsync(payload);
       closeQuickAdd();

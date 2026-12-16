@@ -409,7 +409,7 @@ function PhoneFan() {
             <p className="text-[11px] leading-snug text-muted-foreground">Spent this month</p>
             <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400">−12%</span>
           </div>
-          <p className="mt-1 text-[16px] font-semibold tracking-tight">Every rupee counts.</p>
+          <p className="mt-1 text-[16px] font-semibold tracking-tight">Every penny counts.</p>
           <div className="mt-3 flex h-12 items-end gap-1.5">
             {[30, 45, 35, 60, 50, 72, 95].map((v, i) => (
               <span

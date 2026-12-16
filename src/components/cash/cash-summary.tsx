@@ -61,7 +61,7 @@ export function useCashPosition(asOf?: string) {
 }
 
 function titleOf(p: Extract<CashPosition, { state: "active" }>) {
-  const names = [...new Set(p.entries.map((e) => e.title))];
+  const names = [...new Set(p.entries.filter((e) => !e.transferId).map((e) => e.title))];
   return names.length <= 2
     ? names.join(" + ")
     : `${names[0]} + ${names.length - 1} more`;

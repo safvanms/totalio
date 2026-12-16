@@ -5,6 +5,7 @@ import { AlertTriangle, CalendarRange, Hash, Info, Keyboard, Layers, MousePointe
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { cn } from "@/lib/utils";
+import { useFormat } from "@/hooks/use-settings";
 
 function Chip({ children, tone = "cat" }: { children: React.ReactNode; tone?: "cat" | "op" | "num" | "calc" }) {
   return (
@@ -39,6 +40,8 @@ function Section({ icon: Icon, title, children }: { icon: React.ComponentType<{ 
 /** ⓘ button next to the Formula Builder title, with a "how it works" guide. */
 export function FormulaHelpButton() {
   const [open, setOpen] = useState(false);
+  // Examples in the user's own currency.
+  const { money } = useFormat();
   return (
     <>
       <button
@@ -77,7 +80,7 @@ export function FormulaHelpButton() {
                 <Chip>C3</Chip>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                If Train is ₹4,090, Bus ₹1,980 and Flight ₹7,040 this month, All Tickets shows ₹13,110. Add one more train ticket and it updates by
+                If Train is {money(4090)}, Bus {money(1980)} and Flight {money(7040)} this month, All Tickets shows {money(13110)}. Add one more train ticket and it updates by
                 itself.
               </p>
             </div>
@@ -154,7 +157,7 @@ export function FormulaHelpButton() {
                   A formula can&apos;t refer to itself, directly or through another calculated category (e.g. A uses B and B uses A). The builder
                   blocks these loops.
                 </li>
-                <li>Dividing by a category that is ₹0 in the period shows a warning instead of a wrong number.</li>
+                <li>Dividing by a category that is {money(0)} in the period shows a warning instead of a wrong number.</li>
                 <li>A category used in a formula can&apos;t be deleted until you remove it from the formula.</li>
               </ul>
             </Section>

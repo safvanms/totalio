@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isValidDateKey } from "@/lib/dates";
 import { MAX_AMOUNT } from "@/lib/money";
+import { sourceKey } from "@/lib/sources";
 import { formulaSchema } from "@/lib/formula/tokens";
 import { ICON_NAMES } from "@/lib/constants";
 
@@ -69,6 +70,24 @@ export const cashInputSchema = z
   .refine((v) => v.endDate >= v.startDate, { message: "The end date can't be before the start date", path: ["endDate"] });
 export type CashInput = z.input<typeof cashInputSchema>;
 export type CashValues = z.output<typeof cashInputSchema>;
+
+/** Moving money from one account to another (a contra entry). */
+export const cashTransferSchema = z
+  .object({
+    fromType: sourceTypeSchema,
+    fromBank: bankNameSchema,
+    toType: sourceTypeSchema,
+    toBank: bankNameSchema,
+    amount: amountSchema,
+    date: dateKeySchema,
+    note: optionalText(500),
+  })
+  .refine((v) => sourceKey({ sourceType: v.fromType, bankName: v.fromBank }) !== sourceKey({ sourceType: v.toType, bankName: v.toBank }), {
+    message: "Choose two different accounts",
+    path: ["toBank"],
+  });
+export type CashTransferInput = z.input<typeof cashTransferSchema>;
+export type CashTransferValues = z.output<typeof cashTransferSchema>;
 
 const optionalDateKey = z
   .union([dateKeySchema, z.literal(""), z.null()])
@@ -229,6 +248,8 @@ export const backupSchema = z.object({
         note: z.string().nullable().optional(),
         sourceType: z.string().nullable().optional(),
         bankName: z.string().max(40).nullable().optional(),
+        /** Links the two halves of a transfer between accounts; the half the money leaves is negative. */
+        transferId: z.string().max(64).nullable().optional(),
         createdAt: z.string().optional(),
       }),
     )

@@ -39,7 +39,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
 
         <div className="relative px-10 pt-12 xl:px-14 xl:pt-14">
           <h2 className="landing-rise text-balance text-[40px] font-semibold leading-[1.05] tracking-[-0.03em] xl:text-[48px]">
-            Every rupee,{" "}
+            Every penny,{" "}
             <span className="bg-gradient-to-r from-indigo-300 via-violet-300 to-purple-300 bg-clip-text text-transparent">totalled.</span>
           </h2>
           <p className="landing-rise mt-4 max-w-md text-[15px] leading-relaxed text-white/70" style={{ ["--rise-delay" as string]: "100ms" }}>

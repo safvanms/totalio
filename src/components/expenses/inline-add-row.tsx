@@ -13,6 +13,7 @@ import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components
 import type { MoneySource } from "@/lib/sources";
 import { cn } from "@/lib/utils";
 import { ExpenseDateInput } from "./expense-form-dialog";
+import { useFundsCheck } from "@/components/cash/funds-warning";
 
 /**
  * Always-visible entry row under a category's expense list: type, Enter,
@@ -25,6 +26,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
   const [date, setDate] = useState(todayKey());
   const [error, setError] = useState<string | null>(null);
   const create = useCreateExpenses();
+  const confirmFunds = useFundsCheck();
   const { currency } = useFormat();
   const ref = useRef<HTMLInputElement>(null);
   const sources = useMoneySources();
@@ -40,6 +42,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
       return;
     }
     setError(null);
+    if (!(await confirmFunds([parsed.data]))) return;
     try {
       await create.mutateAsync([parsed.data]);
       setParticular("");

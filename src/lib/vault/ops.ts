@@ -5,11 +5,11 @@
  * plain values (what the app expects back), not the placeholders the server holds.
  */
 import { api, ApiRequestError } from "@/lib/api-client";
-import { budgetInputSchema, cashInputSchema, categoryInputSchema, categoryUpdateSchema, expenseInputSchema, loanInputSchema } from "@/lib/validation";
-import type { BudgetInput, CashInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
+import { budgetInputSchema, cashInputSchema, cashTransferSchema, categoryInputSchema, categoryUpdateSchema, expenseInputSchema, loanInputSchema } from "@/lib/validation";
+import type { BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
 import type { Budget, CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
 import { evaluateFormula, resolveAll, type FormulaToken } from "@/lib/formula";
-import { normalizeSource } from "@/lib/sources";
+import { normalizeSource, sourceLabel } from "@/lib/sources";
 import { requireKey } from "@/stores/vault-store";
 import { newRecordId } from "./crypto";
 import {
@@ -133,6 +133,23 @@ export async function saveCash({ id, ...input }: CashInput & { id?: string }): P
     ? await api<CashEntry>(`/api/cash/${id}`, { method: "PATCH", json: body })
     : await api<CashEntry>("/api/cash", { method: "POST", json: body });
   return { ...saved, ...secret };
+}
+
+/** A transfer between accounts: both halves sealed in the browser (see createTransfer on the server). */
+export async function transferCash(input: CashTransferInput): Promise<CashEntry[]> {
+  const key = requireKey();
+  const v = cashTransferSchema.parse(input);
+  const from = normalizeSource(v.fromType, v.fromBank);
+  const to = normalizeSource(v.toType, v.toBank);
+  const note = v.note ?? null;
+  const secrets = [
+    { title: `Transfer to ${sourceLabel(to)}`, amount: -v.amount, note, ...from },
+    { title: `Transfer from ${sourceLabel(from)}`, amount: v.amount, note, ...to },
+  ];
+  const ids = [newRecordId(), newRecordId()];
+  const legs = await Promise.all(ids.map(async (id, i) => ({ id, enc: await sealCash(key, id, secrets[i]) })));
+  const saved = await api<CashEntry[]>("/api/cash/transfer", { method: "POST", json: { date: v.date, legs } });
+  return saved.map((row) => ({ ...row, ...secrets[ids.indexOf(row.id)] }));
 }
 
 export async function saveLoan({ id, ...input }: LoanInput & { id?: string }): Promise<LoanEntry> {

@@ -57,6 +57,7 @@ const config: Config = {
         "dot-pulse": { "0%, 80%, 100%": { opacity: "0.25", transform: "scale(0.75)" }, "40%": { opacity: "1", transform: "scale(1)" } },
         float: { "0%, 100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-6px)" } },
         scan: { "0%": { top: "8%", opacity: "0" }, "10%": { opacity: "1" }, "90%": { opacity: "1" }, "100%": { top: "88%", opacity: "0" } },
+        "transfer-flow": { "0%": { transform: "translateY(-110%)", opacity: "0" }, "30%, 70%": { opacity: "1" }, "100%": { transform: "translateY(110%)", opacity: "0" } },
         wave: { "0%, 60%, 100%": { transform: "rotate(0deg)" }, "10%, 30%": { transform: "rotate(14deg)" }, "20%": { transform: "rotate(-8deg)" }, "40%": { transform: "rotate(-4deg)" }, "50%": { transform: "rotate(10deg)" } },
       },
       animation: {
@@ -64,6 +65,7 @@ const config: Config = {
         "pop-in": "pop-in 0.18s ease-out both",
         "nav-progress": "nav-progress 8s cubic-bezier(0.1, 0.75, 0.2, 1) forwards",
         "dot-pulse": "dot-pulse 1.2s ease-in-out infinite",
+        "transfer-flow": "transfer-flow 0.9s linear infinite",
         wave: "wave 1.8s ease-in-out 2",
         float: "float 5s ease-in-out infinite",
         scan: "scan 2.6s ease-in-out infinite",

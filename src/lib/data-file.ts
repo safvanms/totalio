@@ -79,7 +79,8 @@ export function backupToRecords(b: Backup) {
     if (b.settings.dateFormat) settings.push({ key: "date_format", value: b.settings.dateFormat });
     if (b.settings.dashboard) settings.push({ key: "dashboard", value: JSON.stringify(b.settings.dashboard) });
   }
-  const cash: RecordRow[] = (b.cash ?? []).map((c) => ({
+  // The file has no account column, so transfers between accounts (which add up to 0) are left out.
+  const cash: RecordRow[] = (b.cash ?? []).filter((c) => !c.transferId).map((c) => ({
     title: c.title,
     amount: c.amount,
     start_date: c.startDate,

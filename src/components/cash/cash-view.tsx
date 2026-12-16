@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Banknote, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Banknote, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
@@ -27,6 +27,26 @@ function SourceChip({ style: s }: { style: SourceStyle }) {
 }
 import { LoansSection } from "./loans";
 import { sourceLabel } from "@/lib/sources";
+import { TransferDialog } from "./transfer-dialog";
+
+/**
+ * A transfer is two rows (money out of one account, into another). The list
+ * shows it once, on the row the money arrives in, with the other account
+ * as "from". A half whose partner is missing is shown on its own.
+ */
+function withTransfersPaired(list: CashEntry[], all: CashEntry[]) {
+  const out: { entry: CashEntry; from: CashEntry | null }[] = [];
+  for (const e of list) {
+    if (!e.transferId) {
+      out.push({ entry: e, from: null });
+      continue;
+    }
+    const partner = all.find((o) => o.transferId === e.transferId && o.id !== e.id) ?? null;
+    if (e.amount < 0 && partner) continue; // shown with its incoming half
+    out.push({ entry: e, from: e.amount > 0 ? partner : null });
+  }
+  return out;
+}
 
 type Status = "active" | "upcoming" | "ended";
 
@@ -48,6 +68,7 @@ export function CashView() {
   const openCash = useDialogs((s) => s.openCash);
   const del = useDeleteCash();
   const [deleting, setDeleting] = useState<CashEntry | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
   const today = todayKey();
 
   const inPool = useMemo(() => new Set(position.state === "active" ? position.entries.map((e) => e.id) : []), [position]);
@@ -78,7 +99,15 @@ export function CashView() {
           {/* Combined balance first, then each account, then the period */}
           <CashAmountCard position={position} loading={loading} />
 
-          {!loading && <SourceBalancesCard position={position} points={points} className="mt-3 sm:mt-5" />}
+          {!loading && position.state === "active" && (
+            <div className="mt-3 flex items-center justify-between gap-3 sm:mt-5">
+              <p className="text-sm font-medium text-muted-foreground">Accounts</p>
+              <Button variant="outline" size="sm" onClick={() => setTransferOpen(true)}>
+                <ArrowLeftRight /> Transfer
+              </Button>
+            </div>
+          )}
+          {!loading && <SourceBalancesCard position={position} points={points} className="mt-2 sm:mt-3" />}
 
           <div className="mt-3 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 lg:grid-cols-4">
             <CashPeriodCard
@@ -117,7 +146,41 @@ export function CashView() {
                     <CardDescription>{g.description}</CardDescription>
                   </CardHeader>
                   <ul className="divide-y border-t">
-                    {grouped[g.status].map((e) => {
+                    {withTransfersPaired(grouped[g.status], entries).map(({ entry: e, from }) => {
+                      if (e.transferId) {
+                        const src = from ? sourceLabel(from) : e.amount < 0 ? sourceLabel(e) : "Another account";
+                        const dst = from || e.amount > 0 ? sourceLabel(e) : "another account";
+                        return (
+                          <li key={e.id} className={cn("flex items-center gap-3 px-4 py-3 sm:px-6", g.status === "ended" && "opacity-75")}>
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                              <ArrowLeftRight className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                                <span className="truncate">Transfer</span>
+                                <Badge variant="secondary">Contra</Badge>
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {src} → {dst} · {date(e.startDate)}
+                                {e.note ? ` · ${e.note}` : ""}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-sm font-semibold tabular">{money(Math.abs(e.amount))}</span>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon-sm" aria-label="Actions for this transfer" className="-mr-2">
+                                  <MoreHorizontal />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => setDeleting(e)} className="text-destructive focus:text-destructive">
+                                  <Trash2 /> Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </li>
+                        );
+                      }
                       const days = daysInRange(e.startDate, e.endDate);
                       return (
                         <li key={e.id} className={cn("flex items-center gap-3 px-4 py-3 sm:px-6", g.status === "ended" && "opacity-75")}>
@@ -162,11 +225,19 @@ export function CashView() {
 
       <LoansSection />
 
+      <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} position={position} points={points} />
+
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Delete "${deleting?.title ?? ""}"?`}
-        description={deleting ? `${money(deleting.amount)} will no longer count towards your balance (${sourceLabel(deleting)}). Your expenses are not affected.` : ""}
+        title={deleting?.transferId ? "Delete this transfer?" : `Delete "${deleting?.title ?? ""}"?`}
+        description={
+          !deleting
+            ? ""
+            : deleting.transferId
+              ? `The ${money(Math.abs(deleting.amount))} goes back to the account it came from. Your total balance doesn't change.`
+              : `${money(deleting.amount)} will no longer count towards your balance (${sourceLabel(deleting)}). Your expenses are not affected.`
+        }
         loading={del.isPending}
         onConfirm={async () => {
           if (!deleting) return;

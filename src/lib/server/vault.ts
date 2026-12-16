@@ -290,7 +290,8 @@ const decryptSchema = z
       .array(z.object({ ...was, particular: text(500), amount: money, description: optText(5000), notes: optText(5000), ...source }))
       .max(1000)
       .default([]),
-    cash: z.array(z.object({ ...was, title: text(500), amount: money, note: optText(5000), ...source })).max(1000).default([]),
+    // The half of a transfer the money leaves is negative.
+    cash: z.array(z.object({ ...was, title: text(500), amount: z.number().finite().min(-1e12).max(1e12), note: optText(5000), ...source })).max(1000).default([]),
     loans: z.array(z.object({ ...was, person: text(500), amount: money, repaid: money, note: optText(5000) })).max(1000).default([]),
     budgets: z.array(z.object({ ...was, amount: money, note: optText(5000) })).max(1000).default([]),
   })
@@ -352,7 +353,7 @@ const importSchema = z.object({
     .default([]),
   expenses: z.array(z.object({ id: rowIdSchema, categoryId: z.string().min(1), expenseDate: dateKeySchema, enc: sealedSchema, createdAt })).max(2000).default([]),
   cash: z
-    .array(z.object({ id: rowIdSchema, startDate: dateKeySchema, endDate: dateKeySchema, enc: sealedSchema, createdAt }))
+    .array(z.object({ id: rowIdSchema, startDate: dateKeySchema, endDate: dateKeySchema, enc: sealedSchema, transferId: z.string().max(64).nullable().optional(), createdAt }))
     .max(2000)
     .default([]),
   loans: z
@@ -449,6 +450,7 @@ export async function importSealed(user: SessionUser, input: unknown) {
             startDate: dateKeyToUTC(c.startDate),
             endDate: dateKeyToUTC(c.endDate),
             enc: c.enc,
+            transferId: c.transferId ?? null,
             ...WIPED_CASH,
             createdAt: when(c.createdAt),
           })),

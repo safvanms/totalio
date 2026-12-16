@@ -1,6 +1,6 @@
 import { format, parseISO } from "date-fns";
 import { daysInRange, eachDayKey } from "./dates";
-import { fromMinor, toMinor } from "./money";
+import { fromMinor, MAX_AMOUNT, toMinor } from "./money";
 import type { CashEntry, ExpensePoint } from "./types";
 import { distinctSources, toOption, type MoneySource, type SourceOption } from "./sources";
 
@@ -16,7 +16,20 @@ import { distinctSources, toOption, type MoneySource, type SourceOption } from "
  * nothing carries over to the next period.
  */
 
-type Entry = Pick<CashEntry, "id" | "title" | "amount" | "startDate" | "endDate"> & Partial<Pick<CashEntry, "sourceType" | "bankName">>;
+type Entry = Pick<CashEntry, "id" | "title" | "amount" | "startDate" | "endDate"> & Partial<Pick<CashEntry, "sourceType" | "bankName" | "transferId">>;
+
+/**
+ * Transfers between accounts (contra entries) are two linked rows: a negative
+ * one for the account the money leaves and a positive one for the account it
+ * arrives in. The pair adds up to 0, so the combined balance never changes;
+ * only the split between accounts does. A transfer never starts a period of
+ * its own: it only counts inside a period that money was added for.
+ */
+export const isTransfer = (e: { transferId?: string | null }) => !!e.transferId;
+
+/** Money entries are positive; only the half of a transfer the money leaves is negative. */
+export const isValidCashAmount = (c: { amount: number; transferId?: string | null }) =>
+  Number.isFinite(c.amount) && c.amount !== 0 && Math.abs(c.amount) <= MAX_AMOUNT && (c.amount > 0 || !!c.transferId);
 
 export interface CashWindow {
   from: string;
@@ -32,7 +45,7 @@ export interface CashWindow {
  */
 export function activeCashWindow(entries: Entry[], today: string): CashWindow | null {
   const started = entries.filter((e) => e.startDate <= today);
-  let pool = started.filter((e) => e.endDate >= today);
+  let pool = started.filter((e) => e.endDate >= today && !isTransfer(e));
   if (!pool.length) return null;
   let from = pool.reduce((m, e) => (e.startDate < m ? e.startDate : m), pool[0].startDate);
   let to = pool.reduce((m, e) => (e.endDate > m ? e.endDate : m), pool[0].endDate);
@@ -71,11 +84,12 @@ export type CashPosition =
     };
 
 export function cashPosition(entries: Entry[], points: Pick<ExpensePoint, "amount" | "expenseDate">[], today: string): CashPosition {
-  if (!entries.length) return { state: "none" };
+  const additions = entries.filter((e) => !isTransfer(e));
+  if (!additions.length) return { state: "none" };
   const w = activeCashWindow(entries, today);
   if (!w) {
-    const upcoming = entries.filter((e) => e.startDate > today).sort((a, b) => (a.startDate < b.startDate ? -1 : 1))[0] ?? null;
-    const lastEnded = entries.filter((e) => e.endDate < today).sort((a, b) => (a.endDate > b.endDate ? -1 : 1))[0] ?? null;
+    const upcoming = additions.filter((e) => e.startDate > today).sort((a, b) => (a.startDate < b.startDate ? -1 : 1))[0] ?? null;
+    const lastEnded = additions.filter((e) => e.endDate < today).sort((a, b) => (a.endDate > b.endDate ? -1 : 1))[0] ?? null;
     return { state: "inactive", upcoming, lastEnded };
   }
   const addedMinor = w.entries.reduce((s, e) => s + toMinor(e.amount), 0);
@@ -134,9 +148,14 @@ export interface SourceBalance {
   label: string;
   sourceType: "CASH" | "BANK";
   bankName: string | null;
+  /** Money added to it (transfers not included) */
   added: number;
+  /** Moved in from other accounts */
+  transferredIn: number;
+  /** Moved out to other accounts */
+  transferredOut: number;
   spent: number;
-  /** added − spent; negative when more was spent from it than added */
+  /** added + in − out − spent; negative when more was spent from it than it had */
   balance: number;
 }
 
@@ -151,14 +170,19 @@ export function balancesBySource(
   points: (Pick<ExpensePoint, "amount" | "expenseDate"> & Partial<MoneySource>)[],
 ): SourceBalance[] {
   if (position.state !== "active") return [];
-  const rows = new Map<string, { opt: SourceOption; added: number; spent: number }>();
+  const rows = new Map<string, { opt: SourceOption; added: number; tin: number; tout: number; spent: number }>();
   const row = (s: Partial<MoneySource>) => {
     const opt = toOption(s);
     let r = rows.get(opt.key);
-    if (!r) rows.set(opt.key, (r = { opt, added: 0, spent: 0 }));
+    if (!r) rows.set(opt.key, (r = { opt, added: 0, tin: 0, tout: 0, spent: 0 }));
     return r;
   };
-  for (const e of position.entries as (Entry & Partial<MoneySource>)[]) row(e).added += toMinor(e.amount);
+  for (const e of position.entries as (Entry & Partial<MoneySource>)[]) {
+    const m = toMinor(e.amount);
+    if (!isTransfer(e)) row(e).added += m;
+    else if (m >= 0) row(e).tin += m;
+    else row(e).tout -= m;
+  }
   for (const p of points) if (p.expenseDate >= position.from && p.expenseDate <= position.to) row(p).spent += toMinor(p.amount);
   const order = distinctSources([...rows.values()].map((r) => r.opt)).map((o) => o.key);
   return order.map((k) => {
@@ -169,8 +193,57 @@ export function balancesBySource(
       sourceType: r.opt.sourceType,
       bankName: r.opt.bankName,
       added: fromMinor(r.added),
+      transferredIn: fromMinor(r.tin),
+      transferredOut: fromMinor(r.tout),
       spent: fromMinor(r.spent),
-      balance: fromMinor(r.added - r.spent),
+      balance: fromMinor(r.added + r.tin - r.tout - r.spent),
     };
   });
+}
+
+/** Money an account would be short of if these expenses were added. */
+export interface Shortfall {
+  key: string;
+  label: string;
+  /** What the account has left now (can be 0 or negative) */
+  available: number;
+  /** Total of the new expenses paid from it */
+  needed: number;
+  /** needed − available */
+  short: number;
+}
+
+/**
+ * The accounts that don't have enough money for these new expenses, in the
+ * period that covers today. Expenses dated outside that period, and accounts
+ * nobody tracks money for (no period active), are not checked.
+ *
+ * `replacing` is the id of an expense being edited: its current amount is
+ * given back to its account first, so editing ₹100 to ₹120 only needs ₹20 more.
+ */
+export function fundsShortfalls(
+  position: CashPosition,
+  points: (Pick<ExpensePoint, "amount" | "expenseDate"> & Partial<Pick<ExpensePoint, "id">> & Partial<MoneySource>)[],
+  rows: (Pick<ExpensePoint, "amount" | "expenseDate"> & Partial<MoneySource>)[],
+  opts: { replacing?: string | null } = {},
+): Shortfall[] {
+  if (position.state !== "active") return [];
+  const kept = opts.replacing ? points.filter((p) => p.id !== opts.replacing) : points;
+  const balances = new Map(balancesBySource(position, kept).map((b) => [b.key, b]));
+  const needed = new Map<string, { opt: SourceOption; minor: number }>();
+  for (const r of rows) {
+    if (r.expenseDate < position.from || r.expenseDate > position.to) continue;
+    const opt = toOption(r);
+    const n = needed.get(opt.key) ?? { opt, minor: 0 };
+    n.minor += toMinor(r.amount);
+    needed.set(opt.key, n);
+  }
+  const out: Shortfall[] = [];
+  for (const [key, n] of needed) {
+    const available = toMinor(balances.get(key)?.balance ?? 0);
+    if (n.minor > available) {
+      out.push({ key, label: n.opt.label, available: fromMinor(available), needed: fromMinor(n.minor), short: fromMinor(n.minor - available) });
+    }
+  }
+  return out;
 }

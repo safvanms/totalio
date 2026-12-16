@@ -36,7 +36,10 @@ export function SourceBalancesCard({ position, points, className }: { position: 
 function AccountTile({ row: r, tone }: { row: SourceBalance; tone: SourceStyle }) {
   const { money } = useFormat();
   const negative = r.balance < 0;
-  const share = r.added > 0 ? Math.min(1, Math.max(0, r.spent / r.added)) : r.spent > 0 ? 1 : 0;
+  // What it had to spend: money added plus/minus transfers.
+  const had = r.added + r.transferredIn - r.transferredOut;
+  const share = had > 0 ? Math.min(1, Math.max(0, r.spent / had)) : r.spent > 0 ? 1 : 0;
+  const moved = r.transferredIn - r.transferredOut;
   const pct = Math.round(share * 100);
   return (
     <Card className={cn("relative h-full overflow-hidden p-3 xs:p-4 sm:p-5", tone.card, negative && "border-destructive/40")}>
@@ -51,7 +54,16 @@ function AccountTile({ row: r, tone }: { row: SourceBalance; tone: SourceStyle }
       <p className={cn("relative mt-3 truncate text-lg font-semibold tracking-tight tabular xs:text-xl sm:text-2xl", negative && "text-destructive")}>
         {money(r.balance)}
       </p>
-      <p className="relative mt-0.5 truncate text-[11px] text-muted-foreground sm:text-xs">{money(r.added)} added</p>
+      <p className="relative mt-0.5 truncate text-[11px] text-muted-foreground sm:text-xs">
+        {money(r.added)} added
+        {moved !== 0 && (
+          <span className={moved > 0 ? "text-success" : undefined}>
+            {" "}
+            · {moved > 0 ? "+" : "−"}
+            {money(Math.abs(moved))} moved
+          </span>
+        )}
+      </p>
 
       <div className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-muted sm:h-2" aria-hidden>
         <div
