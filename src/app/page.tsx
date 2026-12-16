@@ -37,7 +37,9 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { plans as getPlans } from "@/lib/server/billing";
 import { durationLabel, startingPrice, type PlanOffer } from "@/lib/plans";
 import { FeatureList } from "@/components/billing/feature-list";
-import { FREE_DAYS, FREE_ENTRIES } from "@/lib/billing";
+import { FREE_DAYS, FREE_ENTRIES, FREE_RULE, FREE_RULE_SHORT } from "@/lib/billing";
+import { AppWaitlist } from "@/components/marketing/app-waitlist";
+import { StatementDemo } from "@/components/marketing/statement-demo";
 import { RETENTION_MONTHS } from "@/lib/dates";
 import { LEGAL_LINKS, SITE } from "@/lib/site";
 import { SEO_PAGES } from "@/lib/seo-pages";
@@ -80,12 +82,12 @@ function faqs(priceLine: string, hasFree: boolean) {
     {
       q: "Is Totalio free?",
       a: hasFree
-        ? `You can start free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries. After that it's ${priceLine}, a one-time payment with no auto-renewal.`
+        ? `Yes, to start. ${FREE_RULE} For example, if you add ${FREE_ENTRIES} entries in your first week, you still have the rest of your ${FREE_DAYS} days; if ${FREE_DAYS} days pass with only 5 entries, you can keep going until you reach ${FREE_ENTRIES}. After that it's ${priceLine}, a one-time payment with no auto-renewal. Importing a bank statement needs a paid plan; everything else can be tried for free.`
         : `${SITE.name} costs ${priceLine}, a one-time payment with no auto-renewal.`,
     },
     {
       q: "Can I add expenses from a bill or a bank statement?",
-      a: `Yes. Take a photo of a bill or pick an image or PDF, and ${SITE.name} fills in the amount, date and shop, as one total or item by item. On the General and Business plans you can also upload a PDF, Excel or CSV statement from your bank to add months of expenses at once. Bills and statements are read on your device and never uploaded.`,
+      a: `Yes. Take a photo of a bill or pick an image or PDF, and ${SITE.name} fills in the amount, date and shop, as one total or item by item. On the General and Business plans you can also upload a PDF, Excel or CSV statement from your bank to add months of expenses at once. No bank login and no SMS permission: you upload a statement you downloaded yourself. On the website, bills and statements are read on your device and never uploaded.`,
     },
     {
       q: "Can I track cash and bank accounts separately?",
@@ -261,9 +263,9 @@ function Header() {
         <Logo />
         <nav aria-label="Sections" className="absolute left-1/2 hidden -translate-x-1/2 items-center rounded-full bg-muted/60 p-1 text-[15px] backdrop-blur lg:flex">
           {[
-            ["#add", "Add expenses"],
+            ["#demo", "Demo"],
+            ["#who", "Who it's for"],
             ["#features", "Features"],
-            ["#how", "How it works"],
             ["#pricing", "Pricing"],
             ["#faq", "FAQ"],
           ].map(([href, label]) => (
@@ -310,18 +312,18 @@ function Hero({ hasFree, priceLine }: { hasFree: boolean; priceLine: string }) {
               </span>
             ))}
           </span>
-          <span className="hidden text-[14px] font-medium sm:inline">For you, your home and your business</span>
+          <span className="hidden text-[14px] font-medium sm:inline">For Indian households, freelancers &amp; small businesses</span>
           <Link href="/signup" className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-[13px] font-semibold text-primary-foreground transition hover:brightness-110">
             Start free <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
         <h1 className="landing-rise mx-auto mt-7 max-w-4xl text-balance text-[42px] font-[550] leading-[1.06] tracking-[-0.05em] [--rise-delay:80ms] sm:text-[60px] lg:text-[68px]">
-          Money management,
-          <span className={cn(GRADIENT_TEXT, "block pb-2 font-[650]")}>totalled the way you think.</span>
+          Know where every rupee goes,
+          <span className={cn(GRADIENT_TEXT, "block pb-2 font-[650]")}>without linking your bank.</span>
         </h1>
         <p className={cn(LEAD, "landing-rise mx-auto mt-5 max-w-2xl text-balance [--rise-delay:160ms]")}>
-          Snap a bill or upload a bank statement. {SITE.name} adds the expenses for you, so you always know what&apos;s left in cash and in every bank.
+          Import a statement or scan a bill. {SITE.name} organises your spending, cash and bank balances in seconds.
         </p>
         <div className="landing-rise mt-9 flex flex-col items-center justify-center gap-3 [--rise-delay:240ms] sm:flex-row">
           <Link
@@ -331,17 +333,38 @@ function Hero({ hasFree, priceLine }: { hasFree: boolean; priceLine: string }) {
             Get started free <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
           <Link
-            href="/login"
+            href="/demo"
             className="inline-flex h-14 w-full items-center justify-center rounded-2xl border bg-card/80 px-8 text-[16px] font-semibold shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:bg-card sm:w-auto"
           >
-            I already have an account
+            Try the live demo
           </Link>
         </div>
+        {/* Promise strip: every claim here is explained and kept true on /security. */}
+        <Link
+          href="/security"
+          className="landing-rise mx-auto mt-6 inline-flex max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-2xl border border-success/30 bg-success/[0.06] px-4 py-2.5 text-[14px] font-medium transition [--rise-delay:280ms] hover:bg-success/10"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
+            Import your bank statement.
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="h-4 w-4 shrink-0 text-success" />
+            No bank login.
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="h-4 w-4 shrink-0 text-success" />
+            No SMS permission.
+          </span>
+        </Link>
         {hasFree && (
           <p className="landing-rise mt-4 text-[13px] text-muted-foreground [--rise-delay:300ms]">
-            Free for your first {FREE_DAYS} days and {FREE_ENTRIES} entries. Then {priceLine}.
+            {FREE_RULE} Then {priceLine}.
           </p>
         )}
+        <div className="landing-rise mt-5 [--rise-delay:340ms]">
+          <AppWaitlist />
+        </div>
       </div>
 
       <div className="relative mt-14 px-5">
@@ -513,7 +536,12 @@ function AddWays() {
 
         <p data-reveal className="mx-auto mt-10 flex max-w-xl items-start justify-center gap-2 text-balance text-center text-[14px] text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-          Bills and statements are read right on your device. They&apos;re never uploaded or shared.
+          <span>
+            No bank login. No SMS permission. On the website, bills and statements are read right on your device and never uploaded.{" "}
+            <Link href="/security" className="font-medium text-primary underline-offset-4 hover:underline">
+              How we protect your data
+            </Link>
+          </span>
         </p>
       </div>
     </section>
@@ -630,50 +658,90 @@ function Parts() {
   );
 }
 
-/** General (categories) vs Business (ledgers, encrypted), over rings and dots. */
+/** Three audiences, each its own section with an anchor: /#personal, /#freelancer, /#business. */
 function ForWho() {
-  const plans = [
+  const audiences = [
     {
-      name: `${SITE.name} General`,
-      who: "For you and your home",
+      id: "personal",
+      label: "Personal",
+      title: "For you and your family",
+      text: "Salary comes in, bills go out. See what's left for the month in cash and in every bank, without spreadsheets.",
+      plan: `${SITE.name} General`,
       icon: Home,
-      points: ["Categories like Food, Rent and Travel", "Formula categories for your own totals", "Cash in hand and every bank", "Charts, reports and exports"],
+      points: ["See what's left to spend after every expense", "Cash in hand and each bank (SBI, HDFC…) kept apart", "Your own totals, like Train + Bus + Flight = Travel", "Money lent to and borrowed from family and friends"],
+      cta: { href: "/signup", label: "Start free" },
       tone: "from-indigo-500 to-violet-600",
     },
     {
-      name: `${SITE.name} Business`,
-      who: "For shops and small businesses",
+      id: "freelancer",
+      label: "Freelancer",
+      title: "For freelancers and consultants",
+      text: "Client payments arrive at odd times. Keep work and personal money in one place but clearly apart, and know who still has to pay you.",
+      plan: `${SITE.name} General`,
+      icon: Zap,
+      points: ["Record each client payment as money in", "Separate categories for work and personal spending", "Track who still owes you, and by when", "Export to Excel or CSV for your CA at tax time"],
+      cta: { href: "/signup", label: "Start free" },
+      tone: "from-sky-500 to-indigo-600",
+    },
+    {
+      id: "business",
+      label: "Business",
+      title: "For shops and small businesses",
+      text: "Run your shop's money in ledgers and groups, end-to-end encrypted so that not even Totalio can read your numbers.",
+      plan: `${SITE.name} Business`,
       icon: Briefcase,
       points: ["Ledgers and groups for your business", "End-to-end encrypted: not even Totalio can read it", "Business income, expenses and balances", "Reports for every ledger"],
+      cta: { href: "/pricing", label: "See Business pricing" },
       tone: "from-violet-500 to-purple-600",
     },
   ];
   return (
-    <section className="landing-dots relative overflow-hidden border-y bg-muted/30 py-20 sm:py-28" aria-labelledby="who-title">
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[900px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-primary/15" aria-hidden />
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary/10 bg-primary/[0.03]" aria-hidden />
+    <section id="who" className="landing-dots relative scroll-mt-24 overflow-hidden border-y bg-muted/30 py-20 sm:py-28" aria-labelledby="who-title">
       <div className={cn(WRAP, "relative")}>
         <div data-reveal className="mx-auto max-w-3xl text-center">
           <span className="rounded-full bg-card px-3.5 py-1.5 text-[14px] font-semibold shadow-sm">Made for you</span>
           <h2 id="who-title" className={cn(H2, "mt-5")}>
-            Personal or business, <span className="text-primary">it fits the way you work.</span>
+            Personal, freelance or business, <span className="text-primary">it fits the way you work.</span>
           </h2>
+          <nav aria-label="Who it's for" className="mt-7 inline-flex rounded-full border bg-card p-1 text-[14px] font-medium shadow-sm">
+            {audiences.map((a) => (
+              <a key={a.id} href={`#${a.id}`} className="rounded-full px-4 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                {a.label}
+              </a>
+            ))}
+          </nav>
         </div>
-        <div className="mx-auto mt-14 grid max-w-4xl gap-5 md:grid-cols-2">
-          {plans.map((p, i) => (
-            <div key={p.name} data-reveal style={delay(i, 140)} className="rounded-[2rem] border bg-card p-7 shadow-[0_30px_70px_-40px_rgba(15,23,42,0.45)] transition-transform duration-300 hover:-translate-y-1 sm:p-8">
-              <div className="flex items-center gap-3">
-                <span className={cn("flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg", p.tone)}>
-                  <p.icon className="h-6 w-6" />
-                </span>
-                <div>
-                  <h3 className={CARD_TITLE}>{p.name}</h3>
-                  <p className="text-[14px] text-muted-foreground">{p.who}</p>
+        <div className="mx-auto mt-14 max-w-5xl space-y-6">
+          {audiences.map((a, i) => (
+            <article
+              key={a.id}
+              id={a.id}
+              data-reveal
+              style={delay(i, 120)}
+              aria-labelledby={`${a.id}-title`}
+              className="grid scroll-mt-28 gap-6 rounded-[2rem] border bg-card p-7 shadow-[0_30px_70px_-40px_rgba(15,23,42,0.45)] sm:p-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center"
+            >
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className={cn("flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg", a.tone)}>
+                    <a.icon className="h-6 w-6" />
+                  </span>
+                  <span className="rounded-full bg-primary/10 px-3 py-1 text-[12.5px] font-semibold text-primary">{a.label}</span>
+                </div>
+                <h3 id={`${a.id}-title`} className="mt-5 text-[26px] font-[650] leading-tight tracking-[-0.035em]">
+                  {a.title}
+                </h3>
+                <p className={CARD_TEXT}>{a.text}</p>
+                <p className="mt-4 text-[13.5px] text-muted-foreground">
+                  Best plan: <span className="font-semibold text-foreground">{a.plan}</span>
+                </p>
+                <div className="mt-6">
+                  <PillLink href={a.cta.href}>{a.cta.label}</PillLink>
                 </div>
               </div>
-              <ul className="mt-6 space-y-2.5">
-                {p.points.map((x) => (
-                  <li key={x} className="flex items-start gap-2.5 rounded-xl border bg-background/60 px-3 py-2.5 text-[14.5px]">
+              <ul className="space-y-2.5">
+                {a.points.map((x) => (
+                  <li key={x} className="flex items-start gap-2.5 rounded-xl border bg-background/60 px-3.5 py-3 text-[14.5px]">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                       <Check className="h-3 w-3" strokeWidth={3} />
                     </span>
@@ -681,11 +749,8 @@ function ForWho() {
                   </li>
                 ))}
               </ul>
-            </div>
+            </article>
           ))}
-        </div>
-        <div data-reveal className="mt-10 text-center">
-          <PillLink href="/pricing">Compare the plans</PillLink>
         </div>
       </div>
     </section>
@@ -769,7 +834,7 @@ function Pricing({ offers, hasFree }: { offers: PlanOffer[]; hasFree: boolean })
           </h2>
           <p className={cn(LEAD, "mx-auto mt-5 max-w-xl text-balance")}>
             {hasFree
-              ? `Every plan starts with ${FREE_DAYS} days free. Not for you? Simply don't pay; nothing is ever charged automatically.`
+              ? `Start free: ${FREE_RULE_SHORT}. Not for you? Simply don't pay; nothing is ever charged automatically.`
               : "Pay once for the period you choose. No auto-renewal, no hidden charges."}
           </p>
         </div>
@@ -786,10 +851,10 @@ function Pricing({ offers, hasFree }: { offers: PlanOffer[]; hasFree: boolean })
             <div data-reveal className="flex flex-col rounded-3xl border bg-card p-6 transition duration-300 hover:-translate-y-1 hover:shadow-elevated-hover sm:p-7">
               <p className={CARD_TITLE}>Free</p>
               <p className="mt-0.5 text-sm text-muted-foreground">Try it before you pay</p>
-              <PlanPrice label="₹0" period={`${FREE_DAYS} days`} />
+              <PlanPrice label="₹0" period={`${FREE_DAYS} days + ${FREE_ENTRIES} entries`} />
               <p className="mt-2 text-xs text-muted-foreground">No card needed. Nothing is charged automatically.</p>
               <hr className="my-6 border-border/70" />
-              <FeatureList features={[`${FREE_DAYS} days or ${FREE_ENTRIES} expense entries`, "Every General feature to try", "Your data stays when you upgrade"]} />
+              <FeatureList features={[`${FREE_DAYS} days and ${FREE_ENTRIES} entries, whichever comes last`, "Every General feature except bank-statement import", "Your data stays when you upgrade"]} />
               <Link
                 href="/signup"
                 className="mt-auto flex min-h-12 items-center justify-center rounded-full border px-5 text-[15px] font-semibold transition-colors hover:bg-muted"
@@ -854,6 +919,8 @@ function Pricing({ offers, hasFree }: { offers: PlanOffer[]; hasFree: boolean })
             );
           })}
         </div>
+
+        <Compare offers={offers} hasFree={hasFree} />
 
         <p data-reveal className="mt-10 text-center text-[14px] text-muted-foreground">
           Payments by Razorpay: UPI, cards &amp; net banking.{" "}
@@ -921,7 +988,7 @@ function Cta({ offers, priceLine, hasFree }: { offers: number; priceLine: string
               Take charge of your money today.
             </h2>
             <p className="mx-auto mt-5 max-w-lg text-balance text-[16px] leading-[1.7] text-slate-700 dark:text-white/80 sm:text-[17px] lg:mx-0">
-              {offers > 1 ? `Simple plans, ${priceLine}.` : `One simple plan: ${priceLine}.`} {hasFree ? `Try it free for ${FREE_DAYS} days first.` : ""}
+              {offers > 1 ? `Simple plans, ${priceLine}.` : `One simple plan: ${priceLine}.`} {hasFree ? `Try it free first: ${FREE_RULE_SHORT}.` : ""}
             </p>
             <ul className="mx-auto mt-6 grid max-w-lg gap-2.5 text-left text-[15px] text-slate-800 dark:text-white/90 sm:grid-cols-2 lg:mx-0">
               {["Add expenses from bills and statements", "Cash and bank balances", "Charts and reports", "No auto-renewal"].map((x) => (
@@ -1076,6 +1143,157 @@ function Footer() {
   );
 }
 
+/** The 30-second statement import, and which statements it can read. */
+function DemoSection() {
+  const formats = [
+    { icon: FileText, title: "PDF", text: "Downloaded from net banking or your bank's app, including password-protected PDFs." },
+    { icon: FileSpreadsheet, title: "Excel", text: ".xlsx files, and the “.xls” downloads most net-banking sites give you." },
+    { icon: FileSpreadsheet, title: "CSV", text: "Comma- or tab-separated exports from any bank." },
+  ];
+  return (
+    <section id="demo" className="relative scroll-mt-24 py-20 sm:py-28" aria-labelledby="demo-title">
+      <div className={WRAP}>
+        <SectionHead
+          id="demo-title"
+          icon={FileText}
+          eyebrow="30-second demo"
+          title="From bank statement to balances,"
+          accent="in 30 seconds."
+          sub="Watch an import, step by step. No bank login, no SMS access: just the statement you download yourself."
+        />
+        <div data-reveal className="mt-14">
+          <StatementDemo />
+        </div>
+        <div data-reveal className="mt-8 text-center">
+          <PillLink href="/demo">Open the live demo, no sign-up</PillLink>
+        </div>
+
+        {/* Supported banks and formats */}
+        <div id="banks" data-reveal className="mt-20 scroll-mt-24 rounded-[2rem] border bg-muted/30 p-7 sm:p-10">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+            <div>
+              <h3 className="text-[26px] font-[650] leading-tight tracking-[-0.035em]">Works with your bank&apos;s statement</h3>
+              <p className={CARD_TEXT}>
+                {SITE.name} reads the transactions table, so it isn&apos;t tied to one bank. It needs columns like <strong className="text-foreground">Date</strong>,{" "}
+                <strong className="text-foreground">Narration</strong>, <strong className="text-foreground">Withdrawal / Deposit</strong> (or Debit / Credit, or one
+                Amount column with Dr / Cr) and, ideally, <strong className="text-foreground">Balance</strong>, which every row is checked against.
+              </p>
+              <p className={CARD_TEXT}>
+                Tested with SBI and HDFC statement layouts. Statements from other Indian banks with these columns are read the same way.
+              </p>
+              <p className="mt-4 text-[13.5px] text-muted-foreground">
+                Not supported: photos or scans of statements, and very old Excel files (save them as .xlsx or CSV). Statement doesn&apos;t read?{" "}
+                <a href={`mailto:${SITE.email}?subject=Statement%20format`} className="font-medium text-primary hover:underline">
+                  Tell us your bank
+                </a>
+                .
+              </p>
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+              {formats.map((x) => (
+                <li key={x.title} className="rounded-2xl border bg-card p-5">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <x.icon className="h-5 w-5" />
+                  </span>
+                  <p className="mt-3 text-[16px] font-semibold">{x.title}</p>
+                  <p className="mt-1 text-[13.5px] leading-relaxed text-muted-foreground">{x.text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Every plan side by side. Rows are limited to what the app does today; Business rows only when it's on sale. */
+function Compare({ offers, hasFree }: { offers: PlanOffer[]; hasFree: boolean }) {
+  const cols = [
+    ...(hasFree ? [{ id: "free", name: "Free", tier: "free" as const }] : []),
+    ...offers.map((o) => ({ id: o.id, name: o.tier === "business" ? `${SITE.name} Business` : o.name, tier: o.tier })),
+  ];
+  const hasBusiness = offers.some((o) => o.tier === "business");
+  const yes = "yes" as const;
+  const no = "no" as const;
+  type Cell = typeof yes | typeof no | string;
+  const all = (v: Cell) => cols.map(() => v);
+  const rows: { label: string; cells: Cell[] }[] = [
+    { label: "Price", cells: cols.map((c) => (c.tier === "free" ? "₹0" : `${offers.find((o) => o.id === c.id)!.label} / ${offers.find((o) => o.id === c.id)!.period}`)) },
+    { label: "How long", cells: cols.map((c) => (c.tier === "free" ? FREE_RULE_SHORT : `${durationLabel(offers.find((o) => o.id === c.id)!.months)} per payment`)) },
+    { label: "Auto-renewal", cells: all("Never") },
+    { label: "Expenses, income and categories", cells: all(yes) },
+    { label: "Cash in hand and every bank", cells: all(yes) },
+    { label: "Snap a bill (read on your device)", cells: all(yes) },
+    { label: "Import bank statements", cells: cols.map((c) => (c.tier === "free" ? no : yes)) },
+    { label: "Formula categories", cells: all(yes) },
+    { label: "Borrowing & lending", cells: all(yes) },
+    { label: "Charts, reports and exports", cells: all(yes) },
+    { label: "History kept", cells: all(`${RETENTION_MONTHS} months`) },
+    ...(hasBusiness
+      ? [
+          { label: "Ledgers and groups for business", cells: cols.map((c) => (c.tier === "business" ? yes : no)) },
+          { label: "End-to-end encryption", cells: cols.map((c) => (c.tier === "business" ? yes : no)) },
+        ]
+      : []),
+  ];
+  return (
+    <div data-reveal className="mx-auto mt-16 max-w-4xl">
+      <h3 id="compare" className="scroll-mt-24 text-center text-[24px] font-[650] tracking-[-0.03em]">
+        Compare the plans
+      </h3>
+      <div className="mt-6 overflow-x-auto rounded-3xl border bg-card">
+        <table className="w-full min-w-[520px] text-[14px]">
+          <caption className="sr-only">What each plan includes</caption>
+          <thead>
+            <tr className="border-b bg-muted/40">
+              <th scope="col" className="px-4 py-3 text-left font-medium text-muted-foreground">
+                Feature
+              </th>
+              {cols.map((c) => (
+                <th key={c.id} scope="col" className="px-4 py-3 text-center font-semibold">
+                  {c.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label} className="border-b last:border-0">
+                <th scope="row" className="px-4 py-3 text-left font-normal">
+                  {r.label}
+                </th>
+                {r.cells.map((v, i) => (
+                  <td key={cols[i].id} className="px-4 py-3 text-center">
+                    {v === yes ? (
+                      <Check className="mx-auto h-4 w-4 text-success" strokeWidth={3} aria-label="Included" />
+                    ) : v === no ? (
+                      <span className="text-muted-foreground" aria-label="Not included">
+                        –
+                      </span>
+                    ) : (
+                      <span className="text-[13px]">{v}</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {hasBusiness && (
+        <p className="mt-3 text-center text-[13px] text-muted-foreground">
+          See every Business feature on the{" "}
+          <Link href="/pricing" className="font-medium text-primary hover:underline">
+            pricing page
+          </Link>
+          .
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default async function LandingPage() {
   if (await getCurrentUser()) redirect("/dashboard");
   const offers = getPlans();
@@ -1098,6 +1316,7 @@ export default async function LandingPage() {
       <main className="flex-1">
         <Hero hasFree={hasFree} priceLine={priceLine} />
         <FeatureBand />
+        <DemoSection />
         <Problems />
         <AddWays />
         <Parts />

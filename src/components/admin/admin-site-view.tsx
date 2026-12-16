@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BookOpen, CalendarClock, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, Trash2, Upload, Users } from "lucide-react";
+import { BookOpen, CalendarClock, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, Smartphone, Trash2, Upload, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Switch, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -16,6 +16,7 @@ import { DEFAULT_PAUSE_MESSAGE, LOGO_MAX_BYTES, type FestivalLogoInfo, type Sign
 import { formatWhen, fromLocalInput, toLocalInput } from "@/lib/local-datetime";
 import { cn, pluralize } from "@/lib/utils";
 import { GUIDE_MAX_BYTES, type UserGuideInfo } from "@/lib/user-guide";
+import type { WaitlistSummary } from "@/lib/server/waitlist";
 
 interface SiteData {
   signins: SignInPause;
@@ -41,9 +42,66 @@ export function AdminSiteView() {
           <SignInsCard data={data} />
           <FestivalLogoCard logo={data.logo} />
           <UserGuideCard guide={data.guide} />
+          <WaitlistCard />
         </div>
       )}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile-app waitlist                                                  */
+/* ------------------------------------------------------------------ */
+
+const PLATFORM_LABEL: Record<string, string> = { android: "Android", ios: "iPhone", any: "Either" };
+
+function WaitlistCard() {
+  const { data } = useQuery({ queryKey: ["admin", "waitlist"], queryFn: () => api<WaitlistSummary>("/api/admin/waitlist") });
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2">
+            <Smartphone className="h-5 w-5 text-primary" /> Mobile app waitlist
+          </CardTitle>
+          <Badge variant="secondary">{data ? pluralize(data.total, "person", "people") : "…"}</Badge>
+        </div>
+        <CardDescription>People who asked on the homepage to hear when the mobile app launches. Email them only about the launch.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!data ? (
+          <Skeleton className="h-24 rounded-xl" />
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {(["android", "ios", "any"] as const).map((p) => (
+                <div key={p} className="rounded-xl border bg-muted/40 p-3">
+                  <p className="text-xl font-semibold tabular-nums">{data[p]}</p>
+                  <p className="text-xs text-muted-foreground">{PLATFORM_LABEL[p]}</p>
+                </div>
+              ))}
+            </div>
+            {data.latest.length > 0 && (
+              <ul className="divide-y rounded-xl border text-sm">
+                {data.latest.map((r) => (
+                  <li key={r.email} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="truncate">{r.email}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {PLATFORM_LABEL[r.platform] ?? r.platform} · {formatWhen(r.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button asChild variant="outline" disabled={!data.total}>
+              <a href="/api/admin/waitlist?format=csv" download>
+                <Download /> Download all (CSV)
+              </a>
+            </Button>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

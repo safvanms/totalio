@@ -8,6 +8,8 @@ const NAMES: Record<string, string> = {
   "/pricing": "Pricing",
   "/terms": "Terms & Conditions",
   "/privacy": "Privacy Policy",
+  "/security": "Security",
+  "/demo": "Live demo",
   "/refunds": "Refunds & Cancellation",
   "/shipping": "Delivery",
   "/contact": "Contact",

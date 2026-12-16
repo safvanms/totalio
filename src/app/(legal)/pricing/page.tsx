@@ -85,11 +85,11 @@ export default async function PricingPage() {
               </div>
               {onFree && <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">Current plan</span>}
             </div>
-            <Price label="₹0" period={`${FREE_DAYS} days`} />
+            <Price label="₹0" period={`${FREE_DAYS} days + ${FREE_ENTRIES} entries`} />
             <p className="mt-2 text-xs text-muted-foreground">No card needed. Nothing is charged automatically.</p>
             <hr className="my-6 border-border/70" />
             <ul className="mb-8 space-y-3">
-              {[`${FREE_DAYS} days or ${FREE_ENTRIES} expense entries`, "Every General feature to try", "Your data stays when you upgrade"].map((f) => (
+              {[`${FREE_DAYS} days and ${FREE_ENTRIES} entries, whichever comes last`, "Every General feature except bank-statement import", "Your data stays when you upgrade"].map((f) => (
                 <Feature key={f}>{f}</Feature>
               ))}
             </ul>

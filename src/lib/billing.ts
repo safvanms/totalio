@@ -153,3 +153,10 @@ export interface PaymentRow {
   /** A General → Business upgrade (paid the difference) */
   upgrade?: boolean;
 }
+
+/**
+ * The free plan in words, for the public pages. It ends only once BOTH limits
+ * are reached (see computeBilling), i.e. whichever comes last.
+ */
+export const FREE_RULE = `Free for ${FREE_DAYS} days and ${FREE_ENTRIES} entries. It ends only when you've used both, whichever comes last.`;
+export const FREE_RULE_SHORT = `${FREE_DAYS} days and ${FREE_ENTRIES} entries, whichever comes last`;

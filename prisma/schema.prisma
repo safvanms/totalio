@@ -551,3 +551,18 @@ model Budget {
   @@index([userId])
   @@index([categoryId])
 }
+
+/// People who asked to hear when the mobile app launches (homepage waitlist).
+model AppWaitlist {
+  id        String   @id @default(cuid())
+  /// Lower-cased, trimmed
+  email     String   @unique
+  /// "android" | "ios" | "any"
+  platform  String   @default("any")
+  /// SHA-256 of the visitor's IP: only to limit sign-ups per hour, never shown
+  ipHash    String
+  createdAt DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+  @@index([createdAt])
+}

@@ -17,11 +17,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/expense-tracker", 0.9, "monthly"),
     page("/business-expense-tracker", 0.9, "monthly"),
     page("/pricing", 0.9, "monthly"),
+    page("/demo", 0.8, "monthly"),
     page("/signup", 0.8, "monthly"),
     page("/login", 0.5, "monthly"),
     page("/contact", 0.5, "yearly", updated),
     page("/terms", 0.3, "yearly", updated),
     page("/privacy", 0.3, "yearly", updated),
+    page("/security", 0.4, "yearly", updated),
     page("/refunds", 0.3, "yearly", updated),
     page("/shipping", 0.2, "yearly", updated),
   ];

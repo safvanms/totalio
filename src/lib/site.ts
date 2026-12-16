@@ -40,7 +40,7 @@ export const LEGAL_LINKS = [
   { href: "/contact", label: "Contact Us" },
   { href: "/pricing", label: "Pricing" },
   // Sections that already exist inside the policy pages, linked directly.
-  { href: "/privacy#security", label: "Security" },
+  { href: "/security", label: "Security" },
   { href: "/terms#acceptable-use", label: "Acceptable Use Policy" },
   { href: "/terms", label: "Terms & Conditions" },
   { href: "/privacy", label: "Privacy Policy" },

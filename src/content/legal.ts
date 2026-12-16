@@ -31,7 +31,7 @@ export interface LegalDocument {
   intro: Block[];
   sections: LegalSection[];
 }
-export type LegalSlug = "terms" | "privacy" | "refunds" | "shipping";
+export type LegalSlug = "terms" | "privacy" | "refunds" | "shipping" | "security";
 
 const S = SITE;
 
@@ -117,7 +117,7 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
           blocks: [
             {
               ul: [
-                `${S.name} can fill in expenses for you by reading a photo or PDF of a bill, or a bank statement (PDF, Excel or CSV). This reading is done automatically, by software on your device, and **it can make mistakes**: amounts, dates, names and item lines may be misread, missed or put in the wrong place. For example, a blurred photo or the ₹ sign can be read as an extra digit, so ₹1,500 may appear as 21,500 or 15,000.`,
+                `${S.name} can fill in expenses for you by reading a photo or PDF of a bill, or a bank statement (PDF, Excel or CSV). This reading is done automatically by software (on your device, or for statements uploaded in the mobile app, on our server without storing the file; see [Security](/security#how-bills-and-bank-statements-are-read)), and **it can make mistakes**: amounts, dates, names and item lines may be misread, missed or put in the wrong place. For example, a blurred photo or the ₹ sign can be read as an extra digit, so ₹1,500 may appear as 21,500 or 15,000.`,
                 "Every entry read this way is shown to you before it is saved, marked as read automatically. **You are responsible for checking each name, amount, date and category and correcting it before saving.** Entries you save are treated as entered by you.",
                 `Where ${S.name} spots a likely mistake (for example, items that don’t add up to the bill total, or a row that doesn’t match the balance on a statement), it may correct the amount or mark the row “Check”. These checks reduce mistakes but can’t catch them all, and a correction can itself be wrong.`,
                 "We are not responsible for wrong totals, balances, reports or decisions that result from automatically read entries that were saved without being checked. Keep your original bills and statements as the true record.",
@@ -178,8 +178,9 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
                 "**Account details:** your name and email address. Your password is stored only as a one-way encrypted hash; nobody, including us, can read it.",
                 "**Google sign-in:** if you use it, we receive your name, email address and a Google account identifier. We don’t get your Google password or access to anything else in your Google account.",
                 "**Your entries:** the expenses, income (“Add money”), categories, formulas and settings you enter.",
-                "**Bills and bank statements you scan:** they are read by software on your own device and are never uploaded to us or sent to any outside service (including AI services). Only the entries you check and choose to save are stored, like any other entry. Automatic reading can make mistakes, so please check every entry before saving (see section {§terms.bills} of the [Terms & Conditions](/terms)).",
+                "**Bills and bank statements you scan:** bills, and statements imported on the website, are read by software on your own device and are never uploaded. Statements imported in the mobile app are sent to our server to be read, and the file and any PDF password are never stored. Nothing is sent to any outside service (including AI services). We never ask for your bank login, and the app never asks to read your SMS. Only the entries you check and choose to save are stored, like any other entry. Automatic reading can make mistakes, so please check every entry before saving (see section {§terms.bills} of the [Terms & Conditions](/terms)).",
                 "**Security and activity records:** sign-in times, the device/browser and IP address used, the approximate place (city, region and country) worked out from that IP address, and a log of changes in your account (for example “expense added”). These protect your account and help resolve problems.",
+                "**Mobile app waitlist:** if you join it on our homepage, your email address and the phone type you chose. We use it only to tell you when the app is available, and you can ask us to remove it at any time.",
                 "**Payments:** the amount, date, status and Razorpay payment reference. Card, UPI and bank details are entered on Razorpay’s secure checkout and are never sent to or stored by us.",
               ],
             },
@@ -254,6 +255,7 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
           title: "Security",
           blocks: [
             "Connections are encrypted (HTTPS), passwords are hashed, sessions can be signed out from every device, and repeated wrong passwords temporarily lock sign-in. No system is perfectly secure, so please use a strong, unique password.",
+            "Our [Security & Your Data](/security) page explains, in plain language, how files are read, encryption, retention, backups, deletion and who at Totalio can see your data.",
           ],
         },
         {
@@ -366,6 +368,143 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
         {
           title: "Related policies",
           blocks: ["See our [Refund & Cancellation Policy](/refunds) and [Terms & Conditions](/terms)."],
+        },
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    security: {
+      title: "Security & Your Data",
+      description: `How ${S.name} protects your money data: no bank login, no SMS access, how bills and statements are read, encryption, retention, backups, deletion and who can see your data.`,
+      intro: [
+        `Your financial data is yours. We treat looking after it as a duty of trust: we collect it only to run ${S.name} for you, use it only for that, and never sell it. This page explains, in plain language, exactly how that works. The [Privacy Policy](/privacy) has the full details.`,
+      ],
+      sections: [
+        {
+          id: "promise",
+          title: "Our promise: no bank login, no SMS access",
+          blocks: [
+            {
+              ul: [
+                `**No bank login.** ${S.name} never asks for your net-banking username, password, PIN or OTP, and never connects to your bank. You bring in your spending by uploading a statement you downloaded yourself, by photographing a bill, or by typing.`,
+                `**No SMS permission.** The website can’t read your messages, and the ${S.name} mobile app does not ask for permission to read SMS. We never read your bank alerts or OTPs.`,
+                "**You choose what goes in.** Entries read from a bill or statement are shown to you first. Only the ones you check and save are stored.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "files",
+          title: "How bills and bank statements are read",
+          blocks: [
+            {
+              ul: [
+                "**Bills (photos and PDFs):** read by software on your own device, on the website and in the app. The bill itself is never uploaded.",
+                "**Bank statements on the website:** read in your browser. The file never leaves your device.",
+                "**Bank statements in the mobile app:** sent over an encrypted connection to our server, read there, and the table of rows is sent back to your phone. The file is never saved: not on disk, not in the database and not in logs. If the PDF has a password, it is used only to open the file and is never stored.",
+                "Nothing is sent to any outside service, including AI services.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "encryption",
+          title: "Encryption",
+          blocks: [
+            {
+              ul: [
+                "**In transit:** every connection to the website, the app and our servers uses HTTPS (TLS).",
+                "**At rest:** our database provider encrypts stored data on its disks.",
+                "**Passwords** are stored only as a one-way scrypt hash, so nobody, including us, can read them. **Sign-in sessions** are stored only as SHA-256 hashes.",
+                `**Totalio Business: end-to-end encryption.** Names, amounts, notes and bank names are encrypted in your browser (AES-256-GCM) with a key that only you hold, locked by your passphrase, before they reach us. We can’t read them. A few details stay readable so the app can keep your books in order: dates, which ledger an entry belongs to, category colours and icons, and formula structure. If you lose both your passphrase and your recovery key, nobody can recover the encrypted data, including us.`,
+              ],
+            },
+          ],
+        },
+        {
+          id: "retention",
+          title: "How long we keep it",
+          blocks: [
+            {
+              ul: [
+                "Expenses, money additions and activity records: 13 months (this month and the 12 before it), then deleted automatically.",
+                "Account details: while your account exists.",
+                "Payment records: as long as the law requires (for tax and accounting).",
+                "Bank statement files: never kept (see above).",
+              ],
+            },
+          ],
+        },
+        {
+          id: "backups",
+          title: "Backups",
+          blocks: [
+            {
+              ul: [
+                "**Your own copy:** download all your data at any time from Settings, as CSV, Excel, JSON or a PDF report.",
+                "**Our backups:** our database provider keeps automatic backups for a short time so we can recover from a failure. They are used only for that. Data you delete drops out of them as they expire.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "deletion",
+          title: "Deleting your data",
+          blocks: [
+            {
+              ul: [
+                "Delete any entry at any time; it is removed straight away.",
+                "**Delete your account** from Settings. Your entries, categories, ledgers, loans, budgets, settings, activity log, sign-in sessions and encryption keys are deleted permanently and immediately.",
+                "We keep a short record that the account existed (name, email, sign-up date, last sign-in, how it was deleted and whether it ever paid), so we can answer questions about it and prevent abuse. Payment records are kept as the law requires. None of your entries are kept.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "access",
+          title: "Who at Totalio can see your data",
+          blocks: [
+            {
+              ul: [
+                "Only Totalio’s administrators can use our admin tools, which need their own separate sign-in.",
+                "To help with a support request, an administrator can open your account for up to 2 hours or download a copy of your data. We do this only when you ask for help, to investigate a security problem or abuse, or when the law requires it.",
+                "Every time an administrator opens an account or downloads its data, it is recorded in an audit log.",
+                "On Totalio Business, encrypted names, amounts and notes stay unreadable to administrators too.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "purpose",
+          title: "Used only for the purpose you gave it",
+          blocks: [
+            {
+              ul: [
+                `Your financial data is used only to run ${S.name} for you: your entries, balances, charts, reports and reminders.`,
+                "We never sell or rent it, never show ads in the app, and never use your entries for advertising.",
+                "Our website uses the Meta Pixel and Google Analytics to measure visits and ads. They never receive your entries, balances, name or email (see [Cookies](/privacy#cookies)).",
+              ],
+            },
+          ],
+        },
+        {
+          id: "account-safety",
+          title: "Keeping your account safe",
+          blocks: [
+            {
+              ul: [
+                "Repeated wrong passwords temporarily lock sign-in.",
+                "Signed in on a shared or lost device? Sign out of all other devices from Settings, and changing your password does the same.",
+                "The mobile app keeps its sign-in in your phone’s secure storage (Keychain / Keystore) and can be locked with Face ID, a fingerprint or your PIN.",
+                "No system is perfectly secure. Please use a strong, unique password and keep your Business passphrase and recovery key safe.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "report",
+          title: "Questions or a security problem?",
+          blocks: ["Email {email}. If you think you’ve found a security issue, please tell us privately first so we can fix it; we’ll reply within " + S.responseTime + "."],
         },
       ],
     },

@@ -53,7 +53,7 @@ const moneyManagement: SeoPage = {
       h: "Money tracking that takes seconds",
       p: [
         "The hardest part of money tracking is keeping it up. Totalio is built so that adding an expense is quicker than forgetting it. Take a picture of a bill and Totalio reads the amount, date and shop for you. On the General and Business plans you can also upload a PDF, Excel or CSV statement from your bank and add a whole month of expenses at once.",
-        "Bills and statements are read on your own device and are never uploaded to anyone, so your bank details stay with you.",
+        "No bank login and no SMS permission: you upload a statement you downloaded yourself. On the website, bills and statements are read on your own device and never uploaded, and statement files are never stored.",
       ],
     },
     {
