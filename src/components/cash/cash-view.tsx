@@ -102,8 +102,17 @@ export function CashView() {
           {!loading && position.state === "active" && (
             <div className="mt-3 flex items-center justify-between gap-3 sm:mt-5">
               <p className="text-sm font-medium text-muted-foreground">Accounts</p>
-              <Button variant="outline" size="sm" onClick={() => setTransferOpen(true)}>
-                <ArrowLeftRight /> Transfer
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setTransferOpen(true)}
+                className="group gap-2 rounded-full border border-primary/25 bg-primary/10 pl-1 pr-3.5 text-primary shadow-sm hover:border-primary/40 hover:bg-primary/15 hover:text-primary hover:shadow-glow"
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-transform duration-300 group-hover:rotate-180 motion-reduce:transition-none [&_svg]:size-3.5">
+                  <ArrowLeftRight />
+                </span>
+                Transfer
+                <span className="hidden font-normal text-primary/70 sm:inline">between accounts</span>
               </Button>
             </div>
           )}

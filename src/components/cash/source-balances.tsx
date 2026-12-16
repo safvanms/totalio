@@ -7,6 +7,7 @@ import { balancesBySource, type CashPosition, type SourceBalance } from "@/lib/c
 import type { ExpensePoint } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useSourceStyle, type SourceStyle } from "./source-style";
+import { BankActions } from "./bank-actions";
 
 const COLS: Record<number, string> = { 1: "lg:grid-cols-2", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" };
 
@@ -25,7 +26,7 @@ export function SourceBalancesCard({ position, points, className }: { position: 
         {rows.map((r, i) => (
           // Odd count on phones: the last tile takes the whole row instead of leaving a gap.
           <li key={r.key} className={cn(rows.length > 1 && rows.length % 2 === 1 && i === rows.length - 1 && "col-span-2 lg:col-span-1")}>
-            <AccountTile row={r} tone={styleOf(r)} />
+            <AccountTile row={r} tone={styleOf(r)} others={rows} />
           </li>
         ))}
       </ul>
@@ -33,7 +34,7 @@ export function SourceBalancesCard({ position, points, className }: { position: 
   );
 }
 
-function AccountTile({ row: r, tone }: { row: SourceBalance; tone: SourceStyle }) {
+function AccountTile({ row: r, tone, others }: { row: SourceBalance; tone: SourceStyle; others: SourceBalance[] }) {
   const { money } = useFormat();
   const negative = r.balance < 0;
   // What it had to spend: money added plus/minus transfers.
@@ -49,6 +50,7 @@ function AccountTile({ row: r, tone }: { row: SourceBalance; tone: SourceStyle }
           <tone.Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
         </span>
         <p className="truncate text-[13px] font-medium sm:text-sm">{r.label}</p>
+        {r.sourceType === "BANK" && <BankActions bank={r} others={others} />}
       </div>
 
       <p className={cn("relative mt-3 truncate text-lg font-semibold tracking-tight tabular xs:text-xl sm:text-2xl", negative && "text-destructive")}>

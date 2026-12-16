@@ -86,6 +86,17 @@ export const cashTransferSchema = z
     message: "Choose two different accounts",
     path: ["toBank"],
   });
+/** Renaming or deleting a bank (every entry that uses it). `bankName` empty = the unnamed bank. */
+export const bankChangeSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("rename"),
+    bankName: bankNameSchema,
+    newName: z.string().trim().min(1, "Enter a name for the bank").max(40, "Keep it under 40 characters"),
+  }),
+  z.object({ action: z.literal("delete"), bankName: bankNameSchema }),
+]);
+export type BankChangeInput = z.input<typeof bankChangeSchema>;
+
 export type CashTransferInput = z.input<typeof cashTransferSchema>;
 export type CashTransferValues = z.output<typeof cashTransferSchema>;
 

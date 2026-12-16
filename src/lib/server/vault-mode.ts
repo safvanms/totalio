@@ -48,6 +48,8 @@ const LABELS: Record<string, string> = {
   "cash.update": "Edited a money entry",
   "cash.delete": "Deleted a money entry",
   "cash.transfer": "Moved money between accounts",
+  "cash.bank-rename": "Renamed a bank account",
+  "cash.bank-delete": "Deleted a bank account",
   "cash.loan-create": "Added a borrow/lend entry",
   "cash.loan-update": "Edited a borrow/lend entry",
   "cash.loan-delete": "Deleted a borrow/lend entry",

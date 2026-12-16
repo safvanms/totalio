@@ -4,7 +4,7 @@ import { toast } from "~/components/ui/toast";
 import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue } from "~/lib/outbox";
 import { isOnline } from "~/lib/query-client";
 import { useUiStore } from "~/stores/ui-store";
-import type { BudgetInput, CashInput, CategoryInput, ExpenseInput, LoanInput, Backup } from "@/lib/validation";
+import type { BankChangeInput, BudgetInput, CashInput, CategoryInput, ExpenseInput, LoanInput, Backup } from "@/lib/validation";
 import type { Budget, CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
 import { normalizeSource } from "@/lib/sources";
 import { roundMoney } from "@/lib/money";
@@ -489,6 +489,20 @@ export function useSaveCash() {
     onSuccess: () => {
       if (isOnline()) void Promise.all([qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]);
     },
+  });
+}
+
+/** Rename or delete a bank: every money entry, transfer and expense that uses it changes. Needs a connection (it touches many rows at once). */
+export function useChangeBank() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: BankChangeInput) => {
+      if (!isOnline()) throw new Error("You are offline. Connect to the internet to rename or delete a bank.");
+      return api<{ cash: number; expenses: number; deleted: number }>("/api/cash/bank", { method: "POST", json: input });
+    },
+    // Expenses change too (their source), so everything that shows them is refreshed.
+    onSuccess: () => void qc.invalidateQueries(),
+    onError: (e) => toast.error(errorMessage(e)),
   });
 }
 

@@ -10,8 +10,9 @@ import { randomUUID } from "node:crypto";
 import type { CashEntry } from "@/lib/types";
 import { audit, currencyOf, diff, fmtDay, fmtMoney, quote } from "./audit";
 import { assertNotFuture, assertWithinRetention } from "./retention";
-import { normalizeSource, sourceLabel } from "@/lib/sources";
-import { isEncrypted, needsEncryptedWrite, rowIdSchema, sealedSchema, sealedSummary, WIPED_CASH } from "./vault-mode";
+import { normalizeSource, planBankChange, sourceKey, sourceLabel } from "@/lib/sources";
+import { bankChangeSchema } from "@/lib/validation";
+import { isEncrypted, needsEncryptedWrite, rowIdSchema, sealedSchema, sealedSummary, WIPED_CASH, WIPED_EXPENSE } from "./vault-mode";
 
 /* Encrypted accounts: title, amount, note and money source arrive sealed; the period stays readable. */
 const sealedCashSchema = z
@@ -190,4 +191,70 @@ export async function createTransfer(userId: string, input: unknown): Promise<Ca
     details: { after: { amount, from: sourceLabel(from), to: sourceLabel(to), date: v.date, note: v.note ?? null } },
   });
   return rows.map(toDto);
+}
+
+/* Renaming or deleting a bank ---------------------------------------------- */
+
+const sealedBankChangeSchema = z.object({
+  action: z.enum(["rename", "delete"]),
+  cash: z.array(z.object({ id: rowIdSchema, enc: sealedSchema })).max(5000),
+  expenses: z.array(z.object({ id: rowIdSchema, enc: sealedSchema })).max(20000),
+  deleteCash: z.array(rowIdSchema).max(5000),
+});
+
+export type BankChangeResult = { cash: number; expenses: number; deleted: number };
+
+/**
+ * Renames a bank (every money entry, transfer and expense that uses it) or
+ * deletes it (its money and transfers go; its expenses become cash in hand).
+ * Encrypted accounts work out the changes in the browser (planBankChange) and
+ * send the re-sealed rows.
+ */
+export async function changeBank(userId: string, input: unknown): Promise<BankChangeResult> {
+  if (await isEncrypted(userId)) {
+    if (!Array.isArray((input as { cash?: unknown })?.cash)) throw needsEncryptedWrite();
+    const v = sealedBankChangeSchema.parse(input);
+    const cashIds = [...new Set([...v.cash.map((c) => c.id), ...v.deleteCash])];
+    const [ownCash, ownExpenses] = await Promise.all([
+      prisma.cashEntry.findMany({ where: { userId, id: { in: cashIds } }, select: { id: true, transferId: true } }),
+      prisma.expense.count({ where: { userId, id: { in: v.expenses.map((e) => e.id) } } }),
+    ]);
+    if (ownCash.length !== cashIds.length || ownExpenses !== new Set(v.expenses.map((e) => e.id)).size) throw notFound("Entry");
+    // Both halves of a transfer go together, so the accounts stay in balance.
+    const gone = new Set(v.deleteCash);
+    const transferIds = ownCash.filter((c) => gone.has(c.id) && c.transferId).map((c) => c.transferId as string);
+    await prisma.$transaction([
+      ...v.cash.map((c) => prisma.cashEntry.update({ where: { id: c.id }, data: { enc: c.enc, ...WIPED_CASH } })),
+      ...v.expenses.map((e) => prisma.expense.update({ where: { id: e.id }, data: { enc: e.enc, ...WIPED_EXPENSE } })),
+      prisma.cashEntry.deleteMany({ where: { userId, OR: [{ id: { in: v.deleteCash } }, { transferId: { in: transferIds } }] } }),
+    ]);
+    await audit({ userId, action: `cash.bank-${v.action}`, summary: sealedSummary(`cash.bank-${v.action}`) });
+    return { cash: v.cash.length, expenses: v.expenses.length, deleted: v.deleteCash.length };
+  }
+
+  const v = bankChangeSchema.parse(input);
+  const from = normalizeSource("BANK", v.bankName);
+  const [cash, expenses] = await Promise.all([
+    prisma.cashEntry.findMany({ where: { userId }, select: { id: true, title: true, amount: true, sourceType: true, bankName: true, transferId: true } }),
+    prisma.expense.findMany({ where: { userId, sourceType: "BANK" }, select: { id: true, sourceType: true, bankName: true } }),
+  ]);
+  const change = v.action === "rename" ? { kind: "rename" as const, to: normalizeSource("BANK", v.newName) } : { kind: "delete" as const };
+  const plan = planBankChange(sourceKey(from), change, cash, expenses);
+  if (!plan.cash.length && !plan.deleteCash.length && !plan.expenses.length) throw notFound("Bank");
+  await prisma.$transaction([
+    ...plan.cash.map((c) => prisma.cashEntry.update({ where: { id: c.id }, data: { title: c.title, sourceType: c.sourceType, bankName: c.bankName } })),
+    prisma.expense.updateMany({ where: { userId, id: { in: plan.expenses } }, data: plan.expenseSource }),
+    prisma.cashEntry.deleteMany({ where: { userId, id: { in: plan.deleteCash } } }),
+  ]);
+  const entries = plan.cash.length + plan.deleteCash.length;
+  const counts = `${entries} money entr${entries === 1 ? "y" : "ies"}, ${plan.expenses.length} expense${plan.expenses.length === 1 ? "" : "s"}`;
+  await audit({
+    userId,
+    action: `cash.bank-${v.action}`,
+    summary:
+      change.kind === "rename"
+        ? `Renamed the bank ${quote(sourceLabel(from))} to ${quote(sourceLabel(change.to))} (${counts})`
+        : `Deleted the bank ${quote(sourceLabel(from))}: removed its money and transfers, moved its expenses to Cash in hand (${counts})`,
+  });
+  return { cash: plan.cash.length, expenses: plan.expenses.length, deleted: plan.deleteCash.length };
 }

@@ -9,6 +9,7 @@ import { balancesBySource, type CashPosition, type SourceBalance } from "@/lib/c
 import type { ExpensePoint } from "@/lib/types";
 import { Meter } from "./kit";
 import { useSourceStyle, type SourceStyle } from "./source-style";
+import { BankActions } from "./bank-actions";
 
 /**
  * Account page: the current period's balance in each place the money is kept
@@ -25,7 +26,7 @@ export function SourceBalancesCard({ position, points, className }: { position: 
         const full = rows.length === 1 || (rows.length % 2 === 1 && i === rows.length - 1);
         return (
           <View key={r.key} style={{ width: full ? "100%" : "48.4%" }}>
-            <AccountTile row={r} tone={styleOf(r)} />
+            <AccountTile row={r} tone={styleOf(r)} others={rows} />
           </View>
         );
       })}
@@ -33,7 +34,7 @@ export function SourceBalancesCard({ position, points, className }: { position: 
   );
 }
 
-function AccountTile({ row: r, tone }: { row: SourceBalance; tone: SourceStyle }) {
+function AccountTile({ row: r, tone, others }: { row: SourceBalance; tone: SourceStyle; others: SourceBalance[] }) {
   const { money } = useFormat();
   const { colors, dark } = useTheme();
   const negative = r.balance < 0;
@@ -56,6 +57,7 @@ function AccountTile({ row: r, tone }: { row: SourceBalance; tone: SourceStyle }
         <Text numberOfLines={1} className="flex-1 text-[13px] font-medium">
           {r.label}
         </Text>
+        {r.sourceType === "BANK" ? <BankActions bank={r} others={others} /> : null}
       </View>
       <Text numberOfLines={1} adjustsFontSizeToFit className={cn("mt-3 text-lg font-semibold tracking-tight", negative && "text-destructive")}>
         {money(r.balance)}

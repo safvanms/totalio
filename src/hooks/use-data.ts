@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiRequestError, errorMessage, qs } from "@/lib/api-client";
-import type { BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
+import type { BankChangeInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
 import type { Budget, CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
 import { useUiStore } from "@/stores/ui-store";
 import { requireKey, vaultOn } from "@/stores/vault-store";
@@ -465,6 +465,20 @@ export function useTransferCash() {
     mutationFn: (input: CashTransferInput) =>
       vaultOn() ? sealed.transferCash(input) : api<CashEntry[]>("/api/cash/transfer", { method: "POST", json: input }),
     onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash })]),
+  });
+}
+
+/** Rename or delete a bank: every money entry, transfer and expense that uses it changes. */
+export function useChangeBank() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: BankChangeInput) =>
+      vaultOn()
+        ? sealed.changeBank(await plainData(qc), input)
+        : api<{ cash: number; expenses: number; deleted: number }>("/api/cash/bank", { method: "POST", json: input }),
+    // Expenses change too (their source), so everything that shows them is refreshed.
+    onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries()]),
+    onError: (e) => toast.error(errorMessage(e)),
   });
 }
 

@@ -5,14 +5,15 @@
  * plain values (what the app expects back), not the placeholders the server holds.
  */
 import { api, ApiRequestError } from "@/lib/api-client";
-import { budgetInputSchema, cashInputSchema, cashTransferSchema, categoryInputSchema, categoryUpdateSchema, expenseInputSchema, loanInputSchema } from "@/lib/validation";
-import type { BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
+import { bankChangeSchema, budgetInputSchema, cashInputSchema, cashTransferSchema, categoryInputSchema, categoryUpdateSchema, expenseInputSchema, loanInputSchema } from "@/lib/validation";
+import type { BankChangeInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
 import type { Budget, CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
 import { evaluateFormula, resolveAll, type FormulaToken } from "@/lib/formula";
-import { normalizeSource, sourceLabel } from "@/lib/sources";
+import { normalizeSource, planBankChange, sourceKey, sourceLabel, type BankChange } from "@/lib/sources";
 import { requireKey } from "@/stores/vault-store";
 import { newRecordId } from "./crypto";
 import {
+  cashSecret,
   categorySecret,
   expenseSecret,
   sealCash,
@@ -176,4 +177,27 @@ export async function saveBudget({ id, ...input }: BudgetInput & { id?: string }
     ? await api<Budget>(`/api/budgets/${id}`, { method: "PATCH", json: body })
     : await api<Budget>("/api/budgets", { method: "POST", json: body });
   return { ...saved, ...secret };
+}
+
+/* Renaming or deleting a bank ------------------------------------------------ */
+
+/** The server can't see bank names, so the changes are worked out here and every touched row is re-sealed. */
+export async function changeBank(data: PlainData, input: BankChangeInput): Promise<{ cash: number; expenses: number; deleted: number }> {
+  const key = requireKey();
+  const v = bankChangeSchema.parse(input);
+  const change: BankChange = v.action === "rename" ? { kind: "rename", to: normalizeSource("BANK", v.newName) } : { kind: "delete" };
+  const plan = planBankChange(sourceKey(normalizeSource("BANK", v.bankName)), change, data.cash, data.expenses);
+  if (!plan.cash.length && !plan.deleteCash.length && !plan.expenses.length) throw new ApiRequestError(404, "Bank not found");
+  const cashById = new Map(data.cash.map((c) => [c.id, c]));
+  const expenseById = new Map(data.expenses.map((e) => [e.id, e]));
+  const cash = await Promise.all(
+    plan.cash.map(async (p) => {
+      const c = cashById.get(p.id)!;
+      return { id: p.id, enc: await sealCash(key, p.id, cashSecret({ ...c, title: p.title, sourceType: p.sourceType, bankName: p.bankName })) };
+    }),
+  );
+  const expenses = await Promise.all(
+    plan.expenses.map(async (id) => ({ id, enc: await sealExpense(key, id, expenseSecret({ ...expenseById.get(id)!, ...plan.expenseSource })) })),
+  );
+  return api("/api/cash/bank", { method: "POST", json: { action: v.action, cash, expenses, deleteCash: plan.deleteCash } });
 }
