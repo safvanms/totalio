@@ -319,7 +319,7 @@ function Hero({ hasFree, priceLine }: { hasFree: boolean; priceLine: string }) {
         </div>
 
         <h1 className="landing-rise mx-auto mt-7 max-w-4xl text-balance text-[42px] font-[550] leading-[1.06] tracking-[-0.05em] [--rise-delay:80ms] sm:text-[60px] lg:text-[68px]">
-          Know where every rupee goes,
+          Know where every penny goes,
           <span className={cn(GRADIENT_TEXT, "block pb-2 font-[650]")}>without linking your bank.</span>
         </h1>
         <p className={cn(LEAD, "landing-rise mx-auto mt-5 max-w-2xl text-balance [--rise-delay:160ms]")}>
