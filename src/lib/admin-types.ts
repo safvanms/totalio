@@ -202,6 +202,8 @@ export interface AdminSignInRow {
   lastLogoutAt: string | null;
   /** Has a session that hasn't expired */
   signedIn: boolean;
+  /** Sessions that haven't expired (one per device/browser) */
+  liveSessions: number;
 }
 
 export interface AdminSignInList {

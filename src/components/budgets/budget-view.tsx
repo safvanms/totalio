@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter, Wallet } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter, Wallet, ChartColumn, Lightbulb } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/overlays";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/overlays";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -17,9 +17,10 @@ import { todayKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api-client";
-import { BudgetBar, budgetHeadline, fmtPct, LeftAmount, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
-import { HistoryChart, OverviewChart, PaceChart } from "./budget-charts";
-import { TodayCard } from "./budget-today";
+import { budgetHeadline, fmtPct, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
+import { HistoryChart, MonthlyOverviewChart, OverviewChart } from "./budget-charts";
+import { TodayCard, todayItems } from "./budget-today";
+import { BudgetIconTile, budgetHue, DotBar, Ring, StayOnTrack, STATUS_HUE } from "./budget-visuals";
 
 type Filter = "all" | "attention" | BudgetStatus;
 type Sort = "attention" | "used" | "left" | "amount" | "name";
@@ -56,6 +57,18 @@ export function BudgetView() {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
     return () => window.clearTimeout(t);
   }, [ready]);
+
+  // Arriving from a dashboard budget row (/budgets?budget=<id>): open that budget's details.
+  useEffect(() => {
+    if (!ready || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("budget");
+    if (!id) return;
+    if (all.some((a) => a.budget.id === id)) setDetailId(id);
+    params.delete("budget");
+    const rest = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+  }, [ready, all]);
 
   const header = (
     <PageHeader
@@ -120,6 +133,7 @@ export function BudgetView() {
         onAdd={() => openBudget()}
         className="mt-4 sm:mt-5 lg:mt-6"
       />
+      {isCurrent && todayItems(overview).length > 0 && <StayOnTrack left={todayItems(overview).reduce((s, a) => s + a.leftToday, 0)} className="mt-3 sm:mt-4" />}
 
       {/* 3. What to do */}
       <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-5 sm:gap-5 lg:mt-6 lg:grid-cols-3 lg:gap-6">
@@ -361,8 +375,8 @@ function BudgetList({
   const filterLabel = filter === "all" || filter === "attention" ? null : STATUS[filter].label;
 
   return (
-    <Card className={cn("min-w-0 overflow-hidden", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+    <section aria-label={`${t.Category} budgets`} className={cn("min-w-0", className)}>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-semibold">
             {t.Category} budgets <span className="tabular text-sm font-normal text-muted-foreground">{items.length}</span>
@@ -397,7 +411,7 @@ function BudgetList({
             </div>
           )}
           <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-            <SelectTrigger className="h-9 w-auto min-w-[10.5rem] flex-1 text-xs sm:h-8 sm:flex-none" aria-label="Sort budgets">
+            <SelectTrigger className="h-9 w-auto min-w-[10.5rem] flex-1 bg-card text-xs sm:h-8 sm:flex-none" aria-label="Sort budgets">
               <ListFilter className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
@@ -412,144 +426,99 @@ function BudgetList({
         </div>
       </div>
 
-      {/* Column labels (wide screens) */}
-      {shown.length > 0 && (
-        <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_8.5rem_7.5rem_2.25rem] items-center gap-4 border-b bg-muted/40 px-5 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:grid">
-          <span>Budget</span>
-          <span>Used</span>
-          <span className="text-right">Left</span>
-          <span className="text-right">{isCurrent ? "Projected" : "Status"}</span>
-          <span className="sr-only">Actions</span>
-        </div>
-      )}
-
       {shown.length ? (
-        <ul className="divide-y">
+        <ul className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {shown.map((a) => (
-            <BudgetRow key={a.budget.id} a={a} onOpen={() => onOpen(a.budget.id)} onDelete={() => onDelete(a)} />
+            <BudgetCard key={a.budget.id} a={a} onOpen={() => onOpen(a.budget.id)} />
           ))}
         </ul>
       ) : (
-        <p className="px-5 py-8 text-center text-sm text-muted-foreground">
-          {items.length ? "No budgets match this filter." : `No ${t.category} budgets yet.`}{" "}
-          {items.length > 0 && (
-            <button type="button" onClick={() => onFilter("all")} className="font-medium text-primary hover:underline">
-              Show all
-            </button>
-          )}
-        </p>
+        <Card>
+          <p className="px-5 py-8 text-center text-sm text-muted-foreground">
+            {items.length ? "No budgets match this filter." : `No ${t.category} budgets yet.`}{" "}
+            {items.length > 0 && (
+              <button type="button" onClick={() => onFilter("all")} className="font-medium text-primary hover:underline">
+                Show all
+              </button>
+            )}
+          </p>
+        </Card>
       )}
 
       <button
         type="button"
         onClick={onAdd}
-        className="flex w-full items-center justify-center gap-2 border-t px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-primary/[0.03] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/[0.03] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mt-4"
       >
         <Plus className="h-4 w-4" /> Add a budget
       </button>
-    </Card>
+    </section>
   );
 }
 
-function BudgetRow({ a, onOpen, onDelete }: { a: BudgetAnalysis; onOpen: () => void; onDelete: () => void }) {
-  const { money } = useFormat();
-  const openBudget = useDialogs((s) => s.openBudget);
-  const S = STATUS[a.status];
-  const pace = a.isCurrent && a.activeDays ? (a.elapsedDays / a.activeDays) * 100 : null;
+/** One budget: icon, name and status, what's left (today), the share used as a ring and a bar, and budget / spent / left. */
+function BudgetCard({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
+  const { money, date } = useFormat();
+  const S = STATUS_HUE[a.status];
   const upcoming = a.status === "upcoming";
-  const projectedOver = a.isCurrent && !upcoming && a.projected > a.limit;
-
-  const menu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${a.name}`} className="relative z-10 text-muted-foreground">
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={onOpen}>
-          <ChevronRight /> Details
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => openBudget({ budget: a.budget })}>
-          <Pencil /> Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
-          <Trash2 /> Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const today = a.isCurrent && !upcoming && a.daysLeft > 0;
+  const big = today ? a.leftToday : a.remaining;
+  const over = big < 0;
+  const sub = [a.prorated ? `${a.proratePct}% of the month` : null, a.carry > 0 ? `+${money(a.carry, true)} rolled over` : null].filter(Boolean).join(" · ");
 
   return (
-    <li className="relative px-4 py-3.5 transition-colors hover:bg-muted/40 sm:px-5 md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_8.5rem_7.5rem_2.25rem] md:items-center md:gap-4">
-      {/* Name */}
-      <div className="flex min-w-0 items-center gap-3">
-        {a.category ? (
-          <CategoryIcon icon={a.category.icon} color={a.category.color} size="sm" />
-        ) : (
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <PiggyBank className="h-4 w-4" />
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <button type="button" onClick={onOpen} className="block max-w-full truncate text-left font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" title={a.name}>
-            {a.name}
-          </button>
-          <p className="truncate text-xs text-muted-foreground">
-            {money(a.budget.amount)}/month
-            {a.prorated && ` · ${a.proratePct}% this month`}
-            {a.carry > 0 && ` · +${money(a.carry, true)} rolled over`}
-          </p>
+    <li className="min-w-0">
+      <article className={cn("relative flex h-full min-w-0 flex-col rounded-3xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5", a.status === "over" && "border-destructive/30")}>
+        <div className="flex items-start gap-3">
+          <BudgetIconTile a={a} className="h-14 w-14 sm:h-16 sm:w-16" iconClassName="h-7 w-7 sm:h-8 sm:w-8" />
+          <div className="min-w-0 flex-1 pt-0.5">
+            <button
+              type="button"
+              onClick={onOpen}
+              className="block max-w-full truncate text-left text-lg font-semibold leading-tight after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              title={a.name}
+            >
+              {a.name}
+            </button>
+            <StatusChip status={a.status} className="mt-1.5" />
+          </div>
+          <Ring pct={a.usedPct} color={S.c} track={upcoming ? "hsl(var(--muted))" : budgetHue(a).a(0.14)} stroke={9} className="h-[4.5rem] w-[4.5rem] sm:h-20 sm:w-20" label={`${fmtPct(a.usedPct)} of the month's budget used`}>
+            <span className={cn("tabular text-base font-bold sm:text-lg", a.status === "over" && "text-destructive")}>{fmtPct(a.usedPct)}</span>
+          </Ring>
+          <ChevronRight className="h-5 w-5 shrink-0 self-center text-muted-foreground" aria-hidden />
         </div>
-        {/* Phones: left amount + menu on the name line */}
-        <div className="flex shrink-0 items-center gap-1 md:hidden">
-          {!upcoming && <LeftAmount remaining={a.remaining} className="text-sm" />}
-          {menu}
-        </div>
-      </div>
 
-      {/* Used */}
-      <div className="mt-2.5 min-w-0 md:mt-0">
-        <BudgetBar usedPct={a.usedPct} pacePct={pace} status={a.status} label={`${a.name}: share of budget used`} />
-        <p className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span className="tabular truncate">
-            {upcoming ? "Hasn't started yet" : `${money(a.spent)} of ${money(a.limit)}`}
-          </span>
-          <span className={cn("inline-flex shrink-0 items-center gap-1 font-semibold", S.text)}>
-            <S.icon className="h-3 w-3" aria-hidden />
-            <span className="tabular">{fmtPct(a.usedPct)}</span>
-            <span className="font-medium">· {S.label}</span>
-          </span>
+        <p className="mt-3 min-w-0 truncate">
+          {upcoming ? (
+            <span className="text-base text-muted-foreground">Starts {date(a.budget.startDate)}</span>
+          ) : (
+            <>
+              <span className={cn("tabular text-2xl font-bold tracking-tight sm:text-3xl", over && "text-destructive")}>{money(Math.abs(big))}</span>
+              <span className="text-sm text-muted-foreground sm:text-base">{over ? (today ? " overspent today" : " overspent") : today ? " left today" : " left"}</span>
+            </>
+          )}
         </p>
-        {/* Phones: the per-day / projection line */}
-        {a.isCurrent && !upcoming && (
-          <p className={cn("mt-1 text-xs md:hidden", projectedOver ? "text-warning" : "text-muted-foreground")}>
-            {a.remaining > 0 ? `${money(a.safeDaily)}/day for ${a.daysLeft} ${a.daysLeft === 1 ? "day" : "days"}` : "Nothing left to spend"}
-            {" · "}
-            {projectedOver ? `heading for ${money(a.projected)}` : `on course for ${money(a.projected)}`}
-          </p>
-        )}
-      </div>
 
-      {/* Left (wide) */}
-      <div className="hidden text-right md:block">
-        {upcoming ? <span className="text-sm text-muted-foreground">—</span> : <LeftAmount remaining={a.remaining} suffix={false} className="text-sm" />}
-        <p className="text-[11px] text-muted-foreground">{upcoming ? "" : a.remaining < 0 ? "overspent" : a.isCurrent ? `${money(a.safeDaily)}/day` : "left over"}</p>
-      </div>
+        <DotBar pct={a.usedPct} color={S.c} track="hsl(var(--muted))" dot={false} className="mt-3" label={`${a.name}: share of budget used`} />
 
-      {/* Projected / status (wide) */}
-      <div className="hidden text-right md:block">
-        {a.isCurrent && !upcoming ? (
-          <>
-            <span className={cn("tabular text-sm font-semibold", projectedOver ? "text-warning" : "text-foreground")}>{money(a.projected)}</span>
-            <p className={cn("text-[11px]", projectedOver ? "text-warning" : "text-muted-foreground")}>{projectedOver ? `${money(a.projected - a.limit)} more than budget` : "within budget"}</p>
-          </>
-        ) : (
-          <StatusChip status={a.status} />
-        )}
-      </div>
-
-      <div className="hidden justify-end md:flex">{menu}</div>
+        <dl className="mt-4 grid grid-cols-3 divide-x text-center">
+          <div className="min-w-0 px-1.5" title={sub || undefined}>
+            <dd className="tabular truncate text-sm font-semibold sm:text-base">
+              {money(a.budget.amount)}
+              <span className="font-normal text-muted-foreground"> / month</span>
+            </dd>
+            <dt className="truncate text-xs text-muted-foreground">{sub ? `Budget · ${sub}` : "Budget"}</dt>
+          </div>
+          <div className="min-w-0 px-1.5">
+            <dd className="tabular truncate text-sm font-semibold sm:text-base">{money(a.spent)}</dd>
+            <dt className="text-xs text-muted-foreground">Spent</dt>
+          </div>
+          <div className="min-w-0 px-1.5">
+            <dd className={cn("tabular truncate text-sm font-semibold sm:text-base", a.remaining < 0 && "text-destructive")}>{money(Math.abs(a.remaining))}</dd>
+            <dt className="text-xs text-muted-foreground">{a.remaining < 0 ? "Overspent" : "Left"}</dt>
+          </div>
+        </dl>
+      </article>
     </li>
   );
 }
@@ -633,56 +602,83 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
   const { money, date } = useFormat();
   const openBudget = useDialogs((s) => s.openBudget);
   const t = useTerms();
+  const hue = budgetHue(a ?? ({ category: null } as BudgetAnalysis));
   return (
     <Sheet open={!!a} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="sm:w-[min(100vw-3rem,560px)]">
         {a && (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="border-b px-5 pb-4 pt-5 pr-12">
-              <div className="flex items-center gap-3">
-                {a.category ? (
-                  <CategoryIcon icon={a.category.icon} color={a.category.color} size="lg" />
-                ) : (
-                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <PiggyBank className="h-5 w-5" />
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <SheetTitle className="truncate">{a.name}</SheetTitle>
-                  <SheetDescription>
-                    {monthLabel(a.month, true)} · {money(a.budget.amount)} a month
-                  </SheetDescription>
+            <div className="relative flex-1 space-y-6 overflow-y-auto overflow-x-hidden px-5 pb-6 pt-6 scrollbar-thin sm:px-6">
+              {/* Soft glow in the budget's colour */}
+              <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full blur-3xl" style={{ backgroundColor: hue.a(0.22) }} />
+
+              {/* Icon, name, month · amount, status, edit, delete */}
+              <div className="relative pr-8">
+                <BudgetIconTile a={a} className="h-20 w-20 rounded-3xl sm:h-24 sm:w-24" iconClassName="h-10 w-10 sm:h-12 sm:w-12" />
+                <SheetTitle className="mt-4 truncate text-2xl font-bold tracking-tight sm:text-3xl">{a.name}</SheetTitle>
+                <SheetDescription className="mt-1 text-base">
+                  {monthLabel(a.month, true)} • {money(a.budget.amount)} / month
+                </SheetDescription>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <StatusChip status={a.status} className="gap-1.5 px-3.5 py-2 text-sm [&>svg]:h-4 [&>svg]:w-4" />
+                  <Button size="sm" variant="outline" className="h-9 rounded-full px-4 shadow-sm" onClick={() => openBudget({ budget: a.budget })}>
+                    <Pencil /> Edit
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-9 rounded-full bg-destructive/10 px-4 text-destructive hover:bg-destructive/15 hover:text-destructive" onClick={() => onDelete(a)}>
+                    <Trash2 /> Delete
+                  </Button>
                 </div>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <StatusChip status={a.status} />
-                <Button size="sm" variant="outline" className="h-8" onClick={() => openBudget({ budget: a.budget })}>
-                  <Pencil /> Edit
-                </Button>
-                <Button size="sm" variant="ghost" className="h-8 text-destructive hover:text-destructive" onClick={() => onDelete(a)}>
-                  <Trash2 /> Delete
-                </Button>
-              </div>
-            </div>
 
-            <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 scrollbar-thin">
-              <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                <Stat label="Budget this month" value={money(a.limit)} sub={a.prorated ? `${a.activeDays}/${a.totalDays} days (${a.proratePct}%)` : a.carry > 0 ? `incl. ${money(a.carry)} rolled over` : "full month"} />
-                <Stat label="Spent" value={money(a.spent)} sub={`${fmtPct(a.usedPct)} used`} tone={a.status === "over" ? "text-destructive" : undefined} />
-                <Stat label={a.remaining < 0 ? "Overspent" : "Left"} value={money(Math.abs(a.remaining))} tone={a.remaining < 0 ? "text-destructive" : "text-success"} />
-                {a.isCurrent && <Stat label="Safe per day" value={money(a.safeDaily)} sub={`${a.daysLeft} days left`} />}
-                {a.isCurrent && <Stat label="Projected" value={money(a.projected)} sub={a.projected > a.limit ? `${money(a.projected - a.limit)} more than budget` : "within budget"} tone={a.projected > a.limit ? "text-warning" : undefined} />}
-                <Stat label="Daily average" value={money(a.dailyAvg)} sub={`over ${a.elapsedDays} days`} />
-                {a.usual !== null && <Stat label="Usual month" value={money(a.usual)} sub="recent months, weighted" />}
-                {a.trendPct !== null && <Stat label="Trend" value={`${a.trendPct > 0 ? "+" : ""}${Math.round(a.trendPct)}%`} sub="per month" tone={a.trendPct >= 8 ? "text-warning" : a.trendPct <= -8 ? "text-success" : undefined} />}
-              </dl>
+              {/* Used ring | spent, left */}
+              <div className="relative flex items-center gap-5 sm:gap-8">
+                <Ring pct={a.usedPct} color={a.status === "over" ? "hsl(var(--destructive))" : hue.c} track={hue.a(0.16)} stroke={11} className="h-36 w-36 sm:h-44 sm:w-44" label={`${fmtPct(a.usedPct)} of the budget used`}>
+                  <span className={cn("tabular text-3xl font-bold sm:text-4xl", a.status === "over" && "text-destructive")}>{fmtPct(a.usedPct)}</span>
+                  <span className="text-sm text-muted-foreground sm:text-base">Used</span>
+                </Ring>
+                <span aria-hidden className="h-32 w-px shrink-0 bg-border" />
+                <div className="min-w-0 flex-1">
+                  <p className="tabular truncate text-2xl font-bold tracking-tight sm:text-3xl">{money(a.spent)}</p>
+                  <p className="text-sm text-muted-foreground sm:text-base">Spent</p>
+                  <div className="my-3 h-px bg-border" />
+                  <p className={cn("tabular truncate text-2xl font-bold tracking-tight sm:text-3xl", a.remaining < 0 && "text-destructive")}>{money(Math.abs(a.remaining))}</p>
+                  <p className="text-sm text-muted-foreground sm:text-base">{a.remaining < 0 ? "Overspent" : "Left"}</p>
+                </div>
+              </div>
+
+              {/* Left today */}
+              {a.isCurrent && a.status !== "upcoming" && a.daysLeft > 0 && (
+                <div className={cn("relative flex items-center gap-4 rounded-2xl px-5 py-4", a.leftToday < 0 ? "bg-destructive/[0.08]" : "bg-primary/[0.08]")}>
+                  <CalendarDays className={cn("h-8 w-8 shrink-0", a.leftToday < 0 ? "text-destructive" : "text-primary")} strokeWidth={1.8} aria-hidden />
+                  <p className="min-w-0 truncate">
+                    <span className={cn("tabular text-2xl font-bold tracking-tight", a.leftToday < 0 && "text-destructive")}>{money(Math.abs(a.leftToday))}</span>
+                    <span className="text-lg text-muted-foreground"> {a.leftToday < 0 ? "Overspent today" : "Left today"}</span>
+                  </p>
+                </div>
+              )}
+
+              {/* Monthly overview */}
+              <section className="relative">
+                <h3 className="mb-3 flex items-center gap-2 text-lg font-bold">
+                  <ChartColumn className="h-5 w-5 text-primary" strokeWidth={2.4} aria-hidden /> Monthly Overview
+                </h3>
+                <MonthlyOverviewChart series={a.series} limit={a.limit} />
+              </section>
+
+              <StatusNote a={a} />
 
               <section>
-                <h3 className="mb-1 text-sm font-semibold">Spending pace</h3>
-                <p className="mb-3 text-xs text-muted-foreground">
-                  {a.isCurrent ? "Day by day this month. Staying under the even-pace line means you'll finish within budget." : "Day by day through the month."}
-                </p>
-                <PaceChart series={a.series} limit={a.limit} projected={a.projected} />
+                <h3 className="mb-3 text-sm font-semibold">More numbers</h3>
+                <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  <Stat label="Budget this month" value={money(a.limit)} sub={a.prorated ? `${a.activeDays}/${a.totalDays} days (${a.proratePct}%)` : a.carry > 0 ? `incl. ${money(a.carry)} rolled over` : "full month"} />
+                  <Stat label="Spent" value={money(a.spent)} sub={`${fmtPct(a.usedPct)} used`} tone={a.status === "over" ? "text-destructive" : undefined} />
+                  <Stat label={a.remaining < 0 ? "Overspent" : "Left"} value={money(Math.abs(a.remaining))} tone={a.remaining < 0 ? "text-destructive" : "text-success"} />
+                  {a.isCurrent && <Stat label="Safe per day" value={money(a.safeDaily)} sub={`${a.daysLeft} days left`} />}
+                  {a.isCurrent && <Stat label="Projected" value={money(a.projected)} sub={a.projected > a.limit ? `${money(a.projected - a.limit)} more than budget` : "within budget"} tone={a.projected > a.limit ? "text-warning" : undefined} />}
+                  <Stat label="Daily average" value={money(a.dailyAvg)} sub={`over ${a.elapsedDays} days`} />
+                  {a.usual !== null && <Stat label="Usual month" value={money(a.usual)} sub="recent months, weighted" />}
+                  {a.trendPct !== null && <Stat label="Trend" value={`${a.trendPct > 0 ? "+" : ""}${Math.round(a.trendPct)}%`} sub="per month" tone={a.trendPct >= 8 ? "text-warning" : a.trendPct <= -8 ? "text-success" : undefined} />}
+                </dl>
               </section>
 
               <section>
@@ -762,6 +758,32 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** "You're on track! Only 31% of your food & drinks budget is used this month." and its other states. */
+function StatusNote({ a }: { a: BudgetAnalysis }) {
+  const { money, date } = useFormat();
+  const what = a.category ? `your ${a.name.toLowerCase()} budget` : "your overall budget";
+  const when = a.isCurrent ? "this month" : `in ${monthLabel(a.month, true)}`;
+  const note: { title: string; text: string; tone: string; icon: string } =
+    a.status === "over"
+      ? { title: "You've overspent", text: `You've spent ${money(-a.remaining)} more than ${what} ${when}.`, tone: "bg-destructive/[0.07]", icon: "text-destructive" }
+      : a.status === "risk"
+        ? { title: "At risk of overspending", text: `At this pace you'll spend ${money(a.projected)}, ${money(a.projected - a.limit)} more than ${what}.`, tone: "bg-warning/[0.09]", icon: "text-warning" }
+        : a.status === "warning"
+          ? { title: "Nearly used", text: `${fmtPct(a.usedPct)} of ${what} is used ${when}, ${money(a.remaining)} left.`, tone: "bg-warning/[0.09]", icon: "text-warning" }
+          : a.status === "upcoming"
+            ? { title: "Starts soon", text: `This budget starts on ${date(a.budget.startDate)}.`, tone: "bg-muted", icon: "text-muted-foreground" }
+            : { title: a.isCurrent ? "You're on track!" : "Within budget", text: `Only ${fmtPct(a.usedPct)} of ${what} is used ${when}.`, tone: "bg-primary/[0.08]", icon: "text-primary" };
+  return (
+    <div className={cn("flex items-center gap-4 rounded-2xl px-5 py-4", note.tone)} role="status">
+      <Lightbulb className={cn("h-8 w-8 shrink-0", note.icon)} strokeWidth={1.8} aria-hidden />
+      <div className="min-w-0">
+        <p className="font-bold">{note.title}</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">{note.text}</p>
+      </div>
+    </div>
   );
 }
 

@@ -131,6 +131,14 @@ function LastLogout({ row }: { row: AdminSignInRow }) {
       {row.signedIn && (
         <p className="flex items-center gap-1 text-xs text-success">
           <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden /> Signed in now
+          {row.liveSessions > 0 && (
+            <span
+              className="ml-0.5 inline-flex items-center rounded-full bg-success/10 px-1.5 py-px text-[10px] font-semibold tabular text-success"
+              title={`Signed in on ${pluralize(row.liveSessions, "device")}`}
+            >
+              {pluralize(row.liveSessions, "device")}
+            </span>
+          )}
         </p>
       )}
     </div>

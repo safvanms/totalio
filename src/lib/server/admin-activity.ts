@@ -80,10 +80,10 @@ export async function recentSignIns(params: { page?: unknown; pageSize?: unknown
   const logoutBy = new Map(logouts.map((l) => [l.userId, l._max.createdAt]));
   const lineBy = new Map(lines.map((l) => [l.userId, l]));
   const sessionBy = new Map<string, (typeof sessions)[number]>();
-  const signedIn = new Set<string>();
+  const liveBy = new Map<string, number>();
   for (const s of sessions) {
     if (!sessionBy.has(s.userId)) sessionBy.set(s.userId, s); // newest first
-    if (s.expiresAt > now) signedIn.add(s.userId);
+    if (s.expiresAt > now) liveBy.set(s.userId, (liveBy.get(s.userId) ?? 0) + 1);
   }
 
   const rows: AdminSignInRow[] = users.map((u) => {
@@ -103,7 +103,8 @@ export async function recentSignIns(params: { page?: unknown; pageSize?: unknown
       place: { country: u.lastLoginCountry, region: u.lastLoginRegion, city: u.lastLoginCity },
       userAgent: session?.userAgent ?? line?.userAgent ?? null,
       lastLogoutAt: iso(logoutBy.get(u.id)),
-      signedIn: signedIn.has(u.id),
+      signedIn: liveBy.has(u.id),
+      liveSessions: liveBy.get(u.id) ?? 0,
     };
   });
   return { rows, total, page, pageSize };

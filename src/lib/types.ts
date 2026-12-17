@@ -70,6 +70,8 @@ export interface DashboardPreferences {
     trend: boolean;
     top: boolean;
     cumulative: boolean;
+    /** Day-by-day dots for the last 22 weeks */
+    heatmap: boolean;
   };
 }
 

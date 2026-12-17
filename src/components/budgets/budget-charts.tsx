@@ -67,6 +67,76 @@ export function PaceChart({ series, limit, projected, className }: { series: Pac
   );
 }
 
+/**
+ * Detail panel: spending so far this month, day by day, on a scale up to the
+ * budget, with the latest total called out at the end of the line.
+ */
+export function MonthlyOverviewChart({ series, limit, className }: { series: PacePoint[]; limit: number; className?: string }) {
+  const { money, date } = useFormat();
+  const data = series.filter((p) => p.spent !== null);
+  if (!data.length) return <ChartEmpty message="Nothing to show for this month yet" className="h-[220px] sm:h-[220px]" />;
+  const last = data[data.length - 1];
+  const top = Math.max(limit, ...data.map((p) => p.spent ?? 0)) || 1;
+  const yTicks = [0, top / 2, top];
+  // Days 1, 5, 10, 15… and the last one.
+  const xTicks = data.map((p) => p.label).filter((l, i) => i === 0 || i === data.length - 1 || +l % 5 === 0);
+  const bubble = money(last.spent ?? 0);
+  const bw = bubble.length * 7.2 + 20;
+
+  return (
+    <div className={cn("h-[220px] w-full min-w-0", className)}>
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} margin={{ top: 34, right: 26, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id="budget-month" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={PRIMARY} stopOpacity={0.22} />
+              <stop offset="100%" stopColor={PRIMARY} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke={GRID_STROKE} strokeDasharray="4 4" />
+          <XAxis dataKey="label" ticks={xTicks} interval={0} tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} />
+          <YAxis ticks={yTicks} domain={[0, top]} tick={AXIS_TICK} axisLine={false} tickLine={false} width={48} tickFormatter={(v: number) => money(v, true)} />
+          <Tooltip
+            cursor={{ stroke: NEUTRAL, strokeDasharray: "3 3" }}
+            content={
+              <ChartTooltip
+                valueFormatter={(v) => money(v)}
+                labelFormatter={(_l, payload) => {
+                  const day = payload?.[0]?.payload?.day as string | undefined;
+                  return day ? date(day) : "";
+                }}
+              />
+            }
+          />
+          <ReferenceLine x={last.label} stroke={GRID_STROKE} strokeWidth={1.5} />
+          <Area
+            type="monotone"
+            dataKey="spent"
+            name="Spent so far"
+            stroke={PRIMARY}
+            strokeWidth={2.5}
+            fill="url(#budget-month)"
+            activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--chart-surface))" }}
+            dot={(p: { cx?: number; cy?: number; index?: number }) =>
+              p.index === data.length - 1 && p.cx != null && p.cy != null ? (
+                <g key="last">
+                  <rect x={p.cx - bw + 22} y={p.cy - 40} width={bw} height={26} rx={13} fill="hsl(var(--primary) / 0.12)" />
+                  <text x={p.cx - bw / 2 + 22} y={p.cy - 22.5} textAnchor="middle" fontSize={12.5} fontWeight={700} fill="hsl(var(--foreground))">
+                    {bubble}
+                  </text>
+                  <circle cx={p.cx} cy={p.cy} r={5.5} fill={PRIMARY} stroke="hsl(var(--chart-surface))" strokeWidth={2} />
+                </g>
+              ) : (
+                <g key={p.index} />
+              )
+            }
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 /** Earlier months against the budget: bars are spending (over-budget months marked), the line is the limit. */
 export function HistoryChart({ history, current, className }: { history: MonthResult[]; current?: { label: string; spent: number; limit: number; over: boolean }; className?: string }) {
   const { money } = useFormat();

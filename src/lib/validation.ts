@@ -163,6 +163,7 @@ export const dashboardPrefsSchema = z.object({
       trend: z.boolean().default(true),
       top: z.boolean().default(false),
       cumulative: z.boolean().default(true),
+      heatmap: z.boolean().default(true),
     })
     .default({}),
   ),

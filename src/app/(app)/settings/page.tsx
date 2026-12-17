@@ -55,6 +55,7 @@ const CHARTS: { key: keyof Settings["dashboard"]["visibleCharts"]; label: string
   { key: "trend", label: "Spending trend (line)" },
   { key: "top", label: "Top spending categories · similar to the bars above" },
   { key: "cumulative", label: "Cumulative expenses (area)" },
+  { key: "heatmap", label: "Expenses spent, day by day (last 22 weeks)" },
 ];
 
 function SectionCard({

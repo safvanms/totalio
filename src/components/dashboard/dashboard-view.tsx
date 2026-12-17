@@ -44,6 +44,7 @@ import { CountUp } from "@/components/shared/count-up";
 import { CashInHandCard, OverspentCard, useCashPosition } from "@/components/cash/cash-summary";
 import { LoanSummaryCards } from "@/components/cash/loans";
 import { BudgetSnapshot } from "@/components/budgets/budget-snapshot";
+import { SpendingHeatmap } from "./spending-heatmap";
 import { useTerms } from "@/hooks/use-terms";
 import { useUserGuide } from "@/hooks/use-user-guide";
 import { useUser } from "@/components/auth/user-context";
@@ -130,7 +131,7 @@ export function DashboardView() {
   const recent = useMemo(() => [...points].sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : -1)).slice(0, 6), [points]);
   const vis = settings.dashboard.visibleCharts;
   /** Visible half-width chart cards before "Recent Expenses". */
-  const halfCards = [vis.bars && showBars, vis.donut, vis.top, vis.cumulative].filter(Boolean).length;
+  const halfCards = [vis.heatmap, vis.bars && showBars, vis.donut, vis.top, vis.cumulative].filter(Boolean).length;
   const rangeLabel = describeRange(range, dateFormat);
 
   const header = (
@@ -347,6 +348,7 @@ export function DashboardView() {
           </>
         ) : (
           <>
+            {vis.heatmap && <SpendingHeatmap />}
             {vis.bars && showBars && (
               <ChartCard title={`Expenses by ${t.Category}`} description={`Top 4 ${t.categories} and the rest as Others`}>
                 <CategoryShareBars slices={slices} total={summary.totalExpenses} />

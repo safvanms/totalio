@@ -1,11 +1,12 @@
 "use client";
 
-import { CalendarCheck, PiggyBank } from "lucide-react";
-import { Card } from "@/components/ui/primitives";
-import { CategoryIcon } from "@/components/shared/common";
+import { useEffect, useState } from "react";
+import { CalendarDays, CheckCircle2, ChevronRight, Lightbulb, AlertOctagon, MinusCircle } from "lucide-react";
 import { useFormat } from "@/hooks/use-settings";
 import type { BudgetAnalysis, BudgetOverview } from "@/lib/budget";
 import { cn } from "@/lib/utils";
+import { fmtPct } from "./budget-ui";
+import { BudgetIconTile, budgetHue, DotBar, Ring } from "./budget-visuals";
 
 /** Running category budgets for the current month, most used first. */
 export function todayItems(o: BudgetOverview) {
@@ -14,43 +15,28 @@ export function todayItems(o: BudgetOverview) {
     .sort((x, y) => y.recentCount - x.recentCount || y.limit - x.limit || x.name.localeCompare(y.name));
 }
 
-/** "You have ₹120 left to spend today on Food & Drinks" */
-export function TodaySentence({ a, className }: { a: BudgetAnalysis; className?: string }) {
-  const { money } = useFormat();
-  const over = a.leftToday < 0;
-  const none = !over && a.todayAllowance <= 0;
-  return (
-    <p className={cn("text-sm leading-snug", className)}>
-      {none ? (
-        <>
-          Nothing left to spend on <span className="font-semibold">{a.name}</span> this month
-        </>
-      ) : over ? (
-        <>
-          You&apos;ve spent <span className="tabular font-semibold text-destructive">{money(-a.leftToday)}</span> more than today&apos;s share on <span className="font-semibold">{a.name}</span>
-        </>
-      ) : (
-        <>
-          You have <span className="tabular font-semibold text-success">{money(a.leftToday)}</span> left to spend today on <span className="font-semibold">{a.name}</span>
-        </>
-      )}
-    </p>
-  );
-}
+const OPEN_KEY = "totalio.budgets.today-open";
 
-function Icon({ a, size = "sm" }: { a: BudgetAnalysis; size?: "xs" | "sm" }) {
-  return a.category ? (
-    <CategoryIcon icon={a.category.icon} color={a.category.color} size={size} />
-  ) : (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-      <PiggyBank className="h-4 w-4" />
-    </span>
-  );
-}
-
-/** Budgets page: every category budget's room for today, with the month's context. */
+/** Budgets page: every category budget's room for today, with the month's context. Folds away from its banner. */
 export function TodayCard({ overview, className, highlight }: { overview: BudgetOverview; className?: string; highlight?: boolean }) {
   const { money } = useFormat();
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(OPEN_KEY) === "0") setOpen(false);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (highlight) setOpen(true);
+  }, [highlight]);
+  const toggle = () =>
+    setOpen((o) => {
+      try {
+        window.localStorage.setItem(OPEN_KEY, o ? "0" : "1");
+      } catch {}
+      return !o;
+    });
+
   const items = todayItems(overview);
   if (!items.length) return null;
   const overall = overview.overall && overview.overall.isCurrent && overview.overall.status !== "upcoming" && overview.overall.daysLeft > 0 ? overview.overall : null;
@@ -58,78 +44,114 @@ export function TodayCard({ overview, className, highlight }: { overview: Budget
 
   return (
     <section id="today" aria-label="What you can spend today" className={cn("min-w-0 scroll-mt-24 rounded-2xl transition-shadow", highlight && "ring-2 ring-primary/40 ring-offset-4 ring-offset-background", className)}>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <CalendarCheck className="h-4 w-4 text-primary" /> What you can spend today
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            What&apos;s left in each budget, shared evenly over the {daysLeft} {daysLeft === 1 ? "day" : "days"} left this month. Most used first.
-          </p>
-        </div>
-        {overall && (
-          <p className="rounded-lg border bg-card px-2.5 py-1.5 text-xs shadow-sm">
-            Overall today: <span className={cn("tabular font-semibold", overall.leftToday < 0 ? "text-destructive" : "text-foreground")}>{overall.leftToday < 0 ? `${money(-overall.leftToday)} overspent` : `${money(overall.leftToday)} left`}</span>
-          </p>
-        )}
-      </div>
+      {/* Banner: tap to fold the cards away */}
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-controls="today-cards"
+        className="flex w-full items-center gap-3 rounded-2xl border border-primary/10 bg-gradient-to-r from-primary/[0.10] via-primary/[0.07] to-primary/[0.04] px-4 py-3.5 text-left transition-colors hover:from-primary/[0.13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-4 sm:px-5"
+      >
+        <Lightbulb className="h-7 w-7 shrink-0 text-primary" strokeWidth={1.8} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-bold leading-tight sm:text-lg">What you can spend today</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground sm:text-sm">
+            What&apos;s left in each budget, shared evenly over the {daysLeft} {daysLeft === 1 ? "day" : "days"} left this month.
+            {overall && (
+              <>
+                {" "}Overall today:{" "}
+                <span className={cn("tabular font-semibold", overall.leftToday < 0 ? "text-destructive" : "text-foreground")}>
+                  {overall.leftToday < 0 ? `${money(-overall.leftToday)} overspent` : `${money(overall.leftToday)} left`}
+                </span>
+              </>
+            )}
+          </span>
+        </span>
+        <ChevronRight className={cn("h-5 w-5 shrink-0 text-primary transition-transform duration-200", open && "rotate-90")} aria-hidden />
+        <span className="sr-only">{open ? "Hide" : "Show"} today&apos;s budgets</span>
+      </button>
 
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 sm:[&>li:last-child:nth-child(odd)]:col-span-2">
-        {items.map((a) => {
-          const over = a.leftToday < 0;
-          const used = a.todayAllowance > 0 ? Math.min(100, (a.spentToday / a.todayAllowance) * 100) : a.spentToday > 0 ? 100 : 0;
-          return (
-            <li key={a.budget.id} className="min-w-0">
-              <Card className={cn("flex h-full min-w-0 flex-col gap-3 p-4", over && "border-destructive/30")}>
-                {/* Name + left today */}
-                <div className="flex items-center gap-2.5">
-                  <Icon a={a} />
-                  <span className="min-w-0 flex-1 truncate font-semibold" title={a.name}>
-                    {a.name}
-                  </span>
-                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", over ? "bg-destructive/10 text-destructive" : a.todayAllowance <= 0 ? "bg-muted text-muted-foreground" : "bg-success/10 text-success")}>
-                    {over ? "Overspent" : a.todayAllowance <= 0 ? "Nothing left" : "Can spend"}
-                  </span>
-                </div>
-
-                <div>
-                  <p className={cn("tabular text-2xl font-semibold tracking-tight", over ? "text-destructive" : "text-foreground")}>
-                    {money(Math.abs(a.leftToday))}
-                    <span className="text-sm font-normal text-muted-foreground">{over ? " overspent today" : " left today"}</span>
-                  </p>
-                  <TodaySentence a={a} className="mt-0.5 text-xs text-muted-foreground" />
-                </div>
-
-                <div className="h-2 w-full rounded-full bg-muted" role="progressbar" aria-label={`${a.name}: share of today's amount spent`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)}>
-                  <div className={cn("h-full rounded-full transition-[width] duration-500", over ? "bg-destructive" : used >= 80 ? "bg-warning" : "bg-success")} style={{ width: `${used}%` }} />
-                </div>
-
-                <dl className="grid grid-cols-3 gap-2 text-xs">
-                  <Num label="Today's share" value={money(a.todayAllowance)} />
-                  <Num label="Spent today" value={money(a.spentToday)} tone={over ? "text-destructive" : undefined} />
-                  <Num label="Left this month" value={a.remaining < 0 ? `${money(-a.remaining)} overspent` : money(a.remaining)} tone={a.remaining < 0 ? "text-destructive" : undefined} />
-                </dl>
-
-                <p className="mt-auto flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <span>
-                    {a.recentCount} {a.recentCount === 1 ? "entry" : "entries"} in the last 30 days
-                  </span>
-                  <span className="tabular">of {money(a.limit)} this month</span>
-                </p>
-              </Card>
-            </li>
-          );
-        })}
-      </ul>
+      {open && (
+        <ul id="today-cards" className="mt-3 grid grid-cols-1 gap-3 sm:mt-4 sm:gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          {items.map((a) => (
+            <TodayItem key={a.budget.id} a={a} />
+          ))}
+        </ul>
+      )}
     </section>
+  );
+}
+
+function TodayItem({ a }: { a: BudgetAnalysis }) {
+  const { money } = useFormat();
+  const h = budgetHue(a);
+  const over = a.leftToday < 0;
+  const none = !over && a.todayAllowance <= 0;
+  const used = a.todayAllowance > 0 ? (a.spentToday / a.todayAllowance) * 100 : a.spentToday > 0 ? Infinity : 0;
+  const color = over ? "hsl(var(--destructive))" : h.c;
+  const chip = over
+    ? { icon: AlertOctagon, label: "Overspent", cls: "bg-destructive/10 text-destructive" }
+    : none
+      ? { icon: MinusCircle, label: "Nothing left", cls: "bg-muted text-muted-foreground" }
+      : { icon: CheckCircle2, label: "Can spend", cls: "bg-success/10 text-success" };
+
+  return (
+    <li className="min-w-0">
+      <article className={cn("flex h-full min-w-0 flex-col gap-4 rounded-3xl border bg-card p-4 shadow-sm sm:p-5", over && "border-destructive/30")}>
+        {/* Icon, name, status | ring */}
+        <div className="flex items-start gap-3 sm:gap-4">
+          <BudgetIconTile a={a} className="h-14 w-14 sm:h-16 sm:w-16" iconClassName="h-7 w-7 sm:h-8 sm:w-8" />
+          <div className="min-w-0 flex-1 pt-0.5">
+            <h3 className="truncate text-lg font-semibold leading-tight sm:text-xl" title={a.name}>
+              {a.name}
+            </h3>
+            <span className={cn("mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold sm:text-sm", chip.cls)}>
+              <chip.icon className="h-4 w-4" aria-hidden /> {chip.label}
+            </span>
+          </div>
+          <Ring pct={used} color={color} track={over ? "hsl(var(--destructive) / 0.14)" : h.a(0.16)} stroke={8} className="h-20 w-20 sm:h-24 sm:w-24" label={`${fmtPct(used)} of today's share spent`}>
+            <span className={cn("tabular text-lg font-bold sm:text-xl", over && "text-destructive")}>{fmtPct(used)}</span>
+          </Ring>
+        </div>
+
+        {/* Left today */}
+        <p className="-mt-1 min-w-0 truncate">
+          <span className={cn("tabular text-3xl font-bold tracking-tight sm:text-4xl", over && "text-destructive")}>{money(Math.abs(a.leftToday))}</span>
+          <span className="text-base text-muted-foreground sm:text-lg">{over ? " overspent today" : " left today"}</span>
+        </p>
+
+        <DotBar pct={used} color={color} track="hsl(var(--muted))" label={`${a.name}: share of today's amount spent`} />
+
+        {/* Today's share | spent today | left this month */}
+        <dl className="grid grid-cols-3 divide-x text-center">
+          <Num label="Today's share" value={money(a.todayAllowance)} />
+          <Num label="Spent today" value={money(a.spentToday)} tone={over ? "text-destructive" : undefined} />
+          <Num label="Left this month" value={a.remaining < 0 ? `−${money(-a.remaining)}` : money(a.remaining)} tone={a.remaining < 0 ? "text-destructive" : undefined} />
+        </dl>
+
+        {/* How often it's used | the month's budget */}
+        <div className="mt-auto flex items-center rounded-xl px-3 py-2.5 text-xs sm:text-sm" style={{ backgroundColor: h.a(0.1) }}>
+          <span className="flex min-w-0 flex-1 items-center justify-center gap-2">
+            <CalendarDays className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" style={{ color: h.c }} aria-hidden />
+            <span className="truncate">
+              {a.recentCount} {a.recentCount === 1 ? "entry" : "entries"} in the last 30 days
+            </span>
+          </span>
+          <span aria-hidden className="mx-2 h-5 w-px shrink-0" style={{ backgroundColor: h.a(0.3) }} />
+          <span className="tabular min-w-0 flex-1 truncate text-center">of {money(a.limit)} this month</span>
+        </div>
+      </article>
+    </li>
   );
 }
 
 function Num({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="min-w-0 rounded-lg bg-muted/50 px-2 py-1.5">
-      <dt className="truncate text-[10px] text-muted-foreground">{label}</dt>
-      <dd className={cn("tabular truncate font-semibold", tone)}>{value}</dd>
+    <div className="min-w-0 px-1.5">
+      <dt className="truncate text-xs text-muted-foreground sm:text-sm">{label}</dt>
+      <dd className={cn("tabular mt-0.5 truncate text-base font-bold sm:text-lg", tone)} title={value}>
+        {value}
+      </dd>
     </div>
   );
 }
