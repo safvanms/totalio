@@ -42,13 +42,6 @@ export function BudgetSnapshot({ className }: { className?: string }) {
           <CalendarDays className="h-7 w-7 shrink-0 text-primary sm:h-8 sm:w-8" strokeWidth={2} aria-hidden />
           <h2 className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl">Budget today</h2>
         </div>
-        <Link
-          href="/budgets"
-          onClick={tap("/budgets")}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4 sm:py-2"
-        >
-          Open <ChevronRight className="h-4 w-4" />
-        </Link>
       </div>
 
       <CardContent className="space-y-3 px-3 pb-3 sm:px-6 sm:pb-6">
@@ -73,6 +66,16 @@ export function BudgetSnapshot({ className }: { className?: string }) {
             <BudgetRow key={a.budget.id} a={a} onTap={tap(`/budgets?budget=${a.budget.id}`)} />
           ))}
         </ul>
+
+        <div className="flex justify-center">
+          <Link
+            href="/budgets"
+            onClick={tap("/budgets")}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            View budgets <ChevronRight className="h-4 w-4" aria-hidden />
+          </Link>
+        </div>
       </CardContent>
     </Card>
   );

@@ -1,8 +1,7 @@
 import * as React from "react";
 import { Pressable, View } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
-import { ChevronLeft, ChevronRight, ListFilter, Pencil, PiggyBank, Plus, Trash2, Wallet, X } from "lucide-react-native";
-import { useTheme } from "~/lib/theme";
+import { ChevronLeft, ChevronRight, LayoutGrid, ListFilter, PiggyBank, Plus, Wallet, X } from "lucide-react-native";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Icon, Select, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { CardSkeleton, EmptyState, ErrorState, PageHeader } from "~/components/shared/common";
 import { Screen } from "~/components/layout/screen";
@@ -13,11 +12,10 @@ import { cn } from "~/lib/utils";
 import { useDialogs } from "~/stores/dialog-store";
 import { addMonths, monthLabel, monthOf, type BudgetAnalysis, type BudgetOverview, type BudgetStatus, type MonthKey } from "@/lib/budget";
 import { todayKey } from "@/lib/dates";
-import { ActionSheet } from "~/features/cash/kit";
-import { BudgetIcon, budgetHeadline, fmtPct, STATUS, StatusChip, TipIcon, useBudgetOverview } from "./budget-ui";
+import { BudgetIcon, budgetHeadline, fmtPct, STATUS, TipIcon, useBudgetOverview } from "./budget-ui";
 import { OverviewChart } from "./budget-charts";
 import { TodayCard, todayItems } from "./budget-today";
-import { BudgetIconTile, DotBar, HealthGauge, Ring, StayOnTrack, useBudgetHue } from "./budget-visuals";
+import { BudgetIconTile, HealthGauge, StayOnTrack } from "./budget-visuals";
 import { BudgetDetailSheet, InsightRow } from "./budget-detail";
 
 type Filter = "all" | "attention" | BudgetStatus;
@@ -110,7 +108,7 @@ export function BudgetsScreen() {
         {/* Today: what each budget allows today */}
         {isCurrent && <TodayCard overview={overview} />}
         {/* 2. Every budget */}
-        <BudgetList items={overview.items} filter={filter} onFilter={setFilter} isCurrent={isCurrent} onOpen={setDetailId} onDelete={remove} onAdd={() => openBudget()} />
+        <BudgetList items={overview.items} filter={filter} onFilter={setFilter} isCurrent={isCurrent} onOpen={setDetailId} onAdd={() => openBudget()} />
         {isCurrent && todayItems(overview).length > 0 ? <StayOnTrack left={todayItems(overview).reduce((s, a) => s + a.leftToday, 0)} /> : null}
         {/* 3. What to do */}
         <AdviceCard overview={overview} onOpen={setDetailId} />
@@ -327,7 +325,6 @@ function BudgetList({
   onFilter,
   isCurrent,
   onOpen,
-  onDelete,
   onAdd,
 }: {
   items: BudgetAnalysis[];
@@ -335,12 +332,9 @@ function BudgetList({
   onFilter: (f: Filter) => void;
   isCurrent: boolean;
   onOpen: (id: string) => void;
-  onDelete: (a: BudgetAnalysis) => void;
   onAdd: () => void;
 }) {
   const [sort, setSort] = React.useState<Sort>("attention");
-  const [menu, setMenu] = React.useState<BudgetAnalysis | null>(null);
-  const openBudget = useDialogs((s) => s.openBudget);
   const t = useTerms();
   const attention = items.filter((a) => ATTENTION.includes(a.status)).length;
   const shown = sortItems(
@@ -350,13 +344,24 @@ function BudgetList({
   const filterLabel = filter === "all" || filter === "attention" ? null : STATUS[filter].label;
 
   return (
-    <View className="min-w-0">
-      <View className="mb-3 gap-3">
-        <View>
-          <Text className="text-base font-semibold">
-            {t.Category} budgets <Text className="text-sm font-normal text-muted-foreground">{items.length}</Text>
-          </Text>
-          <Text className="text-xs text-muted-foreground">{isCurrent ? "This month so far. Tap a budget for its charts and advice." : "Tap a budget for its charts and advice."}</Text>
+    <Card className="min-w-0 overflow-hidden">
+      {/* Header: title, filter and sort */}
+      <View className="gap-3 border-b border-border p-4">
+        <View className="flex-row items-center gap-3">
+          <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+            <Icon as={LayoutGrid} size={20} className="text-primary" />
+          </View>
+          <View className="min-w-0 flex-1">
+            <View className="flex-row items-center gap-2">
+              <Text accessibilityRole="header" numberOfLines={1} className="shrink text-base font-semibold">
+                {t.Category} budgets
+              </Text>
+              <View className="rounded-full bg-muted px-2 py-0.5">
+                <Text className="text-xs font-medium text-muted-foreground">{items.length}</Text>
+              </View>
+            </View>
+            <Text className="text-xs text-muted-foreground">Your monthly budget for each {t.category}. Tap one for its details.</Text>
+          </View>
         </View>
         <View className="flex-row flex-wrap items-center gap-2">
           {filterLabel ? (
@@ -404,121 +409,55 @@ function BudgetList({
         </View>
       </View>
 
+      <View className="p-3">
       {shown.length ? (
-        <View className="gap-3">
+        <View className="gap-2.5">
           {shown.map((a) => (
-            <BudgetCard key={a.budget.id} a={a} onOpen={() => onOpen(a.budget.id)} onMenu={() => setMenu(a)} />
+            <BudgetCard key={a.budget.id} a={a} onOpen={() => onOpen(a.budget.id)} />
           ))}
         </View>
       ) : (
-        <Card className="flex-row flex-wrap justify-center px-5 py-8">
+        <View className="flex-row flex-wrap justify-center rounded-2xl bg-muted/40 px-5 py-8">
           <Text className="text-center text-sm text-muted-foreground">{items.length ? "No budgets match this filter. " : `No ${t.category} budgets yet.`}</Text>
           {items.length > 0 ? (
             <Pressable onPress={() => onFilter("all")} hitSlop={6}>
               <Text className="text-sm font-medium text-primary">Show all</Text>
             </Pressable>
           ) : null}
-        </Card>
+        </View>
       )}
 
       <Pressable onPress={onAdd} className="mt-3 flex-row items-center justify-center gap-2 rounded-2xl border border-dashed border-border px-4 py-3 active:bg-primary/5">
         <Icon as={Plus} size={16} className="text-muted-foreground" />
         <Text className="text-sm font-medium text-muted-foreground">Add a budget</Text>
       </Pressable>
-
-      <ActionSheet
-        open={!!menu}
-        onOpenChange={(o) => !o && setMenu(null)}
-        title={menu?.name}
-        actions={
-          menu
-            ? [
-                { label: "Details", icon: ChevronRight, onPress: () => onOpen(menu.budget.id) },
-                { label: "Edit", icon: Pencil, onPress: () => openBudget({ budget: menu.budget }) },
-                { label: "Delete", icon: Trash2, destructive: true, onPress: () => onDelete(menu) },
-              ]
-            : []
-        }
-      />
-    </View>
+      </View>
+    </Card>
   );
 }
 
-/** One budget: icon, name and status, what's left (today), the share used as a ring and a bar, and budget / spent / left. Long-press for actions. */
-function BudgetCard({ a, onOpen, onMenu }: { a: BudgetAnalysis; onOpen: () => void; onMenu: () => void }) {
-  const { money, date } = useFormat();
-  const { colors } = useTheme();
-  const hue = useBudgetHue(a);
-  // The ring and bar take the icon's colour; red once overspent.
-  const fillColor = a.status === "over" ? colors.destructive : hue.c;
-  const upcoming = a.status === "upcoming";
-  const today = a.isCurrent && !upcoming && a.daysLeft > 0;
-  const big = today ? a.leftToday : a.remaining;
-  const over = big < 0;
-  const sub = [a.prorated ? `${a.proratePct}% of month` : null, a.carry > 0 ? `+${money(a.carry, true)} rolled over` : null].filter(Boolean).join(" · ");
-
+/** One budget: its icon, name and monthly amount. Tap for the details (charts, advice, edit, delete). */
+function BudgetCard({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
+  const { money } = useFormat();
   return (
     <Pressable
       onPress={onOpen}
-      onLongPress={onMenu}
       accessibilityRole="button"
-      accessibilityLabel={`${a.name}, ${STATUS[a.status].label}, ${fmtPct(a.usedPct)} used`}
-      accessibilityHint="Opens charts and advice. Long-press for edit and delete."
-      className={cn("min-w-0 rounded-3xl border border-border bg-card p-4 active:opacity-90", a.status === "over" && "border-destructive/30")}
-      style={{ shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}
+      accessibilityLabel={`${a.name}, ${money(a.budget.amount)} a month`}
+      accessibilityHint="Opens charts, advice, edit and delete."
+      className="min-w-0 flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80"
+      style={{ shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}
     >
-      <View className="flex-row items-start gap-3">
-        <BudgetIconTile a={a} size={56} radius={16} iconSize={28} />
-        <View className="min-w-0 flex-1 pt-0.5">
-          <Text numberOfLines={1} className="text-lg font-semibold leading-tight">
-            {a.name}
-          </Text>
-          <StatusChip status={a.status} className="mt-1.5" />
-        </View>
-        <Ring pct={a.usedPct} size={72} stroke={9} color={fillColor} track={upcoming ? colors.muted : hue.a(0.14)} label={`${fmtPct(a.usedPct)} of the month's budget used`}>
-          <Text className={cn("text-base font-bold", a.status === "over" && "text-destructive")}>{fmtPct(a.usedPct)}</Text>
-        </Ring>
-        <View className="self-center">
-          <Icon as={ChevronRight} size={20} className="text-muted-foreground" />
-        </View>
+      <BudgetIconTile a={a} size={48} radius={12} iconSize={24} />
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={1} className="font-semibold leading-tight">
+          {a.name}
+        </Text>
+        <Text numberOfLines={1} className="mt-0.5 text-sm text-muted-foreground">
+          <Text className="text-sm font-medium text-foreground">{money(a.budget.amount)}</Text> / month
+        </Text>
       </View>
-
-      <Text numberOfLines={1} adjustsFontSizeToFit className="mt-3">
-        {upcoming ? (
-          <Text className="text-base text-muted-foreground">Starts {date(a.budget.startDate)}</Text>
-        ) : (
-          <>
-            <Text className={cn("text-2xl font-bold tracking-tight", over && "text-destructive")}>{money(Math.abs(big))}</Text>
-            <Text className="text-sm text-muted-foreground">{over ? (today ? " overspent today" : " overspent") : today ? " left today" : " left"}</Text>
-          </>
-        )}
-      </Text>
-
-      <DotBar pct={a.usedPct} color={fillColor} track={upcoming ? colors.muted : hue.a(0.14)} dot={false} className="mt-3" label={`${a.name}: share of budget used`} />
-
-      <View className="mt-4 flex-row">
-        <View className="min-w-0 flex-1 items-center px-1">
-          <Text numberOfLines={1} adjustsFontSizeToFit className="text-sm font-semibold">
-            {money(a.budget.amount)}
-            <Text className="text-sm text-muted-foreground"> / month</Text>
-          </Text>
-          <Text numberOfLines={1} className="text-xs text-muted-foreground">
-            {sub ? `Budget · ${sub}` : "Budget"}
-          </Text>
-        </View>
-        <View className="min-w-0 flex-1 items-center border-l border-border px-1">
-          <Text numberOfLines={1} adjustsFontSizeToFit className="text-sm font-semibold">
-            {money(a.spent)}
-          </Text>
-          <Text className="text-xs text-muted-foreground">Spent</Text>
-        </View>
-        <View className="min-w-0 flex-1 items-center border-l border-border px-1">
-          <Text numberOfLines={1} adjustsFontSizeToFit className={cn("text-sm font-semibold", a.remaining < 0 && "text-destructive")}>
-            {money(Math.abs(a.remaining))}
-          </Text>
-          <Text className="text-xs text-muted-foreground">{a.remaining < 0 ? "Overspent" : "Left"}</Text>
-        </View>
-      </View>
+      <Icon as={ChevronRight} size={20} className="text-muted-foreground" />
     </Pressable>
   );
 }

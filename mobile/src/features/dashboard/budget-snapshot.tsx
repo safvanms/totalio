@@ -49,10 +49,6 @@ export function BudgetSnapshot({ className }: { className?: string }) {
             Budget today
           </Text>
         </View>
-        <Pressable onPress={() => openBudget()} hitSlop={8} accessibilityRole="link" className="flex-row items-center gap-1 rounded-full bg-primary/10 px-3.5 py-1.5 active:bg-primary/20">
-          <Text className="text-sm font-semibold text-primary">Open</Text>
-          <Icon as={ChevronRight} size={16} className="text-primary" />
-        </Pressable>
       </View>
 
       <View className="gap-2 px-3 pb-3">
@@ -71,6 +67,11 @@ export function BudgetSnapshot({ className }: { className?: string }) {
         {list.map((a) => (
           <BudgetRow key={a.budget.id} a={a} />
         ))}
+
+        <Pressable onPress={() => openBudget()} hitSlop={8} accessibilityRole="link" className="flex-row items-center gap-1 self-center px-2 py-1 active:opacity-60">
+          <Text className="text-sm font-semibold text-primary">View budgets</Text>
+          <Icon as={ChevronRight} size={16} className="text-primary" />
+        </Pressable>
       </View>
     </Card>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter, Wallet, ChartColumn, Lightbulb, Gauge, Activity, History, TrendingUp, TrendingDown, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter, LayoutGrid, Wallet, ChartColumn, Lightbulb, Gauge, Activity, History, TrendingUp, TrendingDown, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/overlays";
@@ -20,7 +20,7 @@ import { errorMessage } from "@/lib/api-client";
 import { budgetHeadline, fmtPct, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
 import { HistoryChart, MonthlyOverviewChart, OverviewChart } from "./budget-charts";
 import { TodayCard, todayItems } from "./budget-today";
-import { BudgetIconTile, budgetHue, DotBar, HealthGauge, Ring, StayOnTrack } from "./budget-visuals";
+import { BudgetIconTile, budgetHue, HealthGauge, Ring, StayOnTrack } from "./budget-visuals";
 
 type Filter = "all" | "attention" | BudgetStatus;
 type Sort = "attention" | "used" | "left" | "amount" | "name";
@@ -371,13 +371,19 @@ function BudgetList({
   const filterLabel = filter === "all" || filter === "attention" ? null : STATUS[filter].label;
 
   return (
-    <section aria-label={`${t.Category} budgets`} className={cn("min-w-0", className)}>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold">
-            {t.Category} budgets <span className="tabular text-sm font-normal text-muted-foreground">{items.length}</span>
-          </h2>
-          <p className="text-xs text-muted-foreground">{isCurrent ? "This month so far. Tap a budget for its charts and advice." : "Tap a budget for its charts and advice."}</p>
+    <Card role="region" aria-label={`${t.Category} budgets`} className={cn("min-w-0 overflow-hidden", className)}>
+      {/* Header: title, filter and sort */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6 sm:py-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <LayoutGrid className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold">
+              {t.Category} budgets <span className="tabular ml-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{items.length}</span>
+            </h2>
+            <p className="text-xs text-muted-foreground">Your monthly budget for each {t.category}. Tap one for its details.</p>
+          </div>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {filterLabel ? (
@@ -422,14 +428,15 @@ function BudgetList({
         </div>
       </div>
 
+      <div className="p-3 sm:p-6">
       {shown.length ? (
-        <ul className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
           {shown.map((a) => (
             <BudgetCard key={a.budget.id} a={a} onOpen={() => onOpen(a.budget.id)} />
           ))}
         </ul>
       ) : (
-        <Card>
+        <div className="rounded-2xl bg-muted/40">
           <p className="px-5 py-8 text-center text-sm text-muted-foreground">
             {items.length ? "No budgets match this filter." : `No ${t.category} budgets yet.`}{" "}
             {items.length > 0 && (
@@ -438,7 +445,7 @@ function BudgetList({
               </button>
             )}
           </p>
-        </Card>
+        </div>
       )}
 
       <button
@@ -448,75 +455,32 @@ function BudgetList({
       >
         <Plus className="h-4 w-4" /> Add a budget
       </button>
-    </section>
+      </div>
+    </Card>
   );
 }
 
-/** One budget: icon, name and status, what's left (today), the share used as a ring and a bar, and budget / spent / left. */
+/** One budget: its icon, name and monthly amount. Tap for the details (charts, advice, edit, delete). */
 function BudgetCard({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
-  const { money, date } = useFormat();
-  const hue = budgetHue(a);
-  // The ring and bar take the icon's colour; red once overspent.
-  const fillColor = a.status === "over" ? "hsl(var(--destructive))" : hue.c;
-  const upcoming = a.status === "upcoming";
-  const today = a.isCurrent && !upcoming && a.daysLeft > 0;
-  const big = today ? a.leftToday : a.remaining;
-  const over = big < 0;
-  const sub = [a.prorated ? `${a.proratePct}% of the month` : null, a.carry > 0 ? `+${money(a.carry, true)} rolled over` : null].filter(Boolean).join(" · ");
-
+  const { money } = useFormat();
   return (
     <li className="min-w-0">
-      <article className={cn("relative flex h-full min-w-0 flex-col rounded-3xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5", a.status === "over" && "border-destructive/30")}>
-        <div className="flex items-start gap-3">
-          <BudgetIconTile a={a} className="h-14 w-14 sm:h-16 sm:w-16" iconClassName="h-7 w-7 sm:h-8 sm:w-8" />
-          <div className="min-w-0 flex-1 pt-0.5">
-            <button
-              type="button"
-              onClick={onOpen}
-              className="block max-w-full truncate text-left text-lg font-semibold leading-tight after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-              title={a.name}
-            >
-              {a.name}
-            </button>
-            <StatusChip status={a.status} className="mt-1.5" />
-          </div>
-          <Ring pct={a.usedPct} color={fillColor} track={upcoming ? "hsl(var(--muted))" : hue.a(0.14)} stroke={9} className="h-[4.5rem] w-[4.5rem] sm:h-20 sm:w-20" label={`${fmtPct(a.usedPct)} of the month's budget used`}>
-            <span className={cn("tabular text-base font-bold sm:text-lg", a.status === "over" && "text-destructive")}>{fmtPct(a.usedPct)}</span>
-          </Ring>
-          <ChevronRight className="h-5 w-5 shrink-0 self-center text-muted-foreground" aria-hidden />
-        </div>
-
-        <p className="mt-3 min-w-0 truncate">
-          {upcoming ? (
-            <span className="text-base text-muted-foreground">Starts {date(a.budget.startDate)}</span>
-          ) : (
-            <>
-              <span className={cn("tabular text-2xl font-bold tracking-tight sm:text-3xl", over && "text-destructive")}>{money(Math.abs(big))}</span>
-              <span className="text-sm text-muted-foreground sm:text-base">{over ? (today ? " overspent today" : " overspent") : today ? " left today" : " left"}</span>
-            </>
-          )}
-        </p>
-
-        <DotBar pct={a.usedPct} color={fillColor} track={upcoming ? "hsl(var(--muted))" : hue.a(0.14)} dot={false} className="mt-3" label={`${a.name}: share of budget used`} />
-
-        <dl className="mt-4 grid grid-cols-3 divide-x text-center">
-          <div className="min-w-0 px-1.5" title={sub || undefined}>
-            <dd className="tabular truncate text-sm font-semibold sm:text-base">
-              {money(a.budget.amount)}
-              <span className="font-normal text-muted-foreground"> / month</span>
-            </dd>
-            <dt className="truncate text-xs text-muted-foreground">{sub ? `Budget · ${sub}` : "Budget"}</dt>
-          </div>
-          <div className="min-w-0 px-1.5">
-            <dd className="tabular truncate text-sm font-semibold sm:text-base">{money(a.spent)}</dd>
-            <dt className="text-xs text-muted-foreground">Spent</dt>
-          </div>
-          <div className="min-w-0 px-1.5">
-            <dd className={cn("tabular truncate text-sm font-semibold sm:text-base", a.remaining < 0 && "text-destructive")}>{money(Math.abs(a.remaining))}</dd>
-            <dt className="text-xs text-muted-foreground">{a.remaining < 0 ? "Overspent" : "Left"}</dt>
-          </div>
-        </dl>
-      </article>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="group flex w-full min-w-0 items-center gap-3 rounded-2xl border bg-card p-3 text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-3.5"
+      >
+        <BudgetIconTile a={a} className="h-12 w-12 rounded-xl" iconClassName="h-6 w-6" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold leading-tight" title={a.name}>
+            {a.name}
+          </span>
+          <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+            <span className="tabular font-medium text-foreground">{money(a.budget.amount)}</span> / month
+          </span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+      </button>
     </li>
   );
 }
