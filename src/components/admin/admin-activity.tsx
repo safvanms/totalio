@@ -135,8 +135,9 @@ function LastLogout({ row }: { row: AdminSignInRow }) {
             <span
               className="ml-0.5 inline-flex items-center rounded-full bg-success/10 px-1.5 py-px text-[10px] font-semibold tabular text-success"
               title={`Signed in on ${pluralize(row.liveSessions, "device")}`}
+              aria-label={`Signed in on ${pluralize(row.liveSessions, "device")}`}
             >
-              {pluralize(row.liveSessions, "device")}
+              {row.liveSessions}
             </span>
           )}
         </p>
