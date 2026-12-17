@@ -32,6 +32,7 @@ import { autoInterval, categoryStats, effectiveBounds, summarize, timeSeries, ty
 import { daysInRange, describeRange } from "@/lib/dates";
 import { formulaToString } from "@/lib/formula";
 import { BudgetSnapshot } from "./budget-snapshot";
+import { SpendingHeatmap } from "./spending-heatmap";
 import { CashInHandCard, OverspentCard, useCashPosition } from "./cash-card";
 import { EarlierEntriesHint } from "./earlier-entries";
 import { LoanSummaryCards } from "./loan-cards";
@@ -267,7 +268,7 @@ export function DashboardScreen() {
       {!loading && <LoanSummaryCards className="mt-3" />}
 
       {/* Budgets: this month's that need attention first (hidden until one exists) */}
-      {!loading && <BudgetSnapshot range={range} className="mt-4" />}
+      {!loading && <BudgetSnapshot className="mt-4" />}
 
       {!loading && points.length === 0 && <EarlierEntriesHint range={range} onShow={setState} className="mt-4" />}
       {!loading && points.length === 0 && (
@@ -320,6 +321,7 @@ export function DashboardScreen() {
           </>
         ) : (
           <>
+            {vis.heatmap && <SpendingHeatmap />}
             {vis.bars && showBars && (
               <ChartCard title={`Expenses by ${t.Category}`} description={`Top 4 ${t.categories} and the rest as Others`}>
                 <CategoryShareBars slices={slices} total={summary.totalExpenses} />

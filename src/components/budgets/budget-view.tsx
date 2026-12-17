@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter, Wallet, ChartColumn, Lightbulb } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, PiggyBank, Plus, Trash2, CalendarDays, Repeat, BellRing, ListFilter, Wallet, ChartColumn, Lightbulb, Gauge, Activity, History, TrendingUp, TrendingDown, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/overlays";
@@ -20,7 +20,7 @@ import { errorMessage } from "@/lib/api-client";
 import { budgetHeadline, fmtPct, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
 import { HistoryChart, MonthlyOverviewChart, OverviewChart } from "./budget-charts";
 import { TodayCard, todayItems } from "./budget-today";
-import { BudgetIconTile, budgetHue, DotBar, Ring, StayOnTrack, STATUS_HUE } from "./budget-visuals";
+import { BudgetIconTile, budgetHue, DotBar, HealthGauge, Ring, StayOnTrack } from "./budget-visuals";
 
 type Filter = "all" | "attention" | BudgetStatus;
 type Sort = "attention" | "used" | "left" | "amount" | "name";
@@ -198,6 +198,7 @@ function SummaryCard({ overview, month, isCurrent, onOpenOverall, className }: {
   const over = h.remaining < 0;
   const projectedOver = isCurrent && !over && h.projected > h.limit;
   const fill = Number.isFinite(h.usedPct) ? Math.min(100, Math.max(0, h.usedPct)) : 100;
+  const level = spendLevel(h.usedPct, over, projectedOver);
 
   return (
     <Card className={cn("flex min-w-0 flex-col gap-4 p-4 sm:p-6", className)}>
@@ -224,8 +225,8 @@ function SummaryCard({ overview, month, isCurrent, onOpenOverall, className }: {
 
       {/* Spent / Remaining */}
       <div className="grid grid-cols-2 gap-3">
-        <SummaryTile label="Spent" value={money(h.spent)} tone="spent" />
-        <SummaryTile label={over ? "Overspent" : "Remaining"} value={money(Math.abs(h.remaining))} tone={over ? "over" : "left"} />
+        <SummaryTile label="Spent" value={money(h.spent)} tone={level} />
+        <SummaryTile label={over ? "Overspent" : "Remaining"} value={money(Math.abs(h.remaining))} tone={level} />
       </div>
 
       {/* Progress */}
@@ -254,13 +255,23 @@ function SummaryCard({ overview, month, isCurrent, onOpenOverall, className }: {
   );
 }
 
-const TILE = {
-  spent: { box: "bg-orange-100 dark:bg-orange-500/15", label: "text-orange-600 dark:text-orange-300", blob: "bg-orange-200/70 dark:bg-orange-400/15" },
-  left: { box: "bg-amber-100 dark:bg-amber-400/15", label: "text-amber-700 dark:text-amber-300", blob: "bg-amber-200/80 dark:bg-amber-300/15" },
-  over: { box: "bg-red-100 dark:bg-red-500/15", label: "text-red-600 dark:text-red-300", blob: "bg-red-200/70 dark:bg-red-400/15" },
-} as const;
+/** How the month is going: green under half used, yellow from half, orange from 85% (or on pace to overspend), red when over. */
+type SpendLevel = "good" | "fair" | "high" | "over";
+function spendLevel(usedPct: number, over: boolean, projectedOver: boolean): SpendLevel {
+  if (over) return "over";
+  if (usedPct >= 85 || projectedOver) return "high";
+  if (usedPct >= 50) return "fair";
+  return "good";
+}
 
-function SummaryTile({ label, value, tone }: { label: string; value: string; tone: keyof typeof TILE }) {
+const TILE: Record<SpendLevel, { box: string; label: string; blob: string }> = {
+  good: { box: "bg-emerald-100 dark:bg-emerald-500/15", label: "text-emerald-700 dark:text-emerald-300", blob: "bg-emerald-200/70 dark:bg-emerald-400/15" },
+  fair: { box: "bg-yellow-100 dark:bg-yellow-400/15", label: "text-yellow-700 dark:text-yellow-300", blob: "bg-yellow-200/80 dark:bg-yellow-300/15" },
+  high: { box: "bg-orange-100 dark:bg-orange-500/15", label: "text-orange-600 dark:text-orange-300", blob: "bg-orange-200/70 dark:bg-orange-400/15" },
+  over: { box: "bg-red-100 dark:bg-red-500/15", label: "text-red-600 dark:text-red-300", blob: "bg-red-200/70 dark:bg-red-400/15" },
+};
+
+function SummaryTile({ label, value, tone }: { label: string; value: string; tone: SpendLevel }) {
   const t = TILE[tone];
   return (
     <div className={cn("relative min-w-0 overflow-hidden rounded-2xl p-3.5 sm:p-4", t.box)}>
@@ -278,28 +289,13 @@ function SummaryTile({ label, value, tone }: { label: string; value: string; ton
 /** Counts per status; each row filters the list below. */
 function StatusPanel({ overview, filter, onFilter }: { overview: BudgetOverview; filter: Filter; onFilter: (f: Filter) => void }) {
   const c = overview.counts;
-  const total = c.over + c.risk + c.warning + c.ok;
   const rows = (["over", "risk", "warning", "ok", "upcoming"] as const).filter((s) => c[s] > 0);
-  const health = overview.health;
-  const word = health === null ? null : health >= 80 ? "Healthy" : health >= 50 ? "Needs attention" : "Off track";
-  const tone = health === null ? "" : health >= 80 ? "text-success" : health >= 50 ? "text-warning" : "text-destructive";
   return (
     <Card className="flex min-w-0 flex-col p-4 sm:p-5">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">Status of your budgets</h2>
-        {health !== null && (
-          <span className={cn("text-xs font-semibold", tone)} title="Budget health score">
-            <span className="tabular">{health}</span>/100 · {word}
-          </span>
-        )}
-      </div>
+      <h2 className="text-sm font-semibold">Status of your budgets</h2>
 
-      {/* Stacked bar: share of budgets in each state */}
-      {total > 0 && (
-        <div className="mt-3 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden>
-          {(["over", "risk", "warning", "ok"] as const).map((s) => (c[s] ? <span key={s} className={STATUS[s].bar} style={{ width: `${(c[s] / total) * 100}%` }} /> : null))}
-        </div>
-      )}
+      {/* Health score as a half speedometer */}
+      <HealthGauge score={overview.health} className="mt-3" />
 
       <ul className="mt-3 space-y-1">
         {rows.map((s) => {
@@ -459,7 +455,9 @@ function BudgetList({
 /** One budget: icon, name and status, what's left (today), the share used as a ring and a bar, and budget / spent / left. */
 function BudgetCard({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
   const { money, date } = useFormat();
-  const S = STATUS_HUE[a.status];
+  const hue = budgetHue(a);
+  // The ring and bar take the icon's colour; red once overspent.
+  const fillColor = a.status === "over" ? "hsl(var(--destructive))" : hue.c;
   const upcoming = a.status === "upcoming";
   const today = a.isCurrent && !upcoming && a.daysLeft > 0;
   const big = today ? a.leftToday : a.remaining;
@@ -482,7 +480,7 @@ function BudgetCard({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
             </button>
             <StatusChip status={a.status} className="mt-1.5" />
           </div>
-          <Ring pct={a.usedPct} color={S.c} track={upcoming ? "hsl(var(--muted))" : budgetHue(a).a(0.14)} stroke={9} className="h-[4.5rem] w-[4.5rem] sm:h-20 sm:w-20" label={`${fmtPct(a.usedPct)} of the month's budget used`}>
+          <Ring pct={a.usedPct} color={fillColor} track={upcoming ? "hsl(var(--muted))" : hue.a(0.14)} stroke={9} className="h-[4.5rem] w-[4.5rem] sm:h-20 sm:w-20" label={`${fmtPct(a.usedPct)} of the month's budget used`}>
             <span className={cn("tabular text-base font-bold sm:text-lg", a.status === "over" && "text-destructive")}>{fmtPct(a.usedPct)}</span>
           </Ring>
           <ChevronRight className="h-5 w-5 shrink-0 self-center text-muted-foreground" aria-hidden />
@@ -499,7 +497,7 @@ function BudgetCard({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
           )}
         </p>
 
-        <DotBar pct={a.usedPct} color={S.c} track="hsl(var(--muted))" dot={false} className="mt-3" label={`${a.name}: share of budget used`} />
+        <DotBar pct={a.usedPct} color={fillColor} track={upcoming ? "hsl(var(--muted))" : hue.a(0.14)} dot={false} className="mt-3" label={`${a.name}: share of budget used`} />
 
         <dl className="mt-4 grid grid-cols-3 divide-x text-center">
           <div className="min-w-0 px-1.5" title={sub || undefined}>
@@ -619,12 +617,12 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
                 <SheetDescription className="mt-1 text-base">
                   {monthLabel(a.month, true)} • {money(a.budget.amount)} / month
                 </SheetDescription>
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <StatusChip status={a.status} className="gap-1.5 px-3.5 py-2 text-sm [&>svg]:h-4 [&>svg]:w-4" />
-                  <Button size="sm" variant="outline" className="h-9 rounded-full px-4 shadow-sm" onClick={() => openBudget({ budget: a.budget })}>
+                <div className="mt-4 flex flex-nowrap items-center gap-2">
+                  <StatusChip status={a.status} className="shrink-0 gap-1.5 whitespace-nowrap px-3 py-2 text-sm [&>svg]:h-4 [&>svg]:w-4" />
+                  <Button size="sm" variant="outline" className="h-9 shrink-0 rounded-full px-3.5 shadow-sm" onClick={() => openBudget({ budget: a.budget })}>
                     <Pencil /> Edit
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-9 rounded-full bg-destructive/10 px-4 text-destructive hover:bg-destructive/15 hover:text-destructive" onClick={() => onDelete(a)}>
+                  <Button size="sm" variant="ghost" className="h-9 shrink-0 rounded-full bg-destructive/10 px-3.5 text-destructive hover:bg-destructive/15 hover:text-destructive" onClick={() => onDelete(a)}>
                     <Trash2 /> Delete
                   </Button>
                 </div>
@@ -667,19 +665,7 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
 
               <StatusNote a={a} />
 
-              <section>
-                <h3 className="mb-3 text-sm font-semibold">More numbers</h3>
-                <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  <Stat label="Budget this month" value={money(a.limit)} sub={a.prorated ? `${a.activeDays}/${a.totalDays} days (${a.proratePct}%)` : a.carry > 0 ? `incl. ${money(a.carry)} rolled over` : "full month"} />
-                  <Stat label="Spent" value={money(a.spent)} sub={`${fmtPct(a.usedPct)} used`} tone={a.status === "over" ? "text-destructive" : undefined} />
-                  <Stat label={a.remaining < 0 ? "Overspent" : "Left"} value={money(Math.abs(a.remaining))} tone={a.remaining < 0 ? "text-destructive" : "text-success"} />
-                  {a.isCurrent && <Stat label="Safe per day" value={money(a.safeDaily)} sub={`${a.daysLeft} days left`} />}
-                  {a.isCurrent && <Stat label="Projected" value={money(a.projected)} sub={a.projected > a.limit ? `${money(a.projected - a.limit)} more than budget` : "within budget"} tone={a.projected > a.limit ? "text-warning" : undefined} />}
-                  <Stat label="Daily average" value={money(a.dailyAvg)} sub={`over ${a.elapsedDays} days`} />
-                  {a.usual !== null && <Stat label="Usual month" value={money(a.usual)} sub="recent months, weighted" />}
-                  {a.trendPct !== null && <Stat label="Trend" value={`${a.trendPct > 0 ? "+" : ""}${Math.round(a.trendPct)}%`} sub="per month" tone={a.trendPct >= 8 ? "text-warning" : a.trendPct <= -8 ? "text-success" : undefined} />}
-                </dl>
-              </section>
+              <MoreNumbers a={a} />
 
               <section>
                 <h3 className="mb-3 text-sm font-semibold">Advice</h3>
@@ -787,15 +773,55 @@ function StatusNote({ a }: { a: BudgetAnalysis }) {
   );
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+/**
+ * The numbers not already shown above (spent, left and today's share are in the
+ * ring and the "Left today" banner): one row each, with an icon.
+ */
+function MoreNumbers({ a }: { a: BudgetAnalysis }) {
+  const { money } = useFormat();
+  const hue = budgetHue(a);
+  const rows: { icon: LucideIcon; label: string; sub: string; value: string; tone?: string }[] = [];
+  if (a.prorated || a.carry > 0)
+    rows.push({
+      icon: Wallet,
+      label: "Budget this month",
+      sub: a.prorated ? `${a.activeDays} of ${a.totalDays} days (${a.proratePct}%)${a.carry > 0 ? `, incl. ${money(a.carry)} rolled over` : ""}` : `incl. ${money(a.carry)} rolled over`,
+      value: money(a.limit),
+    });
+  if (a.isCurrent && a.status !== "upcoming") {
+    const over = a.projected > a.limit;
+    rows.push({ icon: Gauge, label: "Projected by month end", sub: over ? `${money(a.projected - a.limit)} more than the budget` : "Within budget at this pace", value: money(a.projected), tone: over ? "text-warning" : "text-success" });
+  }
+  rows.push({ icon: Activity, label: "Daily average", sub: `Over ${a.elapsedDays} ${a.elapsedDays === 1 ? "day" : "days"}`, value: money(a.dailyAvg) });
+  if (a.usual) rows.push({ icon: History, label: "Usual month", sub: "Recent months, weighted", value: money(a.usual) });
+  if (a.trendPct !== null) {
+    const up = a.trendPct > 0;
+    rows.push({
+      icon: up ? TrendingUp : TrendingDown,
+      label: "Trend",
+      sub: up ? "Spending more each month" : a.trendPct < 0 ? "Spending less each month" : "Steady",
+      value: `${up ? "+" : ""}${Math.round(a.trendPct)}% / month`,
+      tone: a.trendPct >= 8 ? "text-warning" : a.trendPct <= -8 ? "text-success" : undefined,
+    });
+  }
   return (
-    <div className="min-w-0 rounded-xl border p-2.5">
-      <dt className="truncate text-[11px] font-medium text-muted-foreground">{label}</dt>
-      <dd className={cn("tabular mt-0.5 truncate text-[15px] font-semibold", tone)} title={value}>
-        {value}
-      </dd>
-      {sub && <dd className="truncate text-[11px] text-muted-foreground">{sub}</dd>}
-    </div>
+    <section>
+      <h3 className="mb-3 text-sm font-semibold">More numbers</h3>
+      <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
+        {rows.map((r) => (
+          <li key={r.label} className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: hue.a(0.12), color: hue.c }}>
+              <r.icon className="h-[18px] w-[18px]" strokeWidth={2} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{r.label}</p>
+              <p className="truncate text-xs text-muted-foreground">{r.sub}</p>
+            </div>
+            <p className={cn("tabular shrink-0 text-right text-[15px] font-semibold", r.tone)}>{r.value}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

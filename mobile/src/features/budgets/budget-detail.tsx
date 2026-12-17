@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Pressable, View } from "react-native";
-import { BellRing, CalendarDays, Pencil, Repeat, Trash2 } from "lucide-react-native";
+import { Activity, BellRing, CalendarDays, ChartColumn, Gauge, History, Lightbulb, Pencil, Repeat, Trash2, TrendingDown, TrendingUp, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Dialog, Icon, Text, toast } from "~/components/ui";
+import { useTheme } from "~/lib/theme";
 import { useSaveBudget } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
@@ -9,7 +10,8 @@ import { errorMessage } from "~/lib/api";
 import { cn } from "~/lib/utils";
 import { monthLabel, type BudgetAnalysis, type Insight } from "@/lib/budget";
 import { BudgetIcon, fmtPct, StatusChip, TONE } from "./budget-ui";
-import { HistoryChart, PaceChart } from "./budget-charts";
+import { HistoryChart, MonthlyOverviewChart } from "./budget-charts";
+import { BudgetIconTile, Ring, useBudgetHue } from "./budget-visuals";
 
 /** One piece of advice, with its one-tap fix ("Lower budget to ₹4,000"). */
 export function InsightRow({ insight, budget, onOpen, compact }: { insight: Insight; budget?: BudgetAnalysis; onOpen?: () => void; compact?: boolean }) {
@@ -61,6 +63,8 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
   const [last, setLast] = React.useState(a);
   if (a && a !== last) setLast(a);
   const s = a ?? last;
+  const hue = useBudgetHue(s);
+  const { colors } = useTheme();
 
   return (
     <Dialog
@@ -68,66 +72,80 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
       onOpenChange={(o) => !o && onClose()}
       size="full"
       bodyClassName="gap-6 pb-6"
-      title={
-        s ? (
-          <View className="flex-row items-center gap-3">
-            <BudgetIcon a={s} size="lg" />
-            <View className="min-w-0 flex-1">
-              <Text numberOfLines={1} className="text-lg font-semibold tracking-tight">
-                {s.name}
-              </Text>
-              <Text className="text-sm text-muted-foreground">
-                {monthLabel(s.month, true)} · {money(s.budget.amount)} a month
-              </Text>
-            </View>
-          </View>
-        ) : undefined
-      }
     >
       {s ? (
         <>
-          <View className="flex-row flex-wrap items-center gap-2">
-            <StatusChip status={s.status} className="self-center" />
-            <Button size="xs" variant="outline" icon={Pencil} onPress={() => onEdit(s)}>
-              Edit
-            </Button>
-            <Button size="xs" variant="ghost" icon={Trash2} textClassName="text-destructive" onPress={() => onDelete(s)}>
-              Delete
-            </Button>
-          </View>
+          {/* Soft glow in the budget's colour */}
+          <View pointerEvents="none" className="absolute -right-24 -top-28 h-72 w-72 rounded-full" style={{ backgroundColor: hue.a(0.16) }} />
+          <View pointerEvents="none" className="absolute -right-10 -top-14 h-44 w-44 rounded-full" style={{ backgroundColor: hue.a(0.12) }} />
 
-          <View className="flex-row flex-wrap justify-between gap-y-2.5">
-            <Stat label="Budget this month" value={money(s.limit)} sub={s.prorated ? `${s.activeDays}/${s.totalDays} days (${s.proratePct}%)` : s.carry > 0 ? `incl. ${money(s.carry)} rolled over` : "full month"} />
-            <Stat label="Spent" value={money(s.spent)} sub={`${fmtPct(s.usedPct)} used`} tone={s.status === "over" ? "text-destructive" : undefined} />
-            <Stat label={s.remaining < 0 ? "Overspent" : "Left"} value={money(Math.abs(s.remaining))} tone={s.remaining < 0 ? "text-destructive" : "text-success"} />
-            {s.isCurrent && <Stat label="Safe per day" value={money(s.safeDaily)} sub={`${s.daysLeft} days left`} />}
-            {s.isCurrent && (
-              <Stat
-                label="Projected"
-                value={money(s.projected)}
-                sub={s.projected > s.limit ? `${money(s.projected - s.limit)} more than budget` : "within budget"}
-                tone={s.projected > s.limit ? "text-warning" : undefined}
-              />
-            )}
-            <Stat label="Daily average" value={money(s.dailyAvg)} sub={`over ${s.elapsedDays} days`} />
-            {s.usual !== null && <Stat label="Usual month" value={money(s.usual)} sub="recent months, weighted" />}
-            {s.trendPct !== null && (
-              <Stat
-                label="Trend"
-                value={`${s.trendPct > 0 ? "+" : ""}${Math.round(s.trendPct)}%`}
-                sub="per month"
-                tone={s.trendPct >= 8 ? "text-warning" : s.trendPct <= -8 ? "text-success" : undefined}
-              />
-            )}
-          </View>
-
+          {/* Icon, name, month · amount, status, edit, delete */}
           <View>
-            <Text className="mb-1 text-sm font-semibold">Spending pace</Text>
-            <Text className="mb-3 text-xs text-muted-foreground">
-              {s.isCurrent ? "Day by day this month. Staying under the even-pace line means you'll finish within budget." : "Day by day through the month."}
+            <BudgetIconTile a={s} size={80} radius={24} iconSize={40} />
+            <Text accessibilityRole="header" numberOfLines={2} className="mt-4 text-2xl font-bold tracking-tight">
+              {s.name}
             </Text>
-            <PaceChart series={s.series} limit={s.limit} projected={s.projected} />
+            <Text className="mt-1 text-base text-muted-foreground">
+              {monthLabel(s.month, true)} • {money(s.budget.amount)} / month
+            </Text>
+            <View className="mt-4 flex-row items-center gap-2">
+              <StatusChip status={s.status} className="shrink-0 self-center px-3 py-2" />
+              <Pressable onPress={() => onEdit(s)} accessibilityRole="button" className="h-9 shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3.5 active:bg-accent">
+                <Icon as={Pencil} size={15} className="text-foreground" />
+                <Text className="text-sm font-medium">Edit</Text>
+              </Pressable>
+              <Pressable onPress={() => onDelete(s)} accessibilityRole="button" className="h-9 shrink-0 flex-row items-center gap-1.5 rounded-full bg-destructive/10 px-3.5 active:bg-destructive/20">
+                <Icon as={Trash2} size={15} className="text-destructive" />
+                <Text className="text-sm font-medium text-destructive">Delete</Text>
+              </Pressable>
+            </View>
           </View>
+
+          {/* Used ring | spent, left */}
+          <View className="flex-row items-center gap-5">
+            <Ring pct={s.usedPct} size={140} stroke={13} color={s.status === "over" ? colors.destructive : hue.c} track={hue.a(0.16)} label={`${fmtPct(s.usedPct)} of the budget used`}>
+              <Text className={cn("text-3xl font-bold", s.status === "over" && "text-destructive")}>{fmtPct(s.usedPct)}</Text>
+              <Text className="text-sm text-muted-foreground">Used</Text>
+            </Ring>
+            <View className="h-32 w-px bg-border" />
+            <View className="min-w-0 flex-1">
+              <Text numberOfLines={1} adjustsFontSizeToFit className="text-2xl font-bold tracking-tight">
+                {money(s.spent)}
+              </Text>
+              <Text className="text-sm text-muted-foreground">Spent</Text>
+              <View className="my-3 h-px bg-border" />
+              <Text numberOfLines={1} adjustsFontSizeToFit className={cn("text-2xl font-bold tracking-tight", s.remaining < 0 && "text-destructive")}>
+                {money(Math.abs(s.remaining))}
+              </Text>
+              <Text className="text-sm text-muted-foreground">{s.remaining < 0 ? "Overspent" : "Left"}</Text>
+            </View>
+          </View>
+
+          {/* Left today */}
+          {s.isCurrent && s.status !== "upcoming" && s.daysLeft > 0 ? (
+            <View className={cn("flex-row items-center gap-4 rounded-2xl px-5 py-4", s.leftToday < 0 ? "bg-destructive/10" : "bg-primary/10")}>
+              <Icon as={CalendarDays} size={30} strokeWidth={1.8} className={s.leftToday < 0 ? "text-destructive" : "text-primary"} />
+              <Text numberOfLines={1} adjustsFontSizeToFit className="min-w-0 flex-1">
+                <Text className={cn("text-2xl font-bold tracking-tight", s.leftToday < 0 && "text-destructive")}>{money(Math.abs(s.leftToday))}</Text>
+                <Text className="text-lg text-muted-foreground"> {s.leftToday < 0 ? "Overspent today" : "Left today"}</Text>
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Monthly overview */}
+          <View>
+            <View className="mb-3 flex-row items-center gap-2">
+              <Icon as={ChartColumn} size={20} strokeWidth={2.4} className="text-primary" />
+              <Text accessibilityRole="header" className="text-lg font-bold">
+                Monthly Overview
+              </Text>
+            </View>
+            <MonthlyOverviewChart series={s.series} limit={s.limit} />
+          </View>
+
+          <StatusNote a={s} />
+
+          <MoreNumbers a={s} />
 
           <View>
             <Text className="mb-3 text-sm font-semibold">Advice</Text>
@@ -204,6 +222,32 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
   );
 }
 
+/** "You're on track! Only 31% of your food & drinks budget is used this month." and its other states. */
+function StatusNote({ a }: { a: BudgetAnalysis }) {
+  const { money, date } = useFormat();
+  const what = a.category ? `your ${a.name.toLowerCase()} budget` : "your overall budget";
+  const when = a.isCurrent ? "this month" : `in ${monthLabel(a.month, true)}`;
+  const note =
+    a.status === "over"
+      ? { title: "You've overspent", text: `You've spent ${money(-a.remaining)} more than ${what} ${when}.`, bg: "bg-destructive/10", icon: "text-destructive" }
+      : a.status === "risk"
+        ? { title: "At risk of overspending", text: `At this pace you'll spend ${money(a.projected)}, ${money(a.projected - a.limit)} more than ${what}.`, bg: "bg-warning/10", icon: "text-warning" }
+        : a.status === "warning"
+          ? { title: "Nearly used", text: `${fmtPct(a.usedPct)} of ${what} is used ${when}, ${money(a.remaining)} left.`, bg: "bg-warning/10", icon: "text-warning" }
+          : a.status === "upcoming"
+            ? { title: "Starts soon", text: `This budget starts on ${date(a.budget.startDate)}.`, bg: "bg-muted", icon: "text-muted-foreground" }
+            : { title: a.isCurrent ? "You're on track!" : "Within budget", text: `Only ${fmtPct(a.usedPct)} of ${what} is used ${when}.`, bg: "bg-primary/10", icon: "text-primary" };
+  return (
+    <View accessibilityRole="summary" className={cn("flex-row items-center gap-4 rounded-2xl px-5 py-4", note.bg)}>
+      <Icon as={Lightbulb} size={30} strokeWidth={1.8} className={note.icon} />
+      <View className="min-w-0 flex-1">
+        <Text className="font-bold">{note.title}</Text>
+        <Text className="mt-0.5 text-sm text-muted-foreground">{note.text}</Text>
+      </View>
+    </View>
+  );
+}
+
 function Line({ icon, text }: { icon: typeof Repeat; text: string }) {
   return (
     <View className="flex-row items-center gap-2">
@@ -213,20 +257,62 @@ function Line({ icon, text }: { icon: typeof Repeat; text: string }) {
   );
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+/**
+ * The numbers not already shown above (spent, left and today's share are in the
+ * ring and the "Left today" banner): one row each, with an icon.
+ */
+function MoreNumbers({ a }: { a: BudgetAnalysis }) {
+  const { money } = useFormat();
+  const hue = useBudgetHue(a);
+  const rows: { icon: LucideIcon; label: string; sub: string; value: string; tone?: string }[] = [];
+  if (a.prorated || a.carry > 0)
+    rows.push({
+      icon: Wallet,
+      label: "Budget this month",
+      sub: a.prorated ? `${a.activeDays} of ${a.totalDays} days (${a.proratePct}%)${a.carry > 0 ? `, incl. ${money(a.carry)} rolled over` : ""}` : `incl. ${money(a.carry)} rolled over`,
+      value: money(a.limit),
+    });
+  if (a.isCurrent && a.status !== "upcoming") {
+    const over = a.projected > a.limit;
+    rows.push({ icon: Gauge, label: "Projected by month end", sub: over ? `${money(a.projected - a.limit)} more than the budget` : "Within budget at this pace", value: money(a.projected), tone: over ? "text-warning" : "text-success" });
+  }
+  rows.push({ icon: Activity, label: "Daily average", sub: `Over ${a.elapsedDays} ${a.elapsedDays === 1 ? "day" : "days"}`, value: money(a.dailyAvg) });
+  if (a.usual) rows.push({ icon: History, label: "Usual month", sub: "Recent months, weighted", value: money(a.usual) });
+  if (a.trendPct !== null) {
+    const up = a.trendPct > 0;
+    rows.push({
+      icon: up ? TrendingUp : TrendingDown,
+      label: "Trend",
+      sub: up ? "Spending more each month" : a.trendPct < 0 ? "Spending less each month" : "Steady",
+      value: `${up ? "+" : ""}${Math.round(a.trendPct)}% / month`,
+      tone: a.trendPct >= 8 ? "text-warning" : a.trendPct <= -8 ? "text-success" : undefined,
+    });
+  }
   return (
-    <View className="min-w-0 rounded-xl border border-border p-2.5" style={{ width: "48.5%" }}>
-      <Text numberOfLines={1} className="text-[11px] font-medium text-muted-foreground">
-        {label}
+    <View>
+      <Text accessibilityRole="header" className="mb-3 text-sm font-semibold">
+        More numbers
       </Text>
-      <Text numberOfLines={1} adjustsFontSizeToFit className={cn("mt-0.5 text-[15px] font-semibold", tone)}>
-        {value}
-      </Text>
-      {sub ? (
-        <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
-          {sub}
-        </Text>
-      ) : null}
+      <View className="overflow-hidden rounded-2xl border border-border bg-card">
+        {rows.map((r, i) => (
+          <View key={r.label} accessible accessibilityLabel={`${r.label}: ${r.value}. ${r.sub}`} className={cn("min-w-0 flex-row items-center gap-3 px-3.5 py-3", i > 0 && "border-t border-border")}>
+            <View className="h-9 w-9 items-center justify-center rounded-xl" style={{ backgroundColor: hue.a(0.12) }}>
+              <Icon as={r.icon} size={18} strokeWidth={2} color={hue.c} />
+            </View>
+            <View className="min-w-0 flex-1">
+              <Text numberOfLines={1} className="text-sm font-medium">
+                {r.label}
+              </Text>
+              <Text numberOfLines={1} className="text-xs text-muted-foreground">
+                {r.sub}
+              </Text>
+            </View>
+            <Text numberOfLines={1} className={cn("shrink-0 text-right text-[15px] font-semibold", r.tone)}>
+              {r.value}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }

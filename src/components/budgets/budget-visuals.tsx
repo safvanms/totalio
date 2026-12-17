@@ -172,3 +172,73 @@ export function StayOnTrack({ left, scope = "today", className }: { left: number
     </div>
   );
 }
+
+/* Health gauge ------------------------------------------------------------------ */
+
+/** Score bands of the health gauge, low to high, matching the words Off track (< 50), Needs attention (< 80) and Healthy. */
+export const GAUGE_BANDS = [
+  { from: 0, to: 30, color: "#ef4444" },
+  { from: 30, to: 50, color: "#f97316" },
+  { from: 50, to: 80, color: "#facc15" },
+  { from: 80, to: 100, color: "#22c55e" },
+] as const;
+
+/** A point on the gauge's half circle (centre 100,100 in a 200×116 box) for a score of 0–100. */
+export function gaugePoint(score: number, r: number): [number, number] {
+  const t = Math.PI * (1 - Math.min(100, Math.max(0, score)) / 100);
+  return [100 + r * Math.cos(t), 100 - r * Math.sin(t)];
+}
+
+export const healthWord = (h: number) => (h >= 80 ? "Healthy" : h >= 50 ? "Needs attention" : "Off track");
+
+/** Half speedometer: red → orange → yellow → green bands, lit up to the score, with a needle at it. */
+export function HealthGauge({ score, className }: { score: number | null; className?: string }) {
+  const R = 80;
+  const arc = (a: number, b: number) => {
+    const [x1, y1] = gaugePoint(a, R);
+    const [x2, y2] = gaugePoint(b, R);
+    return `M ${x1} ${y1} A ${R} ${R} 0 0 1 ${x2} ${y2}`;
+  };
+  const tip = score === null ? null : gaugePoint(score, R - 20);
+  const band = score === null ? null : GAUGE_BANDS.find((b) => score <= b.to) ?? GAUGE_BANDS[3];
+  return (
+    <div className={cn("flex flex-col items-center", className)} role="img" aria-label={score === null ? "Budget health: no score yet" : `Budget health ${score} out of 100: ${healthWord(score)}`}>
+      <svg viewBox="0 0 200 116" className="w-full max-w-[16rem]" aria-hidden>
+        {GAUGE_BANDS.map((b, i) => (
+          <path
+            key={b.from}
+            d={arc(b.from + (i ? 0.8 : 0), b.to - (i < GAUGE_BANDS.length - 1 ? 0.8 : 0))}
+            fill="none"
+            stroke={b.color}
+            strokeWidth={16}
+            opacity={score !== null && score >= b.from ? 1 : 0.22}
+          />
+        ))}
+        <text x="20" y="114" textAnchor="middle" className="fill-muted-foreground text-[9px]">
+          0
+        </text>
+        <text x="180" y="114" textAnchor="middle" className="fill-muted-foreground text-[9px]">
+          100
+        </text>
+        {tip && (
+          <g className="text-foreground">
+            <line x1="100" y1="100" x2={tip[0]} y2={tip[1]} stroke="currentColor" strokeWidth={4} strokeLinecap="round" />
+            <circle cx="100" cy="100" r="8" fill="currentColor" />
+            <circle cx="100" cy="100" r="3" className="fill-card" />
+          </g>
+        )}
+      </svg>
+      {score === null ? (
+        <p className="mt-1 text-sm text-muted-foreground">No score yet</p>
+      ) : (
+        <p className="mt-1 text-center leading-tight">
+          <span className="tabular text-2xl font-bold">{score}</span>
+          <span className="text-sm text-muted-foreground">/100</span>
+          <span className="block text-sm font-semibold" style={{ color: band!.color === "#facc15" ? "#ca8a04" : band!.color }}>
+            {healthWord(score)}
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}

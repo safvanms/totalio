@@ -1,6 +1,6 @@
 import * as React from "react";
 import { View, type LayoutChangeEvent } from "react-native";
-import Svg, { Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { Text } from "~/components/ui";
 import { useFormat } from "~/hooks/use-settings";
 import { useTheme } from "~/lib/theme";
@@ -66,6 +66,105 @@ function Axes({ w, h, max, money }: { w: number; h: number; max: number; money: 
     </G>
   );
 }
+
+/**
+ * Detail sheet: spending so far this month, day by day, on a scale up to the
+ * budget, with the latest total called out at the end of the line. Tap or drag
+ * across the chart to read a day.
+ */
+export function MonthlyOverviewChart({ series, limit }: { series: PacePoint[]; limit: number }) {
+  const { money, date } = useFormat();
+  const { colors } = useTheme();
+  const { w, onLayout } = useWidth();
+  const [pick, setPick] = React.useState<number | null>(null);
+  const H = 220;
+  const TOP = 36;
+  const RIGHT = 26;
+  const YW = 46;
+  const data = series.filter((p) => p.spent !== null);
+  if (!data.length) return <ChartEmpty message="Nothing to show for this month yet" height={H} />;
+  const top = Math.max(limit, ...data.map((p) => p.spent ?? 0)) || 1;
+  const plotW = Math.max(1, w - YW - RIGHT);
+  const x = (i: number) => YW + (data.length === 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
+  const y = (v: number) => TOP + (1 - v / top) * (H - TOP - PAD_B);
+  // Smooth line through the points (monotone-ish: horizontal control points).
+  let line = "";
+  data.forEach((p, i) => {
+    const px = x(i);
+    const py = y(p.spent ?? 0);
+    if (!i) line = `M${px.toFixed(1)} ${py.toFixed(1)}`;
+    else {
+      const mx = (x(i - 1) + px) / 2;
+      line += ` C${mx.toFixed(1)} ${y(data[i - 1].spent ?? 0).toFixed(1)} ${mx.toFixed(1)} ${py.toFixed(1)} ${px.toFixed(1)} ${py.toFixed(1)}`;
+    }
+  });
+  const last = data.length - 1;
+  const area = `${line} L${x(last).toFixed(1)} ${y(0)} L${x(0).toFixed(1)} ${y(0)} Z`;
+  const xTicks = data.map((p, i) => ({ i, label: p.label })).filter((t) => t.i === 0 || t.i === last || +t.label % 5 === 0);
+  const lastVal = data[last].spent ?? 0;
+  const bubble = money(lastVal);
+  const bw = bubble.length * 7.2 + 20;
+  const sel = pick !== null ? data[pick] : null;
+  const choose = (px: number) => setPick(Math.min(last, Math.max(0, Math.round(((px - YW) / plotW) * last))));
+
+  return (
+    <View>
+      <View
+        onLayout={onLayout}
+        style={{ height: H }}
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderGrant={(e) => choose(e.nativeEvent.locationX)}
+        onResponderMove={(e) => choose(e.nativeEvent.locationX)}
+        onResponderRelease={() => setTimeout(() => setPick(null), 1800)}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`Spent ${money(lastVal)} so far this month, of a ${money(limit)} budget`}
+      >
+        {w > 0 && (
+          <Svg width={w} height={H}>
+            <Defs>
+              <LinearGradient id="budget-month" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.primary} stopOpacity={0.22} />
+                <Stop offset="1" stopColor={colors.primary} stopOpacity={0.02} />
+              </LinearGradient>
+            </Defs>
+            {[0, top / 2, top].map((v) => (
+              <G key={v}>
+                <Line x1={YW} x2={w - RIGHT + 8} y1={y(v)} y2={y(v)} stroke={colors.chartGrid} strokeWidth={1} strokeDasharray="4 4" />
+                <SvgText x={YW - 6} y={y(v) + 3.5} fontSize={10} fill={colors.chartAxis} textAnchor="end">
+                  {money(v, true)}
+                </SvgText>
+              </G>
+            ))}
+            <Line x1={x(last)} x2={x(last)} y1={TOP - 6} y2={y(0)} stroke={colors.chartGrid} strokeWidth={1.5} />
+            <Path d={area} fill="url(#budget-month)" />
+            <Path d={line} stroke={colors.primary} strokeWidth={2.5} fill="none" />
+            {xTicks.map((t) => (
+              <SvgText key={t.i} x={x(t.i)} y={H - 6} fontSize={10} fill={colors.chartAxis} textAnchor="middle">
+                {t.label}
+              </SvgText>
+            ))}
+            {/* Latest total */}
+            <Rect x={x(last) - bw + 22} y={y(lastVal) - 40} width={bw} height={26} rx={13} fill={alphaHex(colors.primary, 0.12)} />
+            <SvgText x={x(last) - bw / 2 + 22} y={y(lastVal) - 22.5} fontSize={12.5} fontWeight="700" fill={colors.foreground} textAnchor="middle">
+              {bubble}
+            </SvgText>
+            <Circle cx={x(last)} cy={y(lastVal)} r={5.5} fill={colors.primary} stroke={colors.card} strokeWidth={2} />
+            {pick !== null && pick !== last ? <Circle cx={x(pick)} cy={y(data[pick].spent ?? 0)} r={4} fill={colors.primary} stroke={colors.card} strokeWidth={2} /> : null}
+          </Svg>
+        )}
+      </View>
+      {sel ? (
+        <Text className="mt-1 text-center text-xs text-muted-foreground">
+          {date(sel.day)}: <Text className="text-xs font-semibold text-foreground">{money(sel.spent ?? 0)}</Text> spent so far
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+const alphaHex = (hex: string, a: number) => `${hex}${Math.round(a * 255).toString(16).padStart(2, "0")}`;
 
 /** This month, day by day: spending so far against the even pace and the budget, with the projection to the month end. */
 export function PaceChart({ series, limit, projected }: { series: PacePoint[]; limit: number; projected: number }) {
