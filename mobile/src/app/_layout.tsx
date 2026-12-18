@@ -29,6 +29,7 @@ import { applyThemePreference } from "~/lib/theme-preference";
 import { useTheme } from "~/lib/theme";
 import { openFromNotification, unregisterPush } from "~/lib/notifications";
 import { unregisterBackgroundSync } from "~/lib/sync";
+import { cancelEmiReminders } from "~/features/emis/emi-notifications";
 import { Toaster, toast } from "~/components/ui";
 import { LockOverlay } from "~/components/layout/lock-screen";
 
@@ -38,6 +39,7 @@ applyThemePreference();
 // Signing out: this phone stops getting the account's notifications and forgets its data.
 onSignOut(async () => {
   await unregisterPush();
+  await cancelEmiReminders();
   await unregisterBackgroundSync();
   await queryClient.cancelQueries();
   queryClient.clear();

@@ -26,6 +26,9 @@ function SourceChip({ style: s }: { style: SourceStyle }) {
   );
 }
 import { LoansSection } from "./loans";
+import { MoneyBookLocked, MoneyBookSection } from "./money-book";
+import { useIsBusiness } from "@/hooks/use-terms";
+import { useLoans } from "@/hooks/use-data";
 import { sourceLabel } from "@/lib/sources";
 import { TransferDialog } from "./transfer-dialog";
 
@@ -232,7 +235,8 @@ export function CashView() {
         </>
       )}
 
-      <LoansSection />
+      {/* Business: the Credit Book takes the place of borrowing & lending (kept below while it has entries). General: borrowing & lending, and the book shown locked. */}
+      <BorrowOrBook />
 
       <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} position={position} points={points} />
 
@@ -255,6 +259,25 @@ export function CashView() {
           setDeleting(null);
         }}
       />
+    </>
+  );
+}
+
+function BorrowOrBook() {
+  const business = useIsBusiness();
+  const loans = useLoans();
+  if (business) {
+    return (
+      <>
+        <MoneyBookSection className="mt-5 scroll-mt-24" />
+        {(loans.data?.length ?? 0) > 0 && <LoansSection />}
+      </>
+    );
+  }
+  return (
+    <>
+      <LoansSection />
+      <MoneyBookLocked className="mt-5" />
     </>
   );
 }

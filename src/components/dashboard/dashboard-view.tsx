@@ -44,6 +44,7 @@ import { CountUp } from "@/components/shared/count-up";
 import { CashInHandCard, OverspentCard, useCashPosition } from "@/components/cash/cash-summary";
 import { LoanSummaryCards } from "@/components/cash/loans";
 import { BudgetSnapshot } from "@/components/budgets/budget-snapshot";
+import { EmiReminders } from "@/components/emis/emi-ui";
 import { SpendingHeatmap } from "./spending-heatmap";
 import { useTerms } from "@/hooks/use-terms";
 import { useUserGuide } from "@/hooks/use-user-guide";
@@ -193,6 +194,9 @@ export function DashboardView() {
   return (
     <>
       {header}
+
+      {/* EMIs & bills due soon (✕ hides one until tomorrow) */}
+      <EmiReminders className="mb-4 sm:mb-5" />
 
       <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
         <CashInHandCard position={cashPos} loading={cash.loading} className="col-span-2" asOf={cash.asOf} series={cash.series} compact />

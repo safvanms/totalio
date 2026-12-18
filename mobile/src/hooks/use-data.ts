@@ -4,8 +4,9 @@ import { toast } from "~/components/ui/toast";
 import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue } from "~/lib/outbox";
 import { isOnline } from "~/lib/query-client";
 import { useUiStore } from "~/stores/ui-store";
-import type { BankChangeInput, BudgetInput, CashInput, CategoryInput, ExpenseInput, LoanInput, Backup } from "@/lib/validation";
-import type { Budget, CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
+import { emiInputSchema, partyInputSchema } from "@/lib/validation";
+import type { BankChangeInput, BudgetInput, CashInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput, Backup } from "@/lib/validation";
+import type { Budget, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Settings } from "@/lib/types";
 import { normalizeSource } from "@/lib/sources";
 import { roundMoney } from "@/lib/money";
 
@@ -123,6 +124,8 @@ export const keys = {
   cash: ["cash"] as const,
   loans: ["loans"] as const,
   budgets: ["budgets"] as const,
+  emis: ["emis"] as const,
+  parties: ["parties"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -515,6 +518,193 @@ export function useDeleteCash() {
         return { ok: true };
       }),
     onSuccess: () => void (isOnline() && qc.invalidateQueries({ queryKey: keys.cash })),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* EMIs & monthly bills (every plan) ------------------------------------ */
+
+/** Writes that move money (an expense is added or removed) need the server's answer straight away. */
+function needOnline(what: string) {
+  if (!isOnline()) throw new Error(`You are offline. Connect to the internet to ${what}.`);
+}
+
+/** Also refreshes balances: paying with "add to my expenses" (or undoing it) changes an account. */
+function useInvalidateMoney() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateAll();
+  return () => Promise.all([invalidate(), qc.invalidateQueries({ queryKey: keys.cash })]);
+}
+
+export function useEmis(opts: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: keys.emis, queryFn: () => api<Emi[]>("/api/emis"), enabled: opts.enabled ?? true });
+}
+
+/** Puts a saved EMI into the cached list straight away; the refresh confirms it. */
+function patchEmi(qc: QueryClient, saved: Emi) {
+  qc.setQueryData<Emi[]>(keys.emis, (list) => (list ? [...list.filter((e) => e.id !== saved.id), saved] : [saved]));
+}
+
+/** An EMI as it will look once saved (offline stand-in). */
+function localEmi(input: EmiInput, id: string, base?: Emi): Emi {
+  const v = emiInputSchema.parse(input);
+  const now = new Date().toISOString();
+  const src = normalizeSource(v.sourceType, v.bankName);
+  return {
+    id,
+    kind: v.kind,
+    name: v.name,
+    amount: roundMoney(v.amount),
+    startMonth: v.startMonth,
+    endMonth: v.kind === "EMI" ? v.endMonth : null,
+    dueDay: v.dueDay,
+    remindDays: v.remindDays,
+    categoryId: v.categoryId,
+    sourceType: src.sourceType,
+    bankName: src.bankName,
+    note: v.note ?? null,
+    closedAt: v.closed ? (base?.closedAt ?? now) : null,
+    payments: base?.payments ?? [],
+    createdAt: base?.createdAt ?? now,
+    updatedAt: now,
+  };
+}
+
+export function useSaveEmi() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: EmiInput & { id?: string }) =>
+      sendOrQueue<Emi>(
+        id ? { method: "PATCH", path: `/api/emis/${id}`, json: input, label: `Edit "${input.name}"` } : { method: "POST", path: "/api/emis", json: input, label: `Add "${input.name}"` },
+        () => localEmi(input, id ?? newLocalId(), id ? qc.getQueryData<Emi[]>(keys.emis)?.find((e) => e.id === id) : undefined),
+      ),
+    onSuccess: (saved) => {
+      patchEmi(qc, saved);
+      if (isOnline()) void qc.invalidateQueries({ queryKey: keys.emis });
+    },
+  });
+}
+
+export function useDeleteEmi() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => sendOrQueue({ method: "DELETE", path: `/api/emis/${id}`, label: "Delete an EMI or bill" }, () => ({ ok: true })).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<Emi[]>(keys.emis, (list) => list?.filter((e) => e.id !== id));
+      if (isOnline()) void qc.invalidateQueries({ queryKey: keys.emis });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/** Marks an instalment paid; with `record`, its expense is added too (so balances and budgets update). Needs a connection. */
+export function usePayEmi() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateMoney();
+  return useMutation({
+    mutationFn: async ({ emi, input }: { emi: Emi; input: EmiPayInput }) => {
+      needOnline("mark it paid");
+      if (isLocalId(emi.id)) throw new Error(`"${emi.name}" is still waiting to sync. Try again in a moment.`);
+      return api<Emi>(`/api/emis/${emi.id}/pay`, { method: "POST", json: input });
+    },
+    onSuccess: (saved, { input }) => {
+      patchEmi(qc, saved);
+      void Promise.all([qc.invalidateQueries({ queryKey: keys.emis }), input.record !== false ? invalidate() : null]);
+    },
+  });
+}
+
+export function useUnpayEmi() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateMoney();
+  return useMutation({
+    mutationFn: async ({ emi, month, removeExpense }: { emi: Emi; month: string; removeExpense: boolean }) => {
+      needOnline("undo the payment");
+      return api<Emi>(`/api/emis/${emi.id}/pay${qs({ month, expense: removeExpense ? "1" : undefined })}`, { method: "DELETE" });
+    },
+    onSuccess: (saved, { removeExpense }) => {
+      patchEmi(qc, saved);
+      void Promise.all([qc.invalidateQueries({ queryKey: keys.emis }), removeExpense ? invalidate() : null]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Credit Book (Totalio Business) --------------------------------------------- */
+
+/** Only fetch for Business accounts (the server refuses the others). */
+export function useParties(opts: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: keys.parties, queryFn: () => api<Party[]>("/api/parties"), enabled: opts.enabled ?? true });
+}
+
+function patchParty(qc: QueryClient, saved: Party) {
+  qc.setQueryData<Party[]>(keys.parties, (list) => (list ? [...list.filter((p) => p.id !== saved.id), saved] : [saved]));
+}
+
+export function useSaveParty() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: PartyInput & { id?: string }) =>
+      sendOrQueue<Party>(
+        id ? { method: "PATCH", path: `/api/parties/${id}`, json: input, label: `Edit ${input.name}` } : { method: "POST", path: "/api/parties", json: input, label: `Add ${input.name}` },
+        () => {
+          const v = partyInputSchema.parse(input);
+          const old = id ? qc.getQueryData<Party[]>(keys.parties)?.find((p) => p.id === id) : undefined;
+          const now = new Date().toISOString();
+          return { id: id ?? newLocalId(), book: v.book, name: v.name, phone: v.phone, note: v.note ?? null, entries: old?.entries ?? [], createdAt: old?.createdAt ?? now, updatedAt: now };
+        },
+      ),
+    onSuccess: (saved) => {
+      patchParty(qc, saved);
+      if (isOnline()) void qc.invalidateQueries({ queryKey: keys.parties });
+    },
+  });
+}
+
+export function useDeleteParty() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => sendOrQueue({ method: "DELETE", path: `/api/parties/${id}`, label: "Remove a person from the book" }, () => ({ ok: true })).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<Party[]>(keys.parties, (list) => list?.filter((p) => p.id !== id));
+      if (isOnline()) void qc.invalidateQueries({ queryKey: keys.parties });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/** Credit or a payment; a payment can also go into an account (money in, or an expense). Resolves to the new entry's id. Needs a connection. */
+export function useAddPartyEntry() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateMoney();
+  return useMutation({
+    mutationFn: async ({ party, input }: { party: Party; input: PartyEntryInput }): Promise<string> => {
+      needOnline("write this down");
+      if (isLocalId(party.id)) throw new Error(`${party.name} is still waiting to sync. Try again once you're online.`);
+      const saved = await api<Party>(`/api/parties/${party.id}/entries`, { method: "POST", json: input });
+      patchParty(qc, saved);
+      const had = new Set(party.entries.map((e) => e.id));
+      return saved.entries.find((e) => !had.has(e.id))?.id ?? "";
+    },
+    onSuccess: (_r, { input }) => {
+      void Promise.all([qc.invalidateQueries({ queryKey: keys.parties }), input.addTo ? invalidate() : null]);
+    },
+  });
+}
+
+export function useDeletePartyEntry() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateMoney();
+  return useMutation({
+    mutationFn: async ({ id, keepLinked }: { id: string; keepLinked?: boolean }) => {
+      needOnline("delete this line");
+      const saved = await api<Party>(`/api/party-entries/${id}${keepLinked ? "?keep=1" : ""}`, { method: "DELETE" });
+      return { id, saved };
+    },
+    onSuccess: ({ id, saved }) => {
+      qc.setQueryData<Party[]>(keys.parties, (list) => list?.map((p) => (p.id === saved?.id ? saved : { ...p, entries: p.entries.filter((e) => e.id !== id) })));
+      void Promise.all([qc.invalidateQueries({ queryKey: keys.parties }), invalidate()]);
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
 }

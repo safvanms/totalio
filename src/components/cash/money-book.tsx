@@ -1,0 +1,682 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Crown, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/components/ui/overlays";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CategorySelect } from "@/components/shared/pickers";
+import { MoneyInput } from "@/components/expenses/expense-form-dialog";
+import { SourceIcon, useMoneySources } from "@/components/cash/source-fields";
+import { useAddPartyEntry, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveParty } from "@/hooks/use-data";
+import { useFormat } from "@/hooks/use-settings";
+import { useTerms } from "@/hooks/use-terms";
+import { useUser } from "@/components/auth/user-context";
+import { errorMessage } from "@/lib/api-client";
+import { todayKey } from "@/lib/dates";
+import { BOOK_WORDS, bookTotals, partyBalance, phoneDigits, reminderText, sortParties } from "@/lib/party";
+import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
+import type { Party, PartyBook, PartyEntryKind } from "@/lib/types";
+import { cn, pluralize } from "@/lib/utils";
+
+/*
+ * Credit Book (Totalio Business), on the Account page. Built for
+ * people who don't use apps much: two big tabs, big numbers, one big button
+ * per action, plain words, and green for money coming to you / red for money
+ * you have to pay, always with words too.
+ */
+
+const TONE: Record<PartyBook, { text: string; bg: string; icon: typeof ArrowDownLeft }> = {
+  IN: { text: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-500/10", icon: ArrowDownLeft },
+  OUT: { text: "text-rose-600 dark:text-rose-400", bg: "bg-rose-500/10", icon: ArrowUpRight },
+};
+
+const AVATAR = ["bg-sky-500", "bg-violet-500", "bg-amber-500", "bg-emerald-500", "bg-rose-500", "bg-indigo-500", "bg-teal-500", "bg-orange-500"];
+const avatarColor = (name: string) => AVATAR[[...name].reduce((s, c) => s + c.charCodeAt(0), 0) % AVATAR.length];
+
+export function Avatar({ name, className }: { name: string; className?: string }) {
+  return (
+    <span aria-hidden className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white", avatarColor(name), className)}>
+      {name.trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
+}
+
+/** What a balance means, in words: "₹450 to collect", "₹200 paid in advance", "All settled". */
+function useBalanceWords() {
+  const { money } = useFormat();
+  return (book: PartyBook, balance: number) => {
+    const w = BOOK_WORDS[book];
+    if (balance > 0) return { amount: money(balance), words: w.owed, tone: TONE[book].text };
+    if (balance < 0) return { amount: money(-balance), words: w.advance, tone: "text-sky-600 dark:text-sky-400" };
+    return { amount: "", words: w.settled, tone: "text-muted-foreground" };
+  };
+}
+
+/* General plan: greyed-out, with what it does and how to get it ------------------ */
+
+export function MoneyBookLocked({ className }: { className?: string }) {
+  const user = useUser();
+  return (
+    <Card role="region" aria-label="Credit Book (Totalio Business)" className={cn("relative overflow-hidden", className)}>
+      <div aria-hidden className="pointer-events-none select-none p-4 opacity-45 grayscale sm:p-6">
+        <div className="grid grid-cols-2 gap-2">
+          {(["IN", "OUT"] as const).map((b) => (
+            <div key={b} className="rounded-xl border px-3 py-3">
+              <p className="text-sm font-semibold">{BOOK_WORDS[b].title}</p>
+              <p className="text-xs text-muted-foreground">{BOOK_WORDS[b].who}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 space-y-2">
+          {["Ramesh", "Lakshmi Stores"].map((n) => (
+            <div key={n} className="flex items-center gap-3 rounded-xl border p-2.5">
+              <Avatar name={n} className="h-9 w-9 text-base" />
+              <span className="flex-1 text-sm font-medium">{n}</span>
+              <span className="h-3 w-16 rounded bg-muted" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-card/70 px-6 text-center backdrop-blur-[1px]">
+        <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+          <BookOpen className="h-6 w-6" aria-hidden />
+          <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-muted-foreground">
+            <Lock className="h-2.5 w-2.5" aria-hidden />
+          </span>
+        </span>
+        <CardTitle className="text-base">Credit Book</CardTitle>
+        <CardDescription className="max-w-md">
+          Write down who buys from you on credit and which suppliers you owe. See at a glance how much you have to collect and how much you have to pay, and send a reminder on WhatsApp.
+        </CardDescription>
+        {user.isDemo ? (
+          <p className="text-xs font-medium text-muted-foreground">Available on Totalio Business.</p>
+        ) : (
+          <Button asChild variant="outline" className="mt-1 border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-400/40 dark:text-violet-300 dark:hover:bg-violet-500/10">
+            <Link href="/pricing">
+              <Crown /> Get Totalio Business
+            </Link>
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/* Business: the book --------------------------------------------------------------- */
+
+export function MoneyBookSection({ className }: { className?: string }) {
+  const { data, isLoading, error } = useParties();
+  const { money } = useFormat();
+  const words = useBalanceWords();
+  const [book, setBook] = useState<PartyBook>("IN");
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const all = useMemo(() => data ?? [], [data]);
+  const inBook = all.filter((p) => p.book === book);
+  const q = query.trim().toLowerCase();
+  const list = sortParties(inBook.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.phone ?? "").replace(/\s/g, "").includes(q.replace(/\s/g, ""))));
+  const totals = { IN: bookTotals(all.filter((p) => p.book === "IN")), OUT: bookTotals(all.filter((p) => p.book === "OUT")) };
+  const t = totals[book];
+  const open = all.find((p) => p.id === openId) ?? null;
+
+  return (
+    <Card role="region" aria-label="Credit Book" id="money-book" className={cn("min-w-0 overflow-hidden", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+            <BookOpen className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold">Credit Book</h2>
+            <p className="text-xs text-muted-foreground">Who owes you, and who you owe</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Two big tabs */}
+      <div className="grid grid-cols-2 gap-2 p-3 sm:p-4" role="tablist" aria-label="Customers or suppliers">
+        {(["IN", "OUT"] as const).map((b) => {
+          const T = TONE[b];
+          const active = book === b;
+          return (
+            <button
+              key={b}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setBook(b)}
+              className={cn(
+                "rounded-2xl border-2 px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4",
+                active ? (b === "IN" ? "border-emerald-500 bg-emerald-500/[0.07]" : "border-rose-500 bg-rose-500/[0.07]") : "border-transparent bg-muted/60 hover:bg-muted",
+              )}
+            >
+              <span className={cn("flex items-center gap-1.5 text-base font-bold", active ? T.text : "text-foreground")}>
+                <T.icon className="h-5 w-5" aria-hidden /> {BOOK_WORDS[b].title}
+              </span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{BOOK_WORDS[b].who}</span>
+              <span className={cn("tabular mt-1.5 block truncate text-xl font-bold", T.text)}>{money(totals[b].owed)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 px-3 pb-3 sm:px-4">
+        <Button size="lg" className="h-12 flex-1 rounded-xl text-base sm:flex-none" onClick={() => setAdding(true)}>
+          <UserPlus className="!h-5 !w-5" /> Add {book === "IN" ? "customer" : "supplier"}
+        </Button>
+        {inBook.length > 5 && (
+          <div className="relative min-w-[12rem] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name or phone" aria-label="Search people" className="h-12 rounded-xl pl-9 text-base" />
+          </div>
+        )}
+      </div>
+
+      {error ? (
+        <p className="px-6 pb-6 text-sm text-destructive">{errorMessage(error)}</p>
+      ) : isLoading ? (
+        <div className="space-y-2 px-4 pb-4">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-16" />
+        </div>
+      ) : !inBook.length ? (
+        <div className="flex flex-col items-center gap-2 px-6 pb-8 pt-4 text-center">
+          <BookOpen className="h-9 w-9 text-muted-foreground/60" />
+          <p className="font-medium">No one here yet</p>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            {book === "IN" ? "Add a customer who buys on credit. Then write down what they take and what they pay." : "Add a supplier or wholesaler you buy from on credit. Then write down what you take and what you pay."}
+          </p>
+        </div>
+      ) : (
+        <>
+          {t.open > 0 && (
+            <p className="px-4 pb-2 text-xs text-muted-foreground sm:px-6">
+              {pluralize(t.open, "person", "people")} {book === "IN" ? "still have to pay" : "still to be paid"}
+              {t.advance > 0 ? ` · ${money(t.advance)} held as advance` : ""}
+            </p>
+          )}
+          <ul className="space-y-2 px-3 pb-4 sm:px-4">
+            {list.map((p) => {
+              const b = partyBalance(p.entries);
+              const w = words(p.book, b.balance);
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenId(p.id)}
+                    className="flex w-full min-w-0 items-center gap-3 rounded-2xl border bg-card p-3 text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Avatar name={p.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-semibold">{p.name}</span>
+                      {p.phone && <span className="block truncate text-xs text-muted-foreground">{p.phone}</span>}
+                    </span>
+                    <span className="shrink-0 text-right">
+                      {w.amount && <span className={cn("tabular block text-lg font-bold leading-tight", w.tone)}>{w.amount}</span>}
+                      <span className={cn("block text-xs", w.amount ? "text-muted-foreground" : w.tone)}>{w.words}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {!list.length && <li className="py-6 text-center text-sm text-muted-foreground">No one matches “{query}”.</li>}
+          </ul>
+        </>
+      )}
+
+      <PartyDialog open={adding} book={book} party={null} onClose={() => setAdding(false)} onCreated={(p) => setOpenId(p.id)} />
+      <PartySheet party={open} onClose={() => setOpenId(null)} />
+    </Card>
+  );
+}
+
+/* One person ------------------------------------------------------------------------ */
+
+function PartySheet({ party, onClose }: { party: Party | null; onClose: () => void }) {
+  const { money, date } = useFormat();
+  const words = useBalanceWords();
+  const [entry, setEntry] = useState<PartyEntryKind | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deletingEntry, setDeletingEntry] = useState<Party["entries"][number] | null>(null);
+  const delParty = useDeleteParty();
+  const delEntry = useDeletePartyEntry();
+  // Keep showing the last person while the sheet slides away.
+  const [last, setLast] = useState(party);
+  if (party && party !== last) setLast(party);
+  const p = party ?? last;
+  if (!p) return null;
+  const b = partyBalance(p.entries);
+  const w = words(p.book, b.balance);
+  const W = BOOK_WORDS[p.book];
+  const digits = phoneDigits(p.phone);
+  const entries = [...p.entries].reverse();
+
+  return (
+    <Sheet open={!!party} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="sm:w-[min(100vw-3rem,520px)]">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-6 pt-6 scrollbar-thin sm:px-6">
+            <div className="flex items-start gap-3 pr-8">
+              <Avatar name={p.name} className="h-14 w-14 text-2xl" />
+              <div className="min-w-0 flex-1">
+                <SheetTitle className="truncate text-2xl font-bold">{p.name}</SheetTitle>
+                <SheetDescription>{p.phone || (p.book === "IN" ? "Customer" : "Supplier")}</SheetDescription>
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label={`More for ${p.name}`}>
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setEditing(true)}>
+                    <Pencil /> Edit name or phone
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setDeleting(true)} className="text-destructive focus:text-destructive">
+                    <Trash2 /> Remove {p.name}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            {digits && (
+              <div className="grid grid-cols-2 gap-2">
+                <Button asChild variant="outline" className="h-11 rounded-xl">
+                  <a href={`tel:+${digits}`}>
+                    <Phone /> Call
+                  </a>
+                </Button>
+                <Button asChild variant="outline" className="h-11 rounded-xl">
+                  <a href={`https://wa.me/${digits}?text=${encodeURIComponent(reminderText(p, Math.max(0, b.balance), money))}`} target="_blank" rel="noreferrer">
+                    <MessageCircle /> {b.balance > 0 && p.book === "IN" ? "Send reminder" : "WhatsApp"}
+                  </a>
+                </Button>
+              </div>
+            )}
+
+            <div className={cn("rounded-2xl px-5 py-4 text-center", b.balance > 0 ? TONE[p.book].bg : "bg-muted/60")} role="status">
+              {w.amount ? (
+                <>
+                  <p className={cn("tabular text-4xl font-bold tracking-tight", w.tone)}>{w.amount}</p>
+                  <p className="mt-1 text-base text-muted-foreground">{w.words}</p>
+                </>
+              ) : (
+                <p className="text-2xl font-bold text-muted-foreground">{w.words}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              {(["CREDIT", "PAYMENT"] as const).map((k) => {
+                const K = W.kinds[k];
+                const raise = k === "CREDIT";
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setEntry(k)}
+                    className={cn(
+                      "flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl px-3 py-3 text-center text-white shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                      raise ? "bg-rose-600 hover:bg-rose-600/90" : "bg-emerald-600 hover:bg-emerald-600/90",
+                    )}
+                  >
+                    <span className="flex items-center gap-1.5 text-base font-bold">
+                      {raise ? <Plus className="h-5 w-5" /> : <Wallet className="h-5 w-5" />} {K.label}
+                    </span>
+                    <span className="text-[11px] leading-tight text-white/85">{K.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <section>
+              <h3 className="mb-2 text-sm font-semibold">History</h3>
+              {!entries.length ? (
+                <p className="rounded-xl bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">Nothing written yet. Use the buttons above.</p>
+              ) : (
+                <ul className="divide-y rounded-2xl border">
+                  {entries.map((e) => {
+                    const credit = e.kind === "CREDIT";
+                    return (
+                      <li key={e.id} className="flex items-center gap-3 px-3.5 py-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium">{W.kinds[e.kind].label}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {date(e.date)}
+                            {e.note ? ` · ${e.note}` : ""}
+                            {e.cashEntryId ? " · added to money in" : e.expenseId ? " · added to expenses" : ""}
+                          </p>
+                        </div>
+                        <span className={cn("tabular shrink-0 text-base font-bold", credit ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400")}>
+                          {credit ? "+" : "−"}
+                          {money(e.amount)}
+                        </span>
+                        <Button variant="ghost" size="icon-sm" aria-label={`Delete ${W.kinds[e.kind].label} of ${money(e.amount)} on ${date(e.date)}`} className="-mr-1 text-muted-foreground" onClick={() => setDeletingEntry(e)}>
+                          <Trash2 />
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="mt-2 text-[11px] text-muted-foreground">To fix a mistake, delete the line and add it again.</p>
+            </section>
+          </div>
+        </div>
+        <EntryDialog party={p} kind={entry} onClose={() => setEntry(null)} />
+        <PartyDialog open={editing} book={p.book} party={p} onClose={() => setEditing(false)} />
+        <ConfirmDialog
+          open={deleting}
+          onOpenChange={setDeleting}
+          title={`Remove ${p.name}?`}
+          description={`${p.name} and all ${pluralize(p.entries.length, "line")} of their history will be removed. Money already added to your accounts stays there.`}
+          confirmLabel="Remove"
+          loading={delParty.isPending}
+          onConfirm={async () => {
+            await delParty.mutateAsync(p.id);
+            toast.success(`${p.name} removed`);
+            setDeleting(false);
+            onClose();
+          }}
+        />
+        <ConfirmDialog
+          open={!!deletingEntry}
+          onOpenChange={(o) => !o && setDeletingEntry(null)}
+          title="Delete this line?"
+          description={
+            deletingEntry
+              ? `${W.kinds[deletingEntry.kind].label} · ${money(deletingEntry.amount)} on ${date(deletingEntry.date)}.${
+                  deletingEntry.cashEntryId ? " It is also taken out of your money in." : deletingEntry.expenseId ? " Its expense is also deleted." : ""
+                }`
+              : ""
+          }
+          loading={delEntry.isPending}
+          onConfirm={async () => {
+            if (!deletingEntry) return;
+            await delEntry.mutateAsync({ id: deletingEntry.id });
+            toast.success("Deleted");
+            setDeletingEntry(null);
+          }}
+        />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/* Add / edit a person ------------------------------------------------------------------ */
+
+function PartyDialog({ open, book, party, onClose, onCreated }: { open: boolean; book: PartyBook; party: Party | null; onClose: () => void; onCreated?: (p: Party) => void }) {
+  const save = useSaveParty();
+  const add = useAddPartyEntry();
+  const { currency } = useFormat();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
+  const [opening, setOpening] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(party?.name ?? "");
+    setPhone(party?.phone ?? "");
+    setNote(party?.note ?? "");
+    setOpening("");
+    setError(null);
+  }, [open, party]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return setError("Enter a name.");
+    try {
+      const saved = await save.mutateAsync({ id: party?.id, book, name, phone, note });
+      const n = Number(opening);
+      if (!party && n > 0) await add.mutateAsync({ party: saved, input: { kind: "CREDIT", amount: n, date: todayKey(), note: "Old balance" } });
+      toast.success(party ? "Saved" : `${saved.name} added`);
+      onClose();
+      if (!party) onCreated?.(saved);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="sm">
+        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader>
+            <DialogTitle>{party ? `Edit ${party.name}` : book === "IN" ? "Add a customer" : "Add a supplier"}</DialogTitle>
+            <DialogDescription>{BOOK_WORDS[book].who}</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4 pb-5">
+            <Field label="Name" htmlFor="party-name" required>
+              <Input id="party-name" className="h-12 text-base" placeholder="e.g. Ramesh, Kumar Traders" maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Phone number" htmlFor="party-phone" hint="Optional. Lets you call or send a WhatsApp reminder.">
+              <Input id="party-phone" className="h-12 text-base" type="tel" inputMode="tel" placeholder="98470 12345" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </Field>
+            {!party && (
+              <Field label={book === "IN" ? "They already owe you (optional)" : "You already owe them (optional)"} htmlFor="party-open" hint="From your old notebook">
+                <MoneyInput id="party-open" className="h-12 text-base" currencySymbol={currency.symbol} placeholder="0" value={opening} onChange={(e) => setOpening(e.target.value)} />
+              </Field>
+            )}
+            <Field label="Note" htmlFor="party-note">
+              <Textarea id="party-note" rows={2} placeholder="Optional, e.g. place or shop" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+            {error && (
+              <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="lg" loading={save.isPending || add.isPending}>
+              {party ? "Save" : "Add"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* Add credit or a payment ------------------------------------------------------------------- */
+
+const LEDGER_KEY = "totalio.book-ledger";
+
+function EntryDialog({ party, kind, onClose }: { party: Party; kind: PartyEntryKind | null; onClose: () => void }) {
+  const add = useAddPartyEntry();
+  const del = useDeletePartyEntry();
+  const { currency, money } = useFormat();
+  const t = useTerms();
+  const { options, fallback } = useMoneySources();
+  const { data: categories } = useCategories();
+  const normal = (categories ?? []).filter((c) => c.type === "NORMAL");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(todayKey());
+  const [note, setNote] = useState("");
+  const [toAccount, setToAccount] = useState(false);
+  const [source, setSource] = useState<MoneySource>({ sourceType: "CASH", bankName: null });
+  const [ledger, setLedger] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!kind) return;
+    setAmount("");
+    setDate(todayKey());
+    setNote("");
+    setToAccount(false);
+    setSource({ sourceType: fallback.sourceType, bankName: fallback.bankName });
+    setLedger(localStorage.getItem(LEDGER_KEY));
+    setError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind]);
+
+  if (!kind) return null;
+  const W = BOOK_WORDS[party.book];
+  const K = W.kinds[kind];
+  const n = Number(amount);
+  const before = partyBalance(party.entries).balance;
+  const after = before + (kind === "CREDIT" ? n : -n);
+  const payment = kind === "PAYMENT";
+  const accounts = options.length ? options : [toOption(null)];
+  const pastTense = party.book === "IN" ? (after > 0 ? `${party.name} will owe you ${money(after)}` : after < 0 ? `${party.name} will have ${money(-after)} extra (advance)` : `${party.name} will be all paid`) : after > 0 ? `You will owe ${party.name} ${money(after)}` : after < 0 ? `You will have paid ${party.name} ${money(-after)} extra (advance)` : `You will be all paid with ${party.name}`;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!(n > 0)) return setError("Enter the amount.");
+    if (payment && toAccount && party.book === "OUT" && !ledger) return setError(`Pick the ${t.category} to record this payment in.`);
+    try {
+      if (ledger) localStorage.setItem(LEDGER_KEY, ledger);
+      const id = await add.mutateAsync({
+        party,
+        input: { kind, amount: n, date, note, addTo: payment && toAccount ? { sourceType: source.sourceType, bankName: source.bankName, categoryId: party.book === "OUT" ? ledger : null } : null },
+      });
+      toast.success(`${K.label}: ${money(n)} · ${party.name}`, {
+        duration: 8000,
+        action: id
+          ? {
+              label: "Undo",
+              onClick: () =>
+                void del.mutateAsync({ id }).then(
+                  () => toast.success("Undone"),
+                  () => {},
+                ),
+            }
+          : undefined,
+      });
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  return (
+    <Dialog open={!!kind} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="sm">
+        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader>
+            <DialogTitle>
+              {K.label} · {party.name}
+            </DialogTitle>
+            <DialogDescription>{K.hint}</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4 pb-5">
+            <Field label="Amount" htmlFor="entry-amount" required>
+              <MoneyInput id="entry-amount" autoFocus className="h-14 text-2xl font-bold" currencySymbol={currency.symbol} placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            </Field>
+            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+              <Field label="Date" htmlFor="entry-date">
+                <Input id="entry-date" type="date" className="h-11" max={todayKey()} value={date} onChange={(e) => setDate(e.target.value)} />
+              </Field>
+              <Field label="Note" htmlFor="entry-note">
+                <Input id="entry-note" className="h-11" placeholder="Optional" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+              </Field>
+            </div>
+
+            {payment && (
+              <fieldset className="space-y-2.5 rounded-2xl border p-3">
+                <legend className="px-1 text-sm font-semibold">{party.book === "IN" ? "Add this money to your account?" : "Take this money from your account?"}</legend>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Add to an account">
+                  {[
+                    { v: true, label: "Yes" },
+                    { v: false, label: "No, only note it" },
+                  ].map((o) => (
+                    <button
+                      key={String(o.v)}
+                      type="button"
+                      role="radio"
+                      aria-checked={toAccount === o.v}
+                      onClick={() => setToAccount(o.v)}
+                      className={cn(
+                        "h-11 rounded-xl border text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        toAccount === o.v && "border-primary bg-primary/10 text-primary hover:bg-primary/10",
+                      )}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+                {toAccount && (
+                  <div className="space-y-2.5 animate-fade-in">
+                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Which account">
+                      {accounts.map((o) => {
+                        const active = toOption(source).key === o.key;
+                        return (
+                          <button
+                            key={o.key}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setSource({ sourceType: o.sourceType, bankName: o.bankName })}
+                            className={cn(
+                              "flex h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              active && "border-primary bg-primary/10 text-primary hover:bg-primary/10",
+                            )}
+                          >
+                            <SourceIcon source={o} className="h-4 w-4" /> {o.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {party.book === "OUT" && (
+                      <Field label={`Record as an expense in (${t.category})`} htmlFor="entry-ledger">
+                        <CategorySelect id="entry-ledger" categories={normal} value={ledger} onChange={setLedger} placeholder={`e.g. Purchases`} />
+                      </Field>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {party.book === "IN" ? `${money(n || 0)} will be added to ${sourceLabel(source)}.` : `${money(n || 0)} will be taken from ${sourceLabel(source)} as an expense.`}
+                    </p>
+                  </div>
+                )}
+              </fieldset>
+            )}
+
+            {n > 0 && (
+              <p className="rounded-xl bg-muted/60 px-3 py-2.5 text-sm font-medium" aria-live="polite">
+                {pastTense}.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="lg" loading={add.isPending} className={kind === "CREDIT" ? "bg-rose-600 hover:bg-rose-600/90" : "bg-emerald-600 hover:bg-emerald-600/90"}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

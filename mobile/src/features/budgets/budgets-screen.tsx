@@ -17,6 +17,7 @@ import { OverviewChart } from "./budget-charts";
 import { TodayCard, todayItems } from "./budget-today";
 import { BudgetIconTile, HealthGauge, StayOnTrack } from "./budget-visuals";
 import { BudgetDetailSheet, InsightRow } from "./budget-detail";
+import { EmiSection } from "~/features/emis/emi-ui";
 
 type Filter = "all" | "attention" | BudgetStatus;
 type Sort = "attention" | "used" | "left" | "amount" | "name";
@@ -97,6 +98,7 @@ export function BudgetsScreen() {
           />
         </Card>
         {overview.suggestions.length > 0 && <SuggestionsCard overview={overview} className="mt-5" />}
+        {isCurrent && <EmiSection className="mt-5" />}
       </>
     );
   else
@@ -107,6 +109,8 @@ export function BudgetsScreen() {
         <StatusPanel overview={overview} filter={filter} onFilter={setFilter} />
         {/* Today: what each budget allows today */}
         {isCurrent && <TodayCard overview={overview} />}
+        {/* EMIs & bills: fixed monthly payments, with reminders */}
+        {isCurrent && <EmiSection />}
         {/* 2. Every budget */}
         <BudgetList items={overview.items} filter={filter} onFilter={setFilter} isCurrent={isCurrent} onOpen={setDetailId} onAdd={() => openBudget()} />
         {isCurrent && todayItems(overview).length > 0 ? <StayOnTrack left={todayItems(overview).reduce((s, a) => s + a.leftToday, 0)} /> : null}

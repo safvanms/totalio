@@ -5,9 +5,12 @@
  * plain values (what the app expects back), not the placeholders the server holds.
  */
 import { api, ApiRequestError } from "@/lib/api-client";
-import { bankChangeSchema, budgetInputSchema, cashInputSchema, cashTransferSchema, categoryInputSchema, categoryUpdateSchema, expenseInputSchema, loanInputSchema } from "@/lib/validation";
+import { bankChangeSchema, budgetInputSchema, cashInputSchema, cashTransferSchema, categoryInputSchema, categoryUpdateSchema, emiInputSchema, emiPaySchema, expenseInputSchema, loanInputSchema, partyEntryInputSchema, partyInputSchema } from "@/lib/validation";
+import type { EmiInput, EmiPayInput, PartyEntryInput, PartyInput } from "@/lib/validation";
+import { emiExpenseTitle } from "@/lib/emi";
+import { periodEndFor } from "@/lib/cash";
 import type { BankChangeInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
-import type { Budget, CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
+import type { Budget, CashEntry, Category, Emi, Expense, LoanEntry, Party } from "@/lib/types";
 import { evaluateFormula, resolveAll, type FormulaToken } from "@/lib/formula";
 import { normalizeSource, planBankChange, sourceKey, sourceLabel, type BankChange } from "@/lib/sources";
 import { requireKey } from "@/stores/vault-store";
@@ -22,6 +25,12 @@ import {
   sealLoan,
   sealBudget,
   withLoanTotals,
+  emiSecret,
+  partySecret,
+  partyEntrySecret,
+  sealEmi,
+  sealParty,
+  sealPartyEntry,
   type PlainData,
 } from "./records";
 import { categoriesWithTotals } from "./local";
@@ -200,4 +209,102 @@ export async function changeBank(data: PlainData, input: BankChangeInput): Promi
     plan.expenses.map(async (id) => ({ id, enc: await sealExpense(key, id, expenseSecret({ ...expenseById.get(id)!, ...plan.expenseSource })) })),
   );
   return api("/api/cash/bank", { method: "POST", json: { action: v.action, cash, expenses, deleteCash: plan.deleteCash } });
+}
+
+/* EMIs & bills ---------------------------------------------------------------- */
+
+export async function saveEmi({ id, ...input }: EmiInput & { id?: string }): Promise<Emi> {
+  const key = requireKey();
+  const v = emiInputSchema.parse(input);
+  const rowId = id ?? newRecordId();
+  const secret = emiSecret({ name: v.name, amount: v.amount, note: v.note ?? null, sourceType: v.sourceType, bankName: v.bankName ?? null });
+  const body = {
+    id: rowId,
+    kind: v.kind,
+    startMonth: v.startMonth,
+    endMonth: v.endMonth,
+    dueDay: v.dueDay,
+    remindDays: v.remindDays,
+    categoryId: v.categoryId,
+    closed: v.closed,
+    enc: await sealEmi(key, rowId, secret),
+  };
+  const saved = id ? await api<Emi>(`/api/emis/${id}`, { method: "PATCH", json: body }) : await api<Emi>("/api/emis", { method: "POST", json: body });
+  return { ...saved, ...secret };
+}
+
+/** The server can't see amounts, so the expense is sealed and added here first, then linked to the payment. */
+export async function payEmi(emi: Emi, input: EmiPayInput): Promise<Emi> {
+  const v = emiPaySchema.parse(input);
+  let expenseId: string | null = null;
+  if (v.record) {
+    const categoryId = v.categoryId ?? emi.categoryId;
+    if (!categoryId) throw new ApiRequestError(400, "Pick where to record it.");
+    const [ex] = await createExpenses([
+      { categoryId, particular: emiExpenseTitle(emi, v.month), amount: v.amount ?? emi.amount, expenseDate: v.paidOn, sourceType: v.sourceType, bankName: v.bankName },
+    ]);
+    expenseId = ex.id;
+  }
+  try {
+    const saved = await api<Emi>(`/api/emis/${emi.id}/pay`, { method: "POST", json: { month: v.month, paidOn: v.paidOn, record: false, expenseId } });
+    return { ...saved, ...emiSecret(emi) };
+  } catch (e) {
+    if (expenseId) await api("/api/expenses", { method: "DELETE", json: { ids: [expenseId] } }).catch(() => {});
+    throw e;
+  }
+}
+
+/* Credit Book ----------------------------------------------------- */
+
+export async function saveParty({ id, ...input }: PartyInput & { id?: string }): Promise<Party> {
+  const key = requireKey();
+  const v = partyInputSchema.parse(input);
+  const rowId = id ?? newRecordId();
+  const secret = partySecret({ name: v.name, phone: v.phone ?? null, note: v.note ?? null });
+  const body = { id: rowId, book: v.book, enc: await sealParty(key, rowId, secret) };
+  const saved = id ? await api<Party>(`/api/parties/${id}`, { method: "PATCH", json: body }) : await api<Party>("/api/parties", { method: "POST", json: body });
+  return { ...saved, ...secret };
+}
+
+/**
+ * A payment added to an account is made here first (sealed): money received
+ * for "To collect", an expense for "To pay". Then the entry is sealed and linked.
+ */
+export async function addPartyEntry(data: PlainData, party: Pick<Party, "id" | "book" | "name">, input: PartyEntryInput): Promise<string> {
+  const key = requireKey();
+  const v = partyEntryInputSchema.parse(input);
+  let cashEntryId: string | null = null;
+  let expenseId: string | null = null;
+  if (v.addTo && v.kind === "PAYMENT") {
+    if (party.book === "IN") {
+      const c = await saveCash({
+        title: `Payment from ${party.name}`.slice(0, 60),
+        amount: v.amount,
+        startDate: v.date,
+        endDate: periodEndFor(data.cash, v.date),
+        note: v.note,
+        sourceType: v.addTo.sourceType,
+        bankName: v.addTo.bankName,
+      });
+      cashEntryId = c.id;
+    } else {
+      if (!v.addTo.categoryId) throw new ApiRequestError(400, "Pick the ledger to record this payment in.");
+      const [ex] = await createExpenses([
+        { categoryId: v.addTo.categoryId, particular: `Paid ${party.name}`.slice(0, 120), amount: v.amount, expenseDate: v.date, sourceType: v.addTo.sourceType, bankName: v.addTo.bankName, notes: v.note },
+      ]);
+      expenseId = ex.id;
+    }
+  }
+  const rowId = newRecordId();
+  try {
+    await api(`/api/parties/${party.id}/entries`, {
+      method: "POST",
+      json: { id: rowId, kind: v.kind, date: v.date, cashEntryId, expenseId, enc: await sealPartyEntry(key, rowId, partyEntrySecret({ amount: v.amount, note: v.note ?? null })) },
+    });
+    return rowId;
+  } catch (e) {
+    if (cashEntryId) await api(`/api/cash/${cashEntryId}`, { method: "DELETE" }).catch(() => {});
+    if (expenseId) await api("/api/expenses", { method: "DELETE", json: { ids: [expenseId] } }).catch(() => {});
+    throw e;
+  }
 }

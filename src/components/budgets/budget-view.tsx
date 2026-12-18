@@ -20,6 +20,7 @@ import { errorMessage } from "@/lib/api-client";
 import { budgetHeadline, fmtPct, STATUS, StatusChip, TONE, TipIcon, useBudgetOverview } from "./budget-ui";
 import { HistoryChart, MonthlyOverviewChart, OverviewChart } from "./budget-charts";
 import { TodayCard, todayItems } from "./budget-today";
+import { EmiSection } from "@/components/emis/emi-ui";
 import { BudgetIconTile, budgetHue, HealthGauge, Ring, StayOnTrack } from "./budget-visuals";
 
 type Filter = "all" | "attention" | BudgetStatus;
@@ -105,6 +106,7 @@ export function BudgetView() {
           />
         </Card>
         {overview.suggestions.length > 0 && <SuggestionsCard overview={overview} className="mt-5" />}
+        {isCurrent && <EmiSection className="mt-5" />}
       </>
     );
   }
@@ -121,6 +123,9 @@ export function BudgetView() {
 
       {/* Today: what each budget allows today */}
       {isCurrent && <TodayCard overview={overview} highlight={fromLink} className="mt-4 sm:mt-5 lg:mt-6" />}
+
+      {/* EMIs & bills: fixed monthly payments, with reminders */}
+      {isCurrent && <EmiSection className="mt-4 sm:mt-5 lg:mt-6" />}
 
       {/* 2. Every budget, side by side */}
       <BudgetList

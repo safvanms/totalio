@@ -7,6 +7,7 @@ import { BellRing, Fingerprint } from "lucide-react-native";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, Icon, Select, Separator, Switch, Text, toast } from "~/components/ui";
 import { getNotificationPrefs, registerForPush, saveNotificationPrefs, type NotificationPrefs } from "~/lib/notifications";
 import { useTheme } from "~/lib/theme";
+import { rescheduleEmiReminders } from "~/features/emis/emi-notifications";
 import { biometricSupport, useLock } from "~/stores/lock-store";
 
 /* Phone-only settings (the website has no equivalent): notifications and the app lock. */
@@ -51,6 +52,7 @@ export function NotificationsSection() {
     setPrefs(next);
     try {
       await saveNotificationPrefs(next);
+      if (patch.emi !== undefined) await rescheduleEmiReminders();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't save the notification settings.");
     }
@@ -59,6 +61,7 @@ export function NotificationsSection() {
   const enable = async () => {
     const ok = await registerForPush(true);
     await check();
+    void rescheduleEmiReminders();
     if (!ok) {
       const p = await Notifications.getPermissionsAsync().catch(() => null);
       if (p && !p.granted && !p.canAskAgain) void Linking.openSettings();
@@ -116,6 +119,16 @@ export function NotificationsSection() {
             {`Change time (${timeText(prefs.daily)})`}
           </Button>
         ) : null}
+        <Separator />
+        <ToggleRow
+          label="EMI & bill reminders"
+          description="A reminder each morning before an EMI or bill is due, until you mark it paid"
+          checked={prefs.emi}
+          onChange={(v) => {
+            if (v && granted === false) void enable();
+            void update({ emi: v });
+          }}
+        />
       </CardContent>
       <Dialog
         open={!!iosPicker}

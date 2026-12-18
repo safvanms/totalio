@@ -30,9 +30,19 @@ import {
   sealCategory,
   sealExpense,
   sealLoan,
+  emiSecret,
+  partySecret,
+  partyEntrySecret,
+  sealEmi,
+  sealParty,
+  sealPartyEntry,
   type PlainData,
   type RawVaultData,
 } from "./records";
+
+type Kind = "categories" | "expenses" | "cash" | "loans" | "budgets" | "emis" | "parties" | "partyEntries";
+const emptyBody = <T>(): Record<Kind, T[]> => ({ categories: [], expenses: [], cash: [], loans: [], budgets: [], emis: [], parties: [], partyEntries: [] });
+const allEntries = (raw: RawVaultData) => (raw.parties ?? []).flatMap((p) => p.entries);
 
 export const VAULT_DATA_KEY = ["vault-data"] as const;
 
@@ -160,14 +170,17 @@ async function runEncryption(onProgress?: (done: number, total: number) => void)
       cash: raw.cash.filter((r) => !r.enc),
       loans: raw.loans.filter((r) => !r.enc),
       budgets: (raw.budgets ?? []).filter((r) => !r.enc),
+      emis: (raw.emis ?? []).filter((r) => !r.enc),
+      parties: (raw.parties ?? []).filter((r) => !r.enc),
+      partyEntries: allEntries(raw).filter((r) => !r.enc),
     };
-    const left = plain.categories.length + plain.expenses.length + plain.cash.length + plain.loans.length + plain.budgets.length;
+    const left = Object.values(plain).reduce((n, l) => n + l.length, 0);
     if (!left) break;
     if (round === 0) total = left;
     else total = done + left;
     onProgress?.(done, total);
 
-    const queue: { kind: "categories" | "expenses" | "cash" | "loans" | "budgets"; item: () => Promise<Item> }[] = [
+    const queue: { kind: Kind; item: () => Promise<Item> }[] = [
       ...plain.categories.map((c) => ({
         kind: "categories" as const,
         item: async () => {
@@ -203,12 +216,33 @@ async function runEncryption(onProgress?: (done: number, total: number) => void)
           return { id: b.id, updatedAt: b.updatedAt, enc: await sealChecked(key, "budget", b.id, s, () => sealBudget(key, b.id, s)) };
         },
       })),
+      ...plain.emis.map((e) => ({
+        kind: "emis" as const,
+        item: async () => {
+          const s = emiSecret(e);
+          return { id: e.id, updatedAt: e.updatedAt, enc: await sealChecked(key, "emi", e.id, s, () => sealEmi(key, e.id, s)) };
+        },
+      })),
+      ...plain.parties.map((p) => ({
+        kind: "parties" as const,
+        item: async () => {
+          const s = partySecret(p);
+          return { id: p.id, updatedAt: p.updatedAt, enc: await sealChecked(key, "party", p.id, s, () => sealParty(key, p.id, s)) };
+        },
+      })),
+      ...plain.partyEntries.map((e) => ({
+        kind: "partyEntries" as const,
+        item: async () => {
+          const s = partyEntrySecret(e);
+          return { id: e.id, updatedAt: e.updatedAt, enc: await sealChecked(key, "partyEntry", e.id, s, () => sealPartyEntry(key, e.id, s)) };
+        },
+      })),
     ];
 
     let changed = 0;
     for (let i = 0; i < queue.length; i += BATCH) {
       const part = queue.slice(i, i + BATCH);
-      const body: Record<string, Item[]> = { categories: [], expenses: [], cash: [], loans: [], budgets: [] };
+      const body = emptyBody<Item>();
       for (const q of part) body[q.kind].push(await q.item());
       const r = await api<{ encrypted: number; remaining: number }>("/api/vault/migrate", { method: "POST", json: body });
       changed += r.encrypted;
@@ -256,12 +290,15 @@ async function runDecryption(onProgress?: (done: number, total: number) => void)
       cash: raw.cash.filter((r) => r.enc),
       loans: raw.loans.filter((r) => r.enc),
       budgets: (raw.budgets ?? []).filter((r) => r.enc),
+      emis: (raw.emis ?? []).filter((r) => r.enc),
+      parties: (raw.parties ?? []).filter((r) => r.enc),
+      partyEntries: allEntries(raw).filter((r) => r.enc),
     };
-    const left = sealed.categories.length + sealed.expenses.length + sealed.cash.length + sealed.loans.length + sealed.budgets.length;
+    const left = Object.values(sealed).reduce((n, l) => n + l.length, 0);
     total = done + left;
     onProgress?.(done, total);
 
-    const queue: { kind: "categories" | "expenses" | "cash" | "loans" | "budgets"; item: () => Promise<object> }[] = [
+    const queue: { kind: Kind; item: () => Promise<object> }[] = [
       ...sealed.categories.map((c) => ({
         kind: "categories" as const,
         item: async () => ({ id: c.id, enc: c.enc, ...(await decryptRecord<ReturnType<typeof categorySecret>>(key, "category", c.id, c.enc!)) }),
@@ -282,12 +319,24 @@ async function runDecryption(onProgress?: (done: number, total: number) => void)
         kind: "budgets" as const,
         item: async () => ({ id: b.id, enc: b.enc, ...budgetSecret(await decryptRecord<ReturnType<typeof budgetSecret>>(key, "budget", b.id, b.enc!)) }),
       })),
+      ...sealed.emis.map((e) => ({
+        kind: "emis" as const,
+        item: async () => ({ id: e.id, enc: e.enc, ...emiSecret(await decryptRecord<ReturnType<typeof emiSecret>>(key, "emi", e.id, e.enc!)) }),
+      })),
+      ...sealed.parties.map((p) => ({
+        kind: "parties" as const,
+        item: async () => ({ id: p.id, enc: p.enc, ...partySecret(await decryptRecord<ReturnType<typeof partySecret>>(key, "party", p.id, p.enc!)) }),
+      })),
+      ...sealed.partyEntries.map((e) => ({
+        kind: "partyEntries" as const,
+        item: async () => ({ id: e.id, enc: e.enc, ...partyEntrySecret(await decryptRecord<ReturnType<typeof partyEntrySecret>>(key, "partyEntry", e.id, e.enc!)) }),
+      })),
     ];
 
     let changed = 0;
     // An empty account still makes one call, so the server can remove the vault.
     for (let i = 0; i === 0 || i < queue.length; i += BATCH) {
-      const body: Record<string, object[]> = { categories: [], expenses: [], cash: [], loans: [], budgets: [] };
+      const body = emptyBody<object>();
       for (const q of queue.slice(i, i + BATCH)) body[q.kind].push(await q.item());
       const r = await api<{ decrypted: number; remaining: number; done: boolean }>("/api/vault/decrypt", { method: "POST", json: body });
       changed += r.decrypted;

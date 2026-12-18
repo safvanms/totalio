@@ -36,6 +36,7 @@ import { SpendingHeatmap } from "./spending-heatmap";
 import { CashInHandCard, OverspentCard, useCashPosition } from "./cash-card";
 import { EarlierEntriesHint } from "./earlier-entries";
 import { LoanSummaryCards } from "./loan-cards";
+import { EmiReminders } from "~/features/emis/emi-ui";
 
 /* The website's src/components/dashboard/dashboard-view.tsx, laid out as on a phone. */
 
@@ -182,6 +183,9 @@ export function DashboardScreen() {
   return (
     <Screen>
       {header}
+
+      {/* EMIs & bills due soon (✕ hides one until tomorrow) */}
+      <EmiReminders className="mb-4" />
 
       {/* Summary */}
       <View className="gap-3" accessibilityLabel="Summary">

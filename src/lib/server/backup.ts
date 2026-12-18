@@ -479,5 +479,8 @@ export async function clearAll(db: PrismaClient, userId: string) {
     await deleteUserData(tx, userId, { loans: true });
     // Category budgets already went with their categories; this also removes the overall budget.
     await tx.budget.deleteMany({ where: { userId } });
+    // EMIs & bills and the Credit Book (payments and entries go with them).
+    await tx.emi.deleteMany({ where: { userId } });
+    await tx.party.deleteMany({ where: { userId } });
   });
 }

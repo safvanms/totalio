@@ -5,7 +5,7 @@
  * dates (for the 13-month retention and date filters), category codes,
  * colours, icons, type and formula structure, and borrowed/lent type.
  */
-import type { Budget, CashEntry, Category, Expense, LoanEntry } from "@/lib/types";
+import type { Budget, CashEntry, Category, Emi, Expense, LoanEntry, Party, PartyEntry } from "@/lib/types";
 import { fromMinor, toMinor } from "@/lib/money";
 import { normalizeSource, type SourceType } from "@/lib/sources";
 import { decryptRecord, encryptRecord, isSealed, type RecordKind } from "./crypto";
@@ -39,6 +39,25 @@ export interface BudgetSecret {
   amount: number;
   note: string | null;
 }
+export interface EmiSecret {
+  name: string;
+  amount: number;
+  note: string | null;
+  sourceType: SourceType;
+  bankName: string | null;
+}
+export interface PartySecret {
+  name: string;
+  phone: string | null;
+  note: string | null;
+}
+export interface PartyEntrySecret {
+  amount: number;
+  note: string | null;
+}
+
+/** A person as /api/vault/data sends them: their entries sealed one by one. */
+export type SealedParty = Sealed<Omit<Party, "entries">> & { entries: Sealed<PartyEntry>[] };
 
 /** Rows as /api/vault/data sends them: plain fields (placeholders once encrypted) plus `enc`. */
 export type Sealed<T> = T & { enc: string | null };
@@ -49,6 +68,10 @@ export interface RawVaultData {
   loans: Sealed<LoanEntry>[];
   /** Missing from servers older than the Budgets feature */
   budgets?: Sealed<Budget>[];
+  /** Missing from servers older than EMIs & bills */
+  emis?: Sealed<Emi>[];
+  /** Missing from servers older than the Credit Book */
+  parties?: SealedParty[];
 }
 export interface PlainData {
   categories: Category[];
@@ -56,6 +79,8 @@ export interface PlainData {
   cash: CashEntry[];
   loans: LoanEntry[];
   budgets: Budget[];
+  emis: Emi[];
+  parties: Party[];
 }
 
 export const expenseSecret = (e: Pick<Expense, "particular" | "amount" | "description" | "notes" | "sourceType" | "bankName">): ExpenseSecret => ({
@@ -85,6 +110,17 @@ export const sealCash = (key: CryptoKey, id: string, s: CashSecret) => encryptRe
 export const sealLoan = (key: CryptoKey, id: string, s: LoanSecret) => encryptRecord(key, "loan", id, s);
 export const budgetSecret = (b: Pick<Budget, "amount" | "note">): BudgetSecret => ({ amount: b.amount, note: b.note ?? null });
 export const sealBudget = (key: CryptoKey, id: string, s: BudgetSecret) => encryptRecord(key, "budget", id, s);
+export const emiSecret = (e: Pick<Emi, "name" | "amount" | "note" | "sourceType" | "bankName">): EmiSecret => ({
+  name: e.name,
+  amount: e.amount,
+  note: e.note ?? null,
+  ...normalizeSource(e.sourceType, e.bankName),
+});
+export const sealEmi = (key: CryptoKey, id: string, s: EmiSecret) => encryptRecord(key, "emi", id, s);
+export const partySecret = (p: Pick<Party, "name" | "phone" | "note">): PartySecret => ({ name: p.name, phone: p.phone ?? null, note: p.note ?? null });
+export const sealParty = (key: CryptoKey, id: string, s: PartySecret) => encryptRecord(key, "party", id, s);
+export const partyEntrySecret = (e: Pick<PartyEntry, "amount" | "note">): PartyEntrySecret => ({ amount: e.amount, note: e.note ?? null });
+export const sealPartyEntry = (key: CryptoKey, id: string, s: PartyEntrySecret) => encryptRecord(key, "partyEntry", id, s);
 
 /** Outstanding / settled, worked out the same way the server does for plain rows. */
 export function withLoanTotals(l: LoanEntry): LoanEntry {
@@ -101,7 +137,7 @@ async function open<T>(key: CryptoKey, kind: RecordKind, row: { id: string; enc:
 /** Rows not encrypted yet (while the first encryption runs) are used as they are. */
 export async function decryptAll(key: CryptoKey, raw: RawVaultData): Promise<PlainData> {
   const strip = <T extends { enc: string | null }>({ enc: _enc, ...rest }: T) => rest;
-  const [categories, expenses, cash, loans, budgets] = await Promise.all([
+  const [categories, expenses, cash, loans, budgets, emis, parties] = await Promise.all([
     Promise.all(raw.categories.map(async (c) => ({ ...strip(c), ...(await open<CategorySecret>(key, "category", c)) }) as Category)),
     Promise.all(raw.expenses.map(async (e) => ({ ...strip(e), ...(await open<ExpenseSecret>(key, "expense", e)) }) as Expense)),
     Promise.all(raw.cash.map(async (c) => ({ ...strip(c), ...(await open<CashSecret>(key, "cash", c)) }) as CashEntry)),
@@ -112,6 +148,13 @@ export async function decryptAll(key: CryptoKey, raw: RawVaultData): Promise<Pla
       }),
     ),
     Promise.all((raw.budgets ?? []).map(async (b) => ({ ...strip(b), ...(await open<BudgetSecret>(key, "budget", b)) }) as Budget)),
+    Promise.all((raw.emis ?? []).map(async (e) => ({ ...strip(e), ...(await open<EmiSecret>(key, "emi", e)) }) as Emi)),
+    Promise.all(
+      (raw.parties ?? []).map(async (p) => {
+        const entries = await Promise.all(p.entries.map(async (e) => ({ ...strip(e), ...(await open<PartyEntrySecret>(key, "partyEntry", e)) }) as PartyEntry));
+        return { ...strip(p), ...(await open<PartySecret>(key, "party", p)), entries } as Party;
+      }),
+    ),
   ]);
-  return { categories, expenses, cash, loans, budgets };
+  return { categories, expenses, cash, loans, budgets, emis, parties };
 }

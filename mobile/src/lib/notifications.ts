@@ -11,7 +11,8 @@ import { kv, KEYS } from "./storage";
  *  - push from the server (Expo push → APNs/FCM): budget alerts, plan reminders,
  *    payment confirmations. The device token is registered with POST /api/devices
  *    after sign-in and removed on sign-out.
- *  - a local daily reminder to log expenses (scheduled on the phone, works offline).
+ *  - a local daily reminder to log expenses (scheduled on the phone, works offline);
+ *  - local EMI & bill reminders before each due date (features/emis/emi-notifications.ts).
  * Tapping a notification opens data.url (e.g. "/budgets").
  */
 
@@ -19,8 +20,13 @@ export type PushPrefs = { budget: boolean; plan: boolean; account: boolean };
 export interface NotificationPrefs extends PushPrefs {
   /** Daily "log today's spending" reminder at hour:minute, or null when off */
   daily: { hour: number; minute: number } | null;
+  /** Local reminders before each EMI or bill due date (scheduled on the phone) */
+  emi: boolean;
 }
-export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { budget: true, plan: true, account: true, daily: null };
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { budget: true, plan: true, account: true, daily: null, emi: true };
+
+/** Android channel for the EMI & bill reminders. */
+export const EMI_CHANNEL = "emis";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
@@ -34,6 +40,8 @@ export async function ensureChannels() {
     Notifications.setNotificationChannelAsync("plan", { name: "Plan & payments", importance: Notifications.AndroidImportance.DEFAULT }),
     Notifications.setNotificationChannelAsync("account", { name: "Account", importance: Notifications.AndroidImportance.DEFAULT }),
     Notifications.setNotificationChannelAsync("reminders", { name: "Daily reminder", importance: Notifications.AndroidImportance.DEFAULT }),
+    // eslint-disable-next-line import/namespace -- same false positive as the lines above (the enum exists; tsc checks it)
+    Notifications.setNotificationChannelAsync(EMI_CHANNEL, { name: "EMI & bill reminders", importance: Notifications.AndroidImportance.HIGH, lightColor: "#F59E0B" }),
   ]);
 }
 
@@ -54,7 +62,7 @@ export async function registerForPush(ask = false): Promise<boolean> {
     await ensureChannels();
     if (!(await permissionGranted(ask))) return false;
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
-    const { daily: _daily, ...prefs } = getNotificationPrefs();
+    const { daily: _daily, emi: _emi, ...prefs } = getNotificationPrefs();
     await api("/api/devices", { method: "POST", json: { token, platform: Platform.OS === "ios" ? "ios" : "android", appVersion: APP_VERSION, prefs } });
     kv.set(KEYS.pushToken, token);
     return true;

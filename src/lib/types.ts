@@ -149,3 +149,77 @@ export interface LoanEntry {
   createdAt: string;
   updatedAt: string;
 }
+
+/* EMIs & monthly bills ---------------------------------------------------- */
+
+export type EmiKind = "EMI" | "BILL";
+
+/** One instalment marked paid. */
+export interface EmiPayment {
+  id: string;
+  /** "YYYY-MM" */
+  month: string;
+  /** YYYY-MM-DD */
+  paidOn: string;
+  /** The expense recorded for it, if any */
+  expenseId: string | null;
+  createdAt: string;
+}
+
+/** A fixed monthly payment: an EMI (ends after endMonth) or a monthly bill (no end). */
+export interface Emi {
+  id: string;
+  kind: EmiKind;
+  name: string;
+  amount: number;
+  /** First instalment, "YYYY-MM" */
+  startMonth: string;
+  /** Last instalment, "YYYY-MM"; null for monthly bills */
+  endMonth: string | null;
+  /** 1–31 (the month's last day when the month is shorter) */
+  dueDay: number;
+  /** Remind this many days before the due date */
+  remindDays: number;
+  categoryId: string | null;
+  sourceType: "CASH" | "BANK";
+  bankName: string | null;
+  note: string | null;
+  /** Finished early: no more reminders */
+  closedAt: string | null;
+  payments: EmiPayment[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* Credit Book (Totalio Business) ---------------------------- */
+
+/** "IN": they pay you (customers). "OUT": you pay them (suppliers). */
+export type PartyBook = "IN" | "OUT";
+/** "CREDIT" raises what is owed; "PAYMENT" lowers it. */
+export type PartyEntryKind = "CREDIT" | "PAYMENT";
+
+export interface PartyEntry {
+  id: string;
+  partyId: string;
+  kind: PartyEntryKind;
+  amount: number;
+  /** YYYY-MM-DD */
+  date: string;
+  note: string | null;
+  /** Set when a payment was also added to an account */
+  cashEntryId: string | null;
+  expenseId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Party {
+  id: string;
+  book: PartyBook;
+  name: string;
+  phone: string | null;
+  note: string | null;
+  entries: PartyEntry[];
+  createdAt: string;
+  updatedAt: string;
+}

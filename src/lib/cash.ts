@@ -247,3 +247,15 @@ export function fundsShortfalls(
   }
   return out;
 }
+
+/**
+ * Last day a payment received on `date` should count for: the end of the
+ * period already covering that date, else the end of that month.
+ */
+export function periodEndFor(entries: Entry[], date: string): string {
+  const w = activeCashWindow(entries, date);
+  if (w && w.to >= date) return w.to;
+  const [y, m] = date.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${date.slice(0, 7)}-${String(last).padStart(2, "0")}`;
+}

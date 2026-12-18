@@ -318,3 +318,80 @@ export const resetPasswordSchema = z.object({
   token: z.string().min(20, "This reset link is incomplete.").max(200),
   newPassword: newPasswordSchema,
 });
+
+/* EMIs & monthly bills ------------------------------------------------------ */
+
+export const monthKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Pick a month");
+
+export const emiInputSchema = z
+  .object({
+    kind: z.enum(["EMI", "BILL"]).default("EMI"),
+    name: z.string().trim().min(1, "Give it a name, e.g. Bike loan").max(60, "Keep it under 60 characters"),
+    amount: amountSchema,
+    startMonth: monthKeySchema,
+    /** Last instalment; required for EMIs, ignored for bills */
+    endMonth: z.union([monthKeySchema, z.literal(""), z.null()]).optional().transform((v) => (v ? v : null)),
+    dueDay: z.coerce.number({ invalid_type_error: "Pick a day" }).int().min(1, "Pick a day from 1 to 31").max(31, "Pick a day from 1 to 31"),
+    remindDays: z.coerce.number().int().min(0, "0 to 15 days").max(15, "0 to 15 days").default(5),
+    categoryId: z.union([z.string().min(1), z.literal(""), z.null()]).optional().transform((v) => (v ? v : null)),
+    sourceType: sourceTypeSchema.optional().default("CASH"),
+    bankName: bankNameSchema,
+    note: optionalText(500),
+    closed: z.boolean().optional().default(false),
+  })
+  .refine((v) => v.kind === "BILL" || !!v.endMonth, { message: "How many months are left?", path: ["endMonth"] })
+  .refine((v) => v.kind === "BILL" || !v.endMonth || v.endMonth >= v.startMonth, { message: "The last month can't be before the first", path: ["endMonth"] });
+export type EmiInput = z.input<typeof emiInputSchema>;
+export type EmiValues = z.output<typeof emiInputSchema>;
+
+/**
+ * Marking an instalment paid. With `record`, an expense is added for it
+ * (amount, ledger, account); otherwise it is only ticked off. Encrypted
+ * accounts add the expense themselves and send its id as `expenseId`.
+ */
+export const emiPaySchema = z.object({
+  month: monthKeySchema,
+  paidOn: dateKeySchema,
+  record: z.boolean().default(true),
+  amount: amountSchema.optional(),
+  categoryId: z.string().min(1).optional().nullable(),
+  sourceType: sourceTypeSchema.optional().default("CASH"),
+  bankName: bankNameSchema,
+  expenseId: z.string().min(1).max(64).optional().nullable(),
+});
+export type EmiPayInput = z.input<typeof emiPaySchema>;
+
+/* Credit Book --------------------------------------------------- */
+
+export const partyInputSchema = z.object({
+  book: z.enum(["IN", "OUT"]),
+  name: z.string().trim().min(1, "Enter a name").max(60, "Keep it under 60 characters"),
+  phone: z
+    .string()
+    .trim()
+    .max(20, "That number is too long")
+    .regex(/^[+\d][\d\s-]*$/, "Use digits only, e.g. 98470 12345")
+    .optional()
+    .nullable()
+    .or(z.literal(""))
+    .transform((v) => (v ? v : null)),
+  note: optionalText(300),
+});
+export type PartyInput = z.input<typeof partyInputSchema>;
+
+/**
+ * One line in a person's account. A PAYMENT can also go into an account
+ * (`addTo`): "To collect" adds it as money received, "To pay" records it as an
+ * expense in `categoryId`. Encrypted accounts make that row themselves and
+ * send its id (cashEntryId / expenseId).
+ */
+export const partyEntryInputSchema = z.object({
+  kind: z.enum(["CREDIT", "PAYMENT"]),
+  amount: amountSchema,
+  date: dateKeySchema,
+  note: optionalText(300),
+  addTo: z.object({ sourceType: sourceTypeSchema, bankName: bankNameSchema, categoryId: z.string().min(1).optional().nullable() }).optional().nullable(),
+  cashEntryId: z.string().min(1).max(64).optional().nullable(),
+  expenseId: z.string().min(1).max(64).optional().nullable(),
+});
+export type PartyEntryInput = z.input<typeof partyEntryInputSchema>;

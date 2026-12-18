@@ -7,6 +7,7 @@ import { flushOutbox, pendingCount } from "./outbox";
 import { on } from "./events";
 import { queryClient } from "./query-client";
 import { KEYS, secure } from "./storage";
+import { rescheduleEmiReminders } from "~/features/emis/emi-notifications";
 
 /*
  * Keeping the phone and the server in step:
@@ -19,7 +20,7 @@ import { KEYS, secure } from "./storage";
 export const SYNC_TASK = "totalio-background-sync";
 
 /** Queries worth refreshing in the background (cheap, and what the first screens show). */
-const BACKGROUND_KEYS = [["categories"], ["settings"], ["billing"], ["cash"], ["budgets"], ["loans"], ["points"]];
+const BACKGROUND_KEYS = [["categories"], ["settings"], ["billing"], ["cash"], ["budgets"], ["loans"], ["points"], ["emis"], ["parties"]];
 
 async function syncOnce(): Promise<boolean> {
   if (!getApiToken()) {
@@ -31,6 +32,8 @@ async function syncOnce(): Promise<boolean> {
   await flushOutbox();
   await Promise.all(BACKGROUND_KEYS.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "all" }).catch(() => {})));
   if (before) await queryClient.invalidateQueries();
+  // Keep the EMI & bill reminders rolling forward even when the app isn't opened.
+  await rescheduleEmiReminders();
   return true;
 }
 

@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiRequestError, errorMessage, qs } from "@/lib/api-client";
-import type { BankChangeInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
-import type { Budget, CashEntry, Category, DateRange, Expense, ExpensePoint, LoanEntry, Paginated, Settings } from "@/lib/types";
+import type { BankChangeInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput } from "@/lib/validation";
+import type { Budget, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Settings } from "@/lib/types";
 import { useUiStore } from "@/stores/ui-store";
 import { requireKey, vaultOn } from "@/stores/vault-store";
 import { loadPlainData, VAULT_DATA_KEY } from "@/lib/vault/client";
@@ -109,6 +109,8 @@ export const keys = {
   cash: ["cash"] as const,
   loans: ["loans"] as const,
   budgets: ["budgets"] as const,
+  emis: ["emis"] as const,
+  parties: ["parties"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -222,6 +224,10 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: ["expense"] }),
       // New entries count toward the free plan.
       qc.invalidateQueries({ queryKey: ["billing"] }),
+      // EMI payments and book entries link to expenses and money entries.
+      qc.invalidateQueries({ queryKey: ["emis"] }),
+      qc.invalidateQueries({ queryKey: ["parties"] }),
+      qc.invalidateQueries({ queryKey: ["cash"] }),
     ]);
 }
 
@@ -507,3 +513,157 @@ export async function fetchExpenseRows(q: ExpenseQuery): Promise<Expense[]> {
 }
 
 export type { PlainData };
+
+/* EMIs & bills -------------------------------------------------------- */
+
+export function useEmis() {
+  const qc = useQueryClient();
+  return hydrationSafe(
+    useQuery({
+      queryKey: keys.emis,
+      queryFn: async () => (vaultOn() ? (await plainData(qc)).emis : api<Emi[]>("/api/emis")),
+    }),
+  );
+}
+
+/** Puts a saved EMI into the cached list straight away; the refresh confirms it. */
+function patchEmi(qc: QueryClient, saved: Emi) {
+  qc.setQueryData<Emi[]>(keys.emis, (list) => (list ? [...list.filter((e) => e.id !== saved.id), saved] : list));
+}
+
+export function useSaveEmi() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: EmiInput & { id?: string }) =>
+      vaultOn()
+        ? sealed.saveEmi({ id, ...input })
+        : id
+          ? api<Emi>(`/api/emis/${id}`, { method: "PATCH", json: input })
+          : api<Emi>("/api/emis", { method: "POST", json: input }),
+    onSuccess: (saved) => {
+      patchEmi(qc, saved);
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.emis })]);
+    },
+  });
+}
+
+export function useDeleteEmi() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/emis/${id}`, { method: "DELETE" }).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<Emi[]>(keys.emis, (list) => list?.filter((e) => e.id !== id));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.emis })]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/** Marks an instalment paid; with `record`, its expense is added too (so balances and budgets update). */
+export function usePayEmi() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: ({ emi, input }: { emi: Emi; input: EmiPayInput }) =>
+      vaultOn() ? sealed.payEmi(emi, input) : api<Emi>(`/api/emis/${emi.id}/pay`, { method: "POST", json: input }),
+    onSuccess: (saved, { input }) => {
+      patchEmi(qc, saved);
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.emis }), input.record !== false ? invalidate() : null]);
+    },
+  });
+}
+
+export function useUnpayEmi() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: ({ emi, month, removeExpense }: { emi: Emi; month: string; removeExpense: boolean }) =>
+      api<Emi>(`/api/emis/${emi.id}/pay${qs({ month, expense: removeExpense ? "1" : undefined })}`, { method: "DELETE" }).then((saved) =>
+        vaultOn() ? { ...saved, name: emi.name, amount: emi.amount, note: emi.note, sourceType: emi.sourceType, bankName: emi.bankName } : saved,
+      ),
+    onSuccess: (saved, { removeExpense }) => {
+      patchEmi(qc, saved);
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.emis }), removeExpense ? invalidate() : null]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Credit Book (Totalio Business) ---------------------------- */
+
+export function useParties(opts: { enabled?: boolean } = {}) {
+  const qc = useQueryClient();
+  return hydrationSafe(
+    useQuery({
+      queryKey: keys.parties,
+      enabled: opts.enabled ?? true,
+      queryFn: async () => (vaultOn() ? (await plainData(qc)).parties : api<Party[]>("/api/parties")),
+    }),
+  );
+}
+
+function patchParty(qc: QueryClient, saved: Party) {
+  qc.setQueryData<Party[]>(keys.parties, (list) => (list ? [...list.filter((p) => p.id !== saved.id), saved] : list));
+}
+
+export function useSaveParty() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: PartyInput & { id?: string }) =>
+      vaultOn()
+        ? sealed.saveParty({ id, ...input })
+        : id
+          ? api<Party>(`/api/parties/${id}`, { method: "PATCH", json: input })
+          : api<Party>("/api/parties", { method: "POST", json: input }),
+    onSuccess: (saved) => {
+      // Encrypted saves come back without the (sealed) entries: keep the ones already shown.
+      const old = qc.getQueryData<Party[]>(keys.parties)?.find((p) => p.id === saved.id);
+      patchParty(qc, vaultOn() && old ? { ...saved, entries: old.entries } : saved);
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.parties })]);
+    },
+  });
+}
+
+export function useDeleteParty() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/parties/${id}`, { method: "DELETE" }).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<Party[]>(keys.parties, (list) => list?.filter((p) => p.id !== id));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.parties })]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/** Credit or a payment; a payment can also go into an account (money in, or an expense). Resolves to the new entry's id. */
+export function useAddPartyEntry() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: async ({ party, input }: { party: Party; input: PartyEntryInput }): Promise<string> => {
+      if (vaultOn()) return sealed.addPartyEntry(await plainData(qc), party, input);
+      const saved = await api<Party>(`/api/parties/${party.id}/entries`, { method: "POST", json: input });
+      patchParty(qc, saved);
+      const had = new Set(party.entries.map((e) => e.id));
+      return saved.entries.find((e) => !had.has(e.id))?.id ?? "";
+    },
+    onSuccess: (_r, { input }) => {
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.parties }), input.addTo ? invalidate() : null]);
+    },
+  });
+}
+
+export function useDeletePartyEntry() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: ({ id, keepLinked }: { id: string; keepLinked?: boolean }) =>
+      api<Party>(`/api/party-entries/${id}${keepLinked ? "?keep=1" : ""}`, { method: "DELETE" }).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<Party[]>(keys.parties, (list) => list?.map((p) => ({ ...p, entries: p.entries.filter((e) => e.id !== id) })));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.parties }), invalidate()]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}

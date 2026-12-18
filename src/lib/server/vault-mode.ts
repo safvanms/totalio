@@ -32,6 +32,9 @@ export const WIPED_CATEGORY = { name: "", description: null } as const;
 export const WIPED_CASH = { title: "", amount: 0, note: null, sourceType: "CASH", bankName: null } as const;
 export const WIPED_LOAN = { person: "", amount: 0, repaid: 0, note: null, settled: false } as const;
 export const WIPED_BUDGET = { amount: 0, note: null } as const;
+export const WIPED_EMI = { name: "", amount: 0, note: null, sourceType: "CASH", bankName: null } as const;
+export const WIPED_PARTY = { name: "", phone: null, note: null } as const;
+export const WIPED_PARTY_ENTRY = { amount: 0, note: null } as const;
 
 /** Old browser tabs (from before encryption was turned on) still send plain values. */
 export const needsEncryptedWrite = () =>
@@ -56,6 +59,17 @@ const LABELS: Record<string, string> = {
   "budget.create": "Set a budget",
   "budget.update": "Edited a budget",
   "budget.delete": "Deleted a budget",
+  "emi.create": "Added an EMI or bill",
+  "emi.update": "Edited an EMI or bill",
+  "emi.delete": "Deleted an EMI or bill",
+  "emi.pay": "Marked an EMI or bill paid",
+  "emi.unpay": "Undid an EMI or bill payment",
+  "party.create": "Added a person to the Credit Book",
+  "party.update": "Edited a person in the Credit Book",
+  "party.delete": "Deleted a person from the Credit Book",
+  "party.entry-create": "Added a Credit Book entry",
+  "party.entry-update": "Edited a Credit Book entry",
+  "party.entry-delete": "Deleted a Credit Book entry",
   "data.export": "Exported expenses",
   "data.restore": "Restored a data file (replaced all data)",
   "data.merge": "Imported a data file",
@@ -67,4 +81,4 @@ export function sealedSummary(action: string, extra?: string) {
 }
 
 /** Areas whose old audit lines held names and amounts (scrubbed when encryption is turned on). */
-export const SEALED_AUDIT_AREAS = ["expense", "category", "cash", "budget"];
+export const SEALED_AUDIT_AREAS = ["expense", "category", "cash", "budget", "emi", "party"];

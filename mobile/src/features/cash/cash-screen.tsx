@@ -5,7 +5,7 @@ import { Banknote, Crown, Landmark, MoreHorizontal, Pencil, Plus, Trash2 } from 
 import { Badge, Button, Card, CardDescription, CardHeader, CardTitle, Icon, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { EmptyState, ErrorState, PageHeader } from "~/components/shared/common";
 import { Screen } from "~/components/layout/screen";
-import { useDeleteCash } from "~/hooks/use-data";
+import { useDeleteCash, useLoans } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { usePaidAccess, usePlan } from "~/hooks/use-billing";
 import { cn, pluralize } from "~/lib/utils";
@@ -17,6 +17,8 @@ import type { CashEntry } from "@/lib/types";
 import { CashAmountCard, CashPeriodCard, OverspentCard, useCashPosition } from "./cash-summary";
 import { ActionSheet } from "./kit";
 import { LoansSection } from "./loans";
+import { MoneyBookLocked, MoneyBookSection } from "./money-book";
+import { useIsBusiness } from "~/hooks/use-terms";
 import { SourceBalancesCard } from "./source-balances";
 import { useSourceStyle } from "./source-style";
 
@@ -178,7 +180,7 @@ export function CashScreen() {
       )}
 
       <View onLayout={(e) => setLoansY(e.nativeEvent.layout.y)}>
-        <LoansSection className="mt-5" />
+        <BorrowOrBook />
       </View>
 
       <ActionSheet
@@ -195,5 +197,28 @@ export function CashScreen() {
         }
       />
     </Screen>
+  );
+}
+
+/**
+ * Business: the Credit Book takes the place of borrowing & lending (still shown below while it has entries).
+ * General: borrowing & lending, and the Credit Book shown locked.
+ */
+function BorrowOrBook() {
+  const business = useIsBusiness();
+  const loans = useLoans();
+  if (business) {
+    return (
+      <>
+        <MoneyBookSection className="mt-5" />
+        {(loans.data?.length ?? 0) > 0 && <LoansSection className="mt-5" />}
+      </>
+    );
+  }
+  return (
+    <>
+      <LoansSection className="mt-5" />
+      <MoneyBookLocked className="mt-5" />
+    </>
   );
 }

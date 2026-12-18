@@ -11,6 +11,7 @@ import { AppHeader } from "~/components/layout/app-header";
 import { GlobalDialogs } from "~/components/layout/global-dialogs";
 import { UpdateRequired, VaultNotice } from "~/components/layout/gates";
 import { Paywall } from "~/features/billing/paywall";
+import { useEmiReminderSync } from "~/features/emis/emi-notifications";
 
 /**
  * The signed-in app (the website's (app) layout + AppShell): plan lock → payment
@@ -24,6 +25,8 @@ export default function AppLayout() {
   const vault = useVaultStatus();
   const config = useMobileConfig();
   useBillingEvents();
+  // EMI & bill reminders on this phone (not for encrypted accounts, which open on the website).
+  useEmiReminderSync(!!user && !user.viaAdmin && !!vault.data && vault.data.state !== "encrypted");
 
   React.useEffect(() => {
     if (!user || user.viaAdmin) return;

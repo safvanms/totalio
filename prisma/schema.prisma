@@ -14,41 +14,41 @@ datasource db {
 // ---------------------------------------------------------------- accounts
 
 model User {
-  id           String    @id @default(cuid())
+  id               String    @id @default(cuid())
   /// Lower-cased, trimmed
-  email        String    @unique
-  name         String
+  email            String    @unique
+  name             String
   /// scrypt$N$r$p$salt$hash. Null for accounts that only sign in with Google/Apple.
-  passwordHash String?
+  passwordHash     String?
   /// Brute-force protection
-  failedLogins Int       @default(0)
-  lockedUntil  DateTime?
+  failedLogins     Int       @default(0)
+  lockedUntil      DateTime?
   /// Unused: admin access is a separate login now (ADMIN_USERNAME/ADMIN_PASSWORD).
   /// Kept so databases that already have it upgrade without a destructive migration.
-  isAdmin      Boolean   @default(false)
+  isAdmin          Boolean   @default(false)
   /// Suspended accounts can't sign in; their sessions are ended.
-  suspended    Boolean   @default(false)
-  lastLoginAt  DateTime?
+  suspended        Boolean   @default(false)
+  lastLoginAt      DateTime?
   /// Where the latest sign-in came from: IP address and approximate place (from the host's IP lookup)
   lastLoginIp      String?
   lastLoginCountry String?
   lastLoginRegion  String?
   lastLoginCity    String?
   /// Temporary sandbox account created by "Try the demo" (deleted on exit / after 24h)
-  isDemo       Boolean   @default(false)
+  isDemo           Boolean   @default(false)
   /// Paid plan: full access until this moment (1 year from each payment)
-  paidUntil    DateTime?
+  paidUntil        DateTime?
   /// When the free plan ended (20 days and 20 entries). Never cleared, so deleting entries can't restart it.
-  trialEndedAt DateTime?
+  trialEndedAt     DateTime?
   /// Expense entries ever added (deleting doesn't lower it)
-  expensesAdded Int      @default(0)
+  expensesAdded    Int       @default(0)
   /// Signed up with email + password and hasn't confirmed the email with a code yet.
   /// Defaults to false so accounts from before verification existed (and Google/Apple ones) count as verified.
-  emailPending  Boolean  @default(false)
+  emailPending     Boolean   @default(false)
   /// When the one-time "Take a demo" welcome prompt was shown and dismissed (null = not yet).
   demoPromptSeenAt DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   sessions       Session[]
   categories     Category[]
@@ -64,6 +64,10 @@ model User {
   vault          Vault?
   budgets        Budget[]
   pushDevices    PushDevice[]
+  emis           Emi[]
+  emiPayments    EmiPayment[]
+  parties        Party[]
+  partyEntries   PartyEntry[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -116,6 +120,7 @@ model Category {
 
   expenses   Expense[]
   budgets    Budget[]
+  emis       Emi[]
   /// Categories this (calculated) category references in its formula
   dependsOn  CategoryDependency[] @relation("DependentCategory")
   /// Calculated categories that reference this category
@@ -160,6 +165,9 @@ model Expense {
   enc         String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  emiPayments  EmiPayment[]
+  partyEntries PartyEntry[]
 
   @@index([userId, expenseDate])
   @@index([categoryId, expenseDate])
@@ -253,28 +261,30 @@ model AdminLoginFailure {
 /// Money added to "Cash in hand" for a period (salary, bonus, ...).
 /// Expenses dated within the period are deducted from it.
 model CashEntry {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String
   /// Major currency units, rounded to 2 decimals
-  amount    Float
+  amount     Float
   /// Where the money is kept: "CASH" (cash in hand) or "BANK". Rows from before this existed are cash in hand.
-  sourceType String  @default("CASH")
+  sourceType String   @default("CASH")
   /// Bank name when sourceType = "BANK" (optional, e.g. "SBI", "HDFC")
-  bankName  String?
+  bankName   String?
   /// Calendar dates stored as UTC midnight (inclusive)
-  startDate DateTime
-  endDate   DateTime
-  note      String?
+  startDate  DateTime
+  endDate    DateTime
+  note       String?
   /// Set on both halves of a transfer between accounts (contra entry), with the same value on each.
   /// The half the money leaves has a negative amount, the half it arrives in a positive one, so the pair adds up to 0.
   transferId String?
   /// End-to-end encrypted title, amount, note and money source (Totalio Business). When set, the plain columns above hold placeholders
   /// and only the account owner's browser can read the real values. Null = stored in plain text.
-  enc       String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  enc        String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  partyEntries PartyEntry[]
 
   @@index([userId, startDate])
   @@index([userId, endDate])
@@ -565,4 +575,111 @@ model AppWaitlist {
 
   @@index([ipHash, createdAt])
   @@index([createdAt])
+}
+
+/// A fixed monthly payment: an EMI (ends after its last month) or a monthly bill (rent, insurance…, no end).
+/// Each month from startMonth to endMonth is one instalment, due on dueDay (the month's last day when shorter).
+model Emi {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "EMI" | "BILL"
+  kind       String    @default("EMI")
+  name       String
+  /// Monthly amount, major currency units rounded to 2 decimals
+  amount     Float
+  /// First instalment, "YYYY-MM"
+  startMonth String
+  /// Last instalment, "YYYY-MM". Null for monthly bills (no end).
+  endMonth   String?
+  /// Day of the month it is due (1–31)
+  dueDay     Int
+  /// Remind this many days before the due date (0–15)
+  remindDays Int       @default(5)
+  /// Ledger/category the payment is recorded in when marked paid (null = ask)
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  /// Account it is usually paid from: "CASH" | "BANK" (+ bank name)
+  sourceType String    @default("CASH")
+  bankName   String?
+  note       String?
+  /// Finished early (closed or paid off): no more reminders
+  closedAt   DateTime?
+  /// End-to-end encrypted name, amount, note and money source (Totalio Business). When set, the plain columns above hold placeholders.
+  enc        String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  payments EmiPayment[]
+
+  @@index([userId])
+  @@index([categoryId])
+}
+
+/// One instalment marked paid. The amount lives on the linked expense (or is the EMI's amount when none was recorded).
+model EmiPayment {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emiId     String
+  emi       Emi      @relation(fields: [emiId], references: [id], onDelete: Cascade)
+  /// The instalment's month, "YYYY-MM"
+  month     String
+  /// Calendar date it was paid (UTC midnight)
+  paidOn    DateTime
+  /// The expense recorded for it (null: "already recorded" or not recorded)
+  expenseId String?
+  expense   Expense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@unique([emiId, month])
+  @@index([userId])
+}
+
+/// Money In / Money Out book (Totalio Business): a customer who owes you ("IN") or a supplier you owe ("OUT").
+model Party {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "IN" (they pay you) | "OUT" (you pay them)
+  book      String
+  name      String
+  phone     String?
+  note      String?
+  /// End-to-end encrypted name, phone and note (Totalio Business). When set, the plain columns above hold placeholders.
+  enc       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  entries PartyEntry[]
+
+  @@index([userId, book])
+}
+
+/// One line in a person's account: credit given/taken ("CREDIT", raises what is owed) or money paid ("PAYMENT", lowers it).
+model PartyEntry {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partyId     String
+  party       Party      @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  /// "CREDIT" | "PAYMENT"
+  kind        String
+  /// Major currency units, rounded to 2 decimals
+  amount      Float
+  /// Calendar date (UTC midnight)
+  date        DateTime
+  note        String?
+  /// A payment also added to an account: the money entry (Money In) or expense (Money Out) made for it
+  cashEntryId String?
+  cashEntry   CashEntry? @relation(fields: [cashEntryId], references: [id], onDelete: SetNull)
+  expenseId   String?
+  expense     Expense?   @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  /// End-to-end encrypted amount and note (Totalio Business). When set, the plain columns above hold placeholders.
+  enc         String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([userId, partyId])
+  @@index([partyId, date])
 }
