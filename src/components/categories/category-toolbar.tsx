@@ -85,7 +85,7 @@ function TypeTabs({ type, setType, counts, className }: Pick<ToolbarProps, "type
       options={[
         { value: "all", label: label("All", counts.all) },
         { value: "NORMAL", label: label(t.business ? "Ledgers" : "Normal", counts.NORMAL) },
-        { value: "CALCULATED", label: label(t.business ? "Groups" : "Calculated", counts.CALCULATED) },
+        { value: "CALCULATED", label: label("Grouped", counts.CALCULATED) },
       ]}
     />
   );

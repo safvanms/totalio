@@ -164,7 +164,7 @@ export function FormulaHelpButton() {
 
             <Section icon={Save} title="Saving">
               <p>
-                <span className="font-medium text-foreground">Save</span> stays disabled until the formula is valid and has a name. Calculated
+                <span className="font-medium text-foreground">Save</span> stays disabled until the formula is valid and has a name. Grouped
                 categories hold no expenses of their own; they always show the formula&apos;s result.
               </p>
             </Section>

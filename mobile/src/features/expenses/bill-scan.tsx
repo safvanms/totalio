@@ -2,6 +2,7 @@ import * as React from "react";
 import { ActivityIndicator, Linking, Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { extractTextFromImage, isSupported as ocrSupported } from "expo-text-extractor";
 import { AlertTriangle, Camera, CheckCircle2, ImageUp, ScanLine, ShieldCheck, X } from "lucide-react-native";
 import { Button, Icon, Text } from "~/components/ui";
@@ -16,7 +17,7 @@ import type { Category } from "@/lib/types";
 export type BillFillMode = "total" | "items";
 export interface BillFillOptions {
   mode: BillFillMode;
-  /** True when the user switches mode for the same bill: replace what this bill filled before. */
+  /** Replace what the previous reading filled: the same bill in another mode, or another bill in its place. */
   replace: boolean;
 }
 
@@ -67,6 +68,8 @@ export function BillScan({
   const { money } = useFormat();
   const [status, setStatus] = React.useState<Status>({ kind: "idle" });
   const run = React.useRef(0);
+  /** A bill has filled the form: the next one ("Use another bill", "Retake") takes its place. */
+  const filled = React.useRef(false);
   React.useEffect(
     () => () => {
       run.current++;
@@ -86,25 +89,33 @@ export function BillScan({
       const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1, allowsEditing: false, exif: false };
       const r = from === "camera" ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
       if (r.canceled || !r.assets?.[0]) return;
-      await read(r.assets[0].uri);
+      await read(r.assets[0].uri, Math.max(r.assets[0].width, r.assets[0].height), r.assets[0].width);
     } catch (e) {
       console.warn("bill picker failed", e);
       setStatus({ kind: "error", message: "Couldn't open the camera or photos. Please try again." });
     }
   };
 
-  const read = async (uri: string) => {
+  const read = async (uri: string, longest: number, width: number) => {
     const id = ++run.current;
     setStatus({ kind: "reading", preview: uri });
     try {
       const lines = await extractTextFromImage(uri);
       if (id !== run.current) return;
-      const result = parseBillText(lines.join("\n"), todayKey());
+      let result = parseBillText(lines.join("\n"), todayKey());
+      // Unsure of the total: read the photo again at another size (small print reads better larger,
+      // huge photos better smaller) and keep whichever reading is surer.
+      if (result.total == null || result.confidence === "low" || result.problem) {
+        const again = await readResized(uri, longest, width);
+        if (id !== run.current) return;
+        if (again && readingScore(again) > readingScore(result)) result = again;
+      }
       if (!result.isBill || (result.total == null && !result.date && !result.merchant)) {
         setStatus({ kind: "error", message: result.problem ?? "We couldn't read this bill. Try a sharper photo in good light, with the whole bill flat in view." });
         return;
       }
-      const notes = onResult(result, { mode: "total", replace: false });
+      const notes = onResult(result, { mode: "total", replace: filled.current });
+      filled.current = true;
       setStatus({ kind: "done", preview: uri, notes, low: result.confidence === "low", result, mode: "total" });
     } catch (e) {
       if (id !== run.current) return;
@@ -244,6 +255,26 @@ export function BillScan({
       </View>
     </View>
   );
+}
+
+/** How sure a reading is: a total, a confident one, with no doubts noted, and a date. */
+function readingScore(r: BillScanResult): number {
+  if (!r.isBill) return -1;
+  return (r.total != null ? 4 : 0) + (r.confidence === "high" ? 2 : r.confidence === "medium" ? 1 : 0) + (r.problem ? 0 : 1) + (r.date ? 1 : 0);
+}
+
+/** Read the bill again from a resized copy of the photo; null if that fails. */
+async function readResized(uri: string, longest: number, width: number): Promise<BillScanResult | null> {
+  if (!longest || !width) return null;
+  const target = longest > 2200 ? 1800 : Math.min(3000, longest * 1.6);
+  try {
+    const image = await ImageManipulator.manipulate(uri).resize({ width: Math.round((width * target) / longest) }).renderAsync();
+    const saved = await image.saveAsync({ format: SaveFormat.PNG });
+    return parseBillText((await extractTextFromImage(saved.uri)).join("\n"), todayKey());
+  } catch (e) {
+    console.warn("second bill reading failed", e);
+    return null;
+  }
 }
 
 function Thumb({ src, loading }: { src: string | null; loading?: boolean }) {

@@ -19,7 +19,7 @@ import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components
 import { useFundsCheck } from "@/components/cash/funds-warning";
 import { normalizeSource, toOption } from "@/lib/sources";
 import { useTerms } from "@/hooks/use-terms";
-import { BillScan, matchCategory } from "@/components/expenses/bill-scan";
+import { BillScan, matchCategory, type BillFillOptions } from "@/components/expenses/bill-scan";
 import type { BillScanResult } from "@/lib/bill-scan-types";
 
 export function MoneyInput({ currencySymbol, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { currencySymbol: string }) {
@@ -106,15 +106,17 @@ export function ExpenseFormDialog() {
     });
 
   /** A bill was read: fill the form, and list anything the user should check. */
-  const fillFromBill = (r: BillScanResult): string[] => {
+  const fillFromBill = (r: BillScanResult, { replace }: BillFillOptions): string[] => {
     const notes: string[] = [];
     const opts = { shouldDirty: true, shouldValidate: true } as const;
     const cat = matchCategory(r, normal);
     if (cat) form.setValue("categoryId", cat.id, opts);
     else if (!form.getValues("categoryId")) notes.push(`Choose a ${t.category}: we couldn't tell which one fits${r.categoryHint ? ` (looks like ${r.categoryHint})` : ""}.`);
     const name = (r.title || r.merchant || "").slice(0, 120);
-    if (name) form.setValue("particular", name, opts);
+    // Another bill replaces the last one: nothing of the old bill stays where the new one has no value.
+    if (name || replace) form.setValue("particular", name, opts);
     if (r.total != null) form.setValue("amount", r.total, opts);
+    else if (replace) form.resetField("amount");
     else notes.push("We couldn't read the total. Please enter the amount.");
     if (r.currency && r.currency !== currency.code) notes.push(`The bill is in ${r.currency}, your amounts are in ${currency.code}. Convert the amount if needed.`);
     if (r.date && r.date >= retentionCutoffKey() && r.date <= todayKey()) form.setValue("expenseDate", r.date, opts);

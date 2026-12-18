@@ -156,7 +156,7 @@ export function CategoryFormDialog() {
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
                   {values.type === "CALCULATED"
-                    ? "Calculated from a formula"
+                    ? "Adds up others with a formula"
                     : "Holds expense entries"}
                 </p>
               </div>
@@ -239,7 +239,7 @@ export function CategoryFormDialog() {
                           },
                           {
                             v: "CALCULATED",
-                            title: t.business ? "Group" : "Calculated",
+                            title: "Grouped",
                             desc: t.business ? "Adds up other ledgers with a formula" : "Total derived from a formula",
                             icon: Calculator,
                           },

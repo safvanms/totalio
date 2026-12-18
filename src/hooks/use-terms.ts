@@ -6,7 +6,7 @@ import { usePlan } from "@/components/billing/billing";
  * Wording that depends on the plan. Totalio Business uses accounting terms:
  *   Category → Ledger (e.g. Rent, Electricity, Staff A salary)
  *   Calculated category → Group (e.g. Staff salaries = Staff A + Staff B)
- * Everyone else keeps Category / Calculated category.
+ * Everyone else keeps Category / Grouped category.
  */
 export interface Terms {
   business: boolean;
@@ -33,8 +33,8 @@ const GENERAL: Terms = {
   Categories: "Categories",
   calculated: "calculated category",
   calculatedPlural: "calculated categories",
-  Calculated: "Calculated category",
-  CalculatedPlural: "Calculated categories",
+  Calculated: "Grouped category",
+  CalculatedPlural: "Grouped categories",
   builder: "Formula Builder",
 };
 

@@ -41,7 +41,7 @@ export const CORE_FEATURES = [
   "Unlimited expenses and categories",
   "Cash in hand and bank balances",
   "Borrowing & lending tracker",
-  "Calculated categories with formulas",
+  "Grouped categories with formulas",
   "Dashboards, charts and reports",
   "Export to CSV, Excel or JSON at any time",
   "13 months of history",

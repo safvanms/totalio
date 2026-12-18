@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookOpen, ChevronRight, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
+import { BookOpen, CalendarClock, ChevronRight, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -86,6 +86,11 @@ export function UserMenu() {
         <DropdownMenuItem asChild className="md:hidden">
           <Link href="/budgets" onClick={tap("/budgets")}>
             <PiggyBank /> Budgets
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/budgets#emis" onClick={tap("/budgets")}>
+            <CalendarClock /> EMIs &amp; bills
           </Link>
         </DropdownMenuItem>
         {/* Phones only: the formula builder isn't in the bottom tab bar, so this is the way to reach it. */}

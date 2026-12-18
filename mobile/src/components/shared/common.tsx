@@ -40,7 +40,7 @@ export function CategoryLabel({
           <Text numberOfLines={1} className={cn("shrink text-sm font-medium", textClassName)}>
             {category.name}
           </Text>
-          {category.type === "CALCULATED" && <Icon as={Calculator} size={14} className="text-primary" accessibilityLabel="Calculated category" />}
+          {category.type === "CALCULATED" && <Icon as={Calculator} size={14} className="text-primary" accessibilityLabel="Grouped category" />}
         </View>
         {showCode && <Text className="font-mono text-[11px] text-muted-foreground">{category.code}</Text>}
       </View>

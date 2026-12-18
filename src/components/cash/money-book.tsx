@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowDownLeft, ArrowUpRight, BookOpen, Crown, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
 import {
@@ -25,7 +25,6 @@ import {
 } from "@/components/ui/overlays";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CategorySelect } from "@/components/shared/pickers";
-import { MoneyInput } from "@/components/expenses/expense-form-dialog";
 import { SourceIcon, useMoneySources } from "@/components/cash/source-fields";
 import { useAddPartyEntry, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveParty } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
@@ -132,11 +131,21 @@ export function MoneyBookSection({ className }: { className?: string }) {
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [view, setView] = useState<"people" | "history">("people");
+  const [shown, setShown] = useState(HISTORY_PAGE);
+  const { date } = useFormat();
 
   const all = useMemo(() => data ?? [], [data]);
   const inBook = all.filter((p) => p.book === book);
   const q = query.trim().toLowerCase();
-  const list = sortParties(inBook.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.phone ?? "").replace(/\s/g, "").includes(q.replace(/\s/g, ""))));
+  const qDigits = q.replace(/\s/g, "");
+  const matches = (p: Party) => !q || p.name.toLowerCase().includes(q) || (!!qDigits && (p.phone ?? "").replace(/\s/g, "").includes(qDigits));
+  const list = sortParties(inBook.filter(matches));
+  // Every line written in this book, newest first (a note can match the search too).
+  const history = inBook
+    .flatMap((p) => p.entries.map((e) => ({ p, e })))
+    .filter(({ p, e }) => matches(p) || (!!q && (e.note ?? "").toLowerCase().includes(q)))
+    .sort((a, b) => b.e.date.localeCompare(a.e.date) || b.e.id.localeCompare(a.e.id));
   const totals = { IN: bookTotals(all.filter((p) => p.book === "IN")), OUT: bookTotals(all.filter((p) => p.book === "OUT")) };
   const t = totals[book];
   const open = all.find((p) => p.id === openId) ?? null;
@@ -186,13 +195,48 @@ export function MoneyBookSection({ className }: { className?: string }) {
         <Button size="lg" className="h-12 flex-1 rounded-xl text-base sm:flex-none" onClick={() => setAdding(true)}>
           <UserPlus className="!h-5 !w-5" /> Add {book === "IN" ? "customer" : "supplier"}
         </Button>
-        {inBook.length > 5 && (
+        {inBook.length > 0 && (
           <div className="relative min-w-[12rem] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name or phone" aria-label="Search people" className="h-12 rounded-xl pl-9 text-base" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setShown(HISTORY_PAGE);
+              }}
+              placeholder={view === "people" ? "Search name or phone" : "Search name, phone or note"}
+              aria-label={view === "people" ? "Search people" : "Search history"}
+              className="h-12 rounded-xl pl-9 text-base"
+            />
           </div>
         )}
       </div>
+
+      {inBook.length > 0 && (
+        <div role="tablist" aria-label="Show" className="mx-3 mb-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:mx-4">
+          {(
+            [
+              ["people", book === "IN" ? "Customers" : "Suppliers"],
+              ["history", "History"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={cn(
+                "flex h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                view === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {v === "people" ? <Users className="h-4 w-4" aria-hidden /> : <History className="h-4 w-4" aria-hidden />} {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error ? (
         <p className="px-6 pb-6 text-sm text-destructive">{errorMessage(error)}</p>
@@ -209,6 +253,8 @@ export function MoneyBookSection({ className }: { className?: string }) {
             {book === "IN" ? "Add a customer who buys on credit. Then write down what they take and what they pay." : "Add a supplier or wholesaler you buy from on credit. Then write down what you take and what you pay."}
           </p>
         </div>
+      ) : view === "history" ? (
+        <HistoryList rows={history.slice(0, shown)} more={history.length - shown} onMore={() => setShown((n) => n + HISTORY_PAGE)} onOpen={setOpenId} query={query} date={date} money={money} />
       ) : (
         <>
           {t.open > 0 && (
@@ -249,6 +295,62 @@ export function MoneyBookSection({ className }: { className?: string }) {
       <PartyDialog open={adding} book={book} party={null} onClose={() => setAdding(false)} onCreated={(p) => setOpenId(p.id)} />
       <PartySheet party={open} onClose={() => setOpenId(null)} />
     </Card>
+  );
+}
+
+const HISTORY_PAGE = 30;
+
+/** Every line written in a book, newest first, with whose it is. Tapping a line opens that person. */
+function HistoryList({
+  rows,
+  more,
+  onMore,
+  onOpen,
+  query,
+  date,
+  money,
+}: {
+  rows: { p: Party; e: Party["entries"][number] }[];
+  more: number;
+  onMore: () => void;
+  onOpen: (id: string) => void;
+  query: string;
+  date: (d: string) => string;
+  money: (n: number) => string;
+}) {
+  if (!rows.length)
+    return <p className="px-6 pb-6 pt-2 text-center text-sm text-muted-foreground">{query.trim() ? `Nothing matches “${query}”.` : "Nothing written yet."}</p>;
+  return (
+    <div className="px-3 pb-4 sm:px-4">
+      <ul className="divide-y rounded-2xl border">
+        {rows.map(({ p, e }) => {
+          const credit = e.kind === "CREDIT";
+          return (
+            <li key={e.id}>
+              <button type="button" onClick={() => onOpen(p.id)} className="flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none">
+                <Avatar name={p.name} className="h-9 w-9 text-base" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{p.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {BOOK_WORDS[p.book].kinds[e.kind].label} · {date(e.date)}
+                    {e.note ? ` · ${e.note}` : ""}
+                  </span>
+                </span>
+                <span className={cn("tabular shrink-0 text-base font-bold", credit ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400")}>
+                  {credit ? "+" : "−"}
+                  {money(e.amount)}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {more > 0 && (
+        <Button variant="ghost" className="mt-2 w-full" onClick={onMore}>
+          Show {Math.min(more, HISTORY_PAGE)} more
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -338,14 +440,15 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
                     type="button"
                     onClick={() => setEntry(k)}
                     className={cn(
-                      "flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl px-3 py-3 text-center text-white shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                      "flex min-w-0 flex-col items-start gap-2 rounded-2xl p-3.5 text-left text-white shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                       raise ? "bg-rose-600 hover:bg-rose-600/90" : "bg-emerald-600 hover:bg-emerald-600/90",
                     )}
                   >
-                    <span className="flex items-center gap-1.5 text-base font-bold">
-                      {raise ? <Plus className="h-5 w-5" /> : <Wallet className="h-5 w-5" />} {K.label}
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20" aria-hidden>
+                      {raise ? <Plus className="h-5 w-5" /> : <Wallet className="h-5 w-5" />}
                     </span>
-                    <span className="text-[11px] leading-tight text-white/85">{K.hint}</span>
+                    <span className="text-[15px] font-bold leading-tight">{K.label}</span>
+                    <span className="text-xs leading-snug text-white/85">{K.hint}</span>
                   </button>
                 );
               })}
@@ -430,7 +533,6 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
 function PartyDialog({ open, book, party, onClose, onCreated }: { open: boolean; book: PartyBook; party: Party | null; onClose: () => void; onCreated?: (p: Party) => void }) {
   const save = useSaveParty();
   const add = useAddPartyEntry();
-  const { currency } = useFormat();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
@@ -463,7 +565,7 @@ function PartyDialog({ open, book, party, onClose, onCreated }: { open: boolean;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" popup>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>{party ? `Edit ${party.name}` : book === "IN" ? "Add a customer" : "Add a supplier"}</DialogTitle>
@@ -478,7 +580,7 @@ function PartyDialog({ open, book, party, onClose, onCreated }: { open: boolean;
             </Field>
             {!party && (
               <Field label={book === "IN" ? "They already owe you (optional)" : "You already owe them (optional)"} htmlFor="party-open" hint="From your old notebook">
-                <MoneyInput id="party-open" className="h-12 text-base" currencySymbol={currency.symbol} placeholder="0" value={opening} onChange={(e) => setOpening(e.target.value)} />
+                <Input id="party-open" inputMode="decimal" type="number" step="0.01" min="0" className="tabular h-12 text-base" placeholder="0" value={opening} onChange={(e) => setOpening(e.target.value)} />
               </Field>
             )}
             <Field label="Note" htmlFor="party-note">
@@ -511,7 +613,7 @@ const LEDGER_KEY = "totalio.book-ledger";
 function EntryDialog({ party, kind, onClose }: { party: Party; kind: PartyEntryKind | null; onClose: () => void }) {
   const add = useAddPartyEntry();
   const del = useDeletePartyEntry();
-  const { currency, money } = useFormat();
+  const { money } = useFormat();
   const t = useTerms();
   const { options, fallback } = useMoneySources();
   const { data: categories } = useCategories();
@@ -577,7 +679,7 @@ function EntryDialog({ party, kind, onClose }: { party: Party; kind: PartyEntryK
 
   return (
     <Dialog open={!!kind} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" popup>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>
@@ -587,7 +689,7 @@ function EntryDialog({ party, kind, onClose }: { party: Party; kind: PartyEntryK
           </DialogHeader>
           <DialogBody className="space-y-4 pb-5">
             <Field label="Amount" htmlFor="entry-amount" required>
-              <MoneyInput id="entry-amount" autoFocus className="h-14 text-2xl font-bold" currencySymbol={currency.symbol} placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input id="entry-amount" autoFocus inputMode="decimal" type="number" step="0.01" min="0" className="tabular h-14 text-2xl font-bold" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </Field>
             <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
               <Field label="Date" htmlFor="entry-date">

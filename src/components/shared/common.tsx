@@ -56,7 +56,7 @@ export function CategoryLabel({
             {category.name}
           </span>
           {category.type === "CALCULATED" && (
-            <Calculator className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="Calculated category" />
+            <Calculator className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="Grouped category" />
           )}
         </span>
         {showCode && <span className="block font-mono text-[11px] text-muted-foreground">{category.code}</span>}

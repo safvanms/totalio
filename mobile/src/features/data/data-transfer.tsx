@@ -105,7 +105,7 @@ function backupTables(b: Backup, dateFormat: string): ExportTable[] {
       rows: b.categories.map((c) => ({
         code: c.code,
         name: c.name,
-        type: c.type === "CALCULATED" ? "Calculated" : "Normal",
+        type: c.type === "CALCULATED" ? "Grouped" : "Normal",
         formula: c.formula ? formulaToString(c.formula as FormulaToken[], (id) => byId.get(id)?.code ?? "?") : "",
       })),
     },
@@ -473,7 +473,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             {(
               [
                 { icon: Layers, label: "Categories", value: s.categories.toLocaleString() },
-                { icon: Calculator, label: "Calculated", value: s.calculated.toLocaleString() },
+                { icon: Calculator, label: "Grouped", value: s.calculated.toLocaleString() },
                 { icon: Receipt, label: "Expenses", value: s.expenses.toLocaleString() },
                 { icon: Wallet, label: "Total amount", value: money(s.total) },
                 { icon: CalendarRange, label: "Date range", value: s.from ? describeRange({ from: s.from, to: s.to }, dateFormat) : "—", wide: true },

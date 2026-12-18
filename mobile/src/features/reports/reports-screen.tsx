@@ -30,7 +30,7 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "categories", label: "Categories" },
   { value: "monthly", label: "Monthly" },
   { value: "yearly", label: "Yearly" },
-  { value: "calculated", label: "Calculated" },
+  { value: "calculated", label: "Grouped" },
   { value: "compare", label: "Compare" },
 ];
 

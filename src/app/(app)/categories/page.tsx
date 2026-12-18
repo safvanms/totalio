@@ -169,7 +169,7 @@ export default function CategoriesPage() {
                         <span className="font-mono text-[11px] text-muted-foreground">{c.code}</span>
                         {c.type === "CALCULATED" ? (
                           <Badge>
-                            <Calculator /> Calculated
+                            <Calculator /> Grouped
                           </Badge>
                         ) : (
                           <Badge variant="secondary">Normal</Badge>
@@ -192,7 +192,7 @@ export default function CategoriesPage() {
                   <div className="mt-auto pt-4">
                     <div className="flex items-end justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-xs text-muted-foreground">{c.type === "CALCULATED" ? "Calculated total" : "Total spent"}</p>
+                        <p className="text-xs text-muted-foreground">{c.type === "CALCULATED" ? "Grouped total" : "Total spent"}</p>
                         <p className={cn("tabular truncate text-xl font-semibold", calcError && "text-sm font-medium text-destructive")} title={calcError ?? money(total)}>
                           {calcError ? calcError : money(total)}
                         </p>

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { ArrowDownLeft, ArrowUpRight, BookOpen, Crown, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Wallet, type LucideIcon } from "lucide-react-native";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Dialog, Field, Icon, Input, Skeleton, Text, Textarea, confirm, toast } from "~/components/ui";
 import { useAddPartyEntry, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveParty } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
@@ -13,7 +13,7 @@ import { kv, KEYS } from "~/lib/storage";
 import { cn, pluralize } from "~/lib/utils";
 import { useUser } from "~/stores/auth-store";
 import { CategorySelect, ExpenseDateInput } from "~/features/expenses/parts";
-import { ActionSheet, FormAlert, MoneyInput, cleanAmount, useOpenSession } from "./kit";
+import { ActionSheet, FormAlert, cleanAmount, useOpenSession } from "./kit";
 import { SourceIcon } from "./source-fields";
 import { useMoneySources } from "./source-style";
 import { todayKey } from "@/lib/dates";
@@ -118,11 +118,21 @@ export function MoneyBookSection({ className }: { className?: string }) {
   const [query, setQuery] = React.useState("");
   const [adding, setAdding] = React.useState(false);
   const [openId, setOpenId] = React.useState<string | null>(null);
+  const [view, setView] = React.useState<"people" | "history">("people");
+  const [shown, setShown] = React.useState(HISTORY_PAGE);
+  const { date } = useFormat();
 
   const all = React.useMemo(() => data ?? [], [data]);
   const inBook = all.filter((p) => p.book === book);
   const q = query.trim().toLowerCase();
-  const list = sortParties(inBook.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.phone ?? "").replace(/\s/g, "").includes(q.replace(/\s/g, ""))));
+  const qDigits = q.replace(/\s/g, "");
+  const matches = (p: Party) => !q || p.name.toLowerCase().includes(q) || (!!qDigits && (p.phone ?? "").replace(/\s/g, "").includes(qDigits));
+  const list = sortParties(inBook.filter(matches));
+  // Every line written in this book, newest first (a note can match the search too).
+  const history = inBook
+    .flatMap((p) => p.entries.map((e) => ({ p, e })))
+    .filter(({ p, e }) => matches(p) || (!!q && (e.note ?? "").toLowerCase().includes(q)))
+    .sort((a, b) => b.e.date.localeCompare(a.e.date) || b.e.id.localeCompare(a.e.id));
   const totals = { IN: bookTotals(all.filter((p) => p.book === "IN")), OUT: bookTotals(all.filter((p) => p.book === "OUT")) };
   const t = totals[book];
   const open = all.find((p) => p.id === openId) ?? null;
@@ -173,12 +183,45 @@ export function MoneyBookSection({ className }: { className?: string }) {
         <Button size="lg" icon={UserPlus} className="h-14 rounded-xl" textClassName="text-base font-semibold" onPress={() => setAdding(true)}>
           {`Add ${BOOK_WORDS[book].role}`}
         </Button>
-        {inBook.length > 5 && (
+        {inBook.length > 0 && (
           <View className="justify-center">
             <View className="absolute left-3 z-10" pointerEvents="none">
               <Icon as={Search} size={18} className="text-muted-foreground" />
             </View>
-            <Input value={query} onChangeText={setQuery} placeholder="Search name or phone" accessibilityLabel="Search people" autoCorrect={false} className="h-12 rounded-xl pl-10 text-base" />
+            <Input
+              value={query}
+              onChangeText={(v) => {
+                setQuery(v);
+                setShown(HISTORY_PAGE);
+              }}
+              placeholder={view === "people" ? "Search name or phone" : "Search name, phone or note"}
+              accessibilityLabel={view === "people" ? "Search people" : "Search history"}
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+              className="h-12 rounded-xl pl-10 text-base"
+            />
+          </View>
+        )}
+        {inBook.length > 0 && (
+          <View accessibilityRole="tablist" className="flex-row gap-1 rounded-xl bg-muted p-1">
+            {(
+              [
+                ["people", book === "IN" ? "Customers" : "Suppliers", Users],
+                ["history", "History", History],
+              ] as const
+            ).map(([v, label, I]) => (
+              <Pressable
+                key={v}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: view === v }}
+                onPress={() => setView(v)}
+                className={cn("h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg", view === v && "bg-card")}
+                style={view === v ? { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 } : undefined}
+              >
+                <Icon as={I} size={16} className={view === v ? "text-foreground" : "text-muted-foreground"} />
+                <Text className={cn("text-sm font-semibold", view === v ? "text-foreground" : "text-muted-foreground")}>{label}</Text>
+              </Pressable>
+            ))}
           </View>
         )}
       </View>
@@ -198,6 +241,8 @@ export function MoneyBookSection({ className }: { className?: string }) {
             {book === "IN" ? "Add a customer who buys on credit. Then write down what they take and what they pay." : "Add a supplier or wholesaler you buy from on credit. Then write down what you take and what you pay."}
           </Text>
         </View>
+      ) : view === "history" ? (
+        <HistoryList rows={history.slice(0, shown)} more={history.length - shown} onMore={() => setShown((n) => n + HISTORY_PAGE)} onOpen={setOpenId} query={query} date={date} money={money} />
       ) : (
         <>
           {t.open > 0 && (
@@ -257,6 +302,68 @@ export function MoneyBookSection({ className }: { className?: string }) {
       />
       <PartySheet party={open} onClose={() => setOpenId(null)} />
     </Card>
+  );
+}
+
+const HISTORY_PAGE = 30;
+
+/** Every line written in a book, newest first, with whose it is. Tapping a line opens that person. */
+function HistoryList({
+  rows,
+  more,
+  onMore,
+  onOpen,
+  query,
+  date,
+  money,
+}: {
+  rows: { p: Party; e: PartyEntry }[];
+  more: number;
+  onMore: () => void;
+  onOpen: (id: string) => void;
+  query: string;
+  date: (d: string) => string;
+  money: (n: number) => string;
+}) {
+  if (!rows.length) return <Text className="px-6 pb-6 pt-2 text-center text-sm text-muted-foreground">{query.trim() ? `Nothing matches “${query}”.` : "Nothing written yet."}</Text>;
+  return (
+    <View className="px-3 pb-4">
+      <View className="overflow-hidden rounded-2xl border border-border">
+        {rows.map(({ p, e }, i) => {
+          const credit = e.kind === "CREDIT";
+          const label = BOOK_WORDS[p.book].kinds[e.kind].label;
+          return (
+            <Pressable
+              key={e.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${p.name}, ${label}, ${money(e.amount)}, ${date(e.date)}`}
+              onPress={() => onOpen(p.id)}
+              className={cn("flex-row items-center gap-3 px-3 py-2.5 active:bg-muted/50", i > 0 && "border-t border-border")}
+            >
+              <Avatar name={p.name} size={36} />
+              <View className="min-w-0 flex-1">
+                <Text numberOfLines={1} className="text-sm font-semibold">
+                  {p.name}
+                </Text>
+                <Text numberOfLines={1} className="text-xs text-muted-foreground">
+                  {label} · {date(e.date)}
+                  {e.note ? ` · ${e.note}` : ""}
+                </Text>
+              </View>
+              <Text className={cn("text-base font-bold", credit ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400")}>
+                {credit ? "+" : "−"}
+                {money(e.amount)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {more > 0 && (
+        <Button variant="ghost" className="mt-2" onPress={onMore}>
+          {`Show ${Math.min(more, HISTORY_PAGE)} more`}
+        </Button>
+      )}
+    </View>
   );
 }
 
@@ -408,13 +515,13 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
               accessibilityRole="button"
               accessibilityHint={K.hint}
               onPress={() => setEntry(k)}
-              className={cn("min-h-[84px] flex-1 items-center justify-center gap-1 rounded-2xl px-3 py-3 active:opacity-85", raise ? "bg-rose-600" : "bg-emerald-600")}
+              className={cn("min-w-0 flex-1 items-start gap-2 rounded-2xl p-3.5 active:opacity-85", raise ? "bg-rose-600" : "bg-emerald-600")}
             >
-              <View className="flex-row items-center gap-1.5">
+              <View className="h-9 w-9 items-center justify-center rounded-full bg-white/20">
                 <Icon as={raise ? Plus : Wallet} size={20} className="text-white" />
-                <Text className="text-base font-bold text-white">{K.label}</Text>
               </View>
-              <Text className="text-center text-[11px] leading-tight text-white/85">{K.hint}</Text>
+              <Text className="text-[15px] font-bold leading-tight text-white">{K.label}</Text>
+              <Text className="text-xs leading-snug text-white/85">{K.hint}</Text>
             </Pressable>
           );
         })}
@@ -495,7 +602,6 @@ function PartyDialog(props: { open: boolean; book: PartyBook; party: Party | nul
 function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: boolean; book: PartyBook; party: Party | null; onClose: () => void; onCreated?: (p: Party) => void }) {
   const save = useSaveParty();
   const add = useAddPartyEntry();
-  const { currency } = useFormat();
   const [name, setName] = React.useState(party?.name ?? "");
   const [phone, setPhone] = React.useState(party?.phone ?? "");
   const [note, setNote] = React.useState(party?.note ?? "");
@@ -526,6 +632,7 @@ function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: bool
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
+      popup
       title={party ? `Edit ${party.name}` : book === "IN" ? "Add a customer" : "Add a supplier"}
       description={BOOK_WORDS[book].who}
       footer={
@@ -547,7 +654,7 @@ function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: bool
       </Field>
       {!party && (
         <Field label={book === "IN" ? "They already owe you (optional)" : "You already owe them (optional)"} hint="From your old notebook">
-          <MoneyInput className="h-12 text-base" currencySymbol={currency.symbol} placeholder="0" value={opening} onChangeText={(x) => setOpening(cleanAmount(x))} />
+          <Input className="h-12 text-base" keyboardType="decimal-pad" inputMode="decimal" placeholder="0" value={opening} onChangeText={(x) => setOpening(cleanAmount(x))} />
         </Field>
       )}
       <Field label="Note">
@@ -574,7 +681,7 @@ function EntryDialog(props: { party: Party; kind: PartyEntryKind | null; onClose
 
 function EntryDialogBody({ open, party, kind, onClose, onSaved }: { open: boolean; party: Party; kind: PartyEntryKind; onClose: () => void; onSaved: (id: string, text: string) => void }) {
   const add = useAddPartyEntry();
-  const { currency, money } = useFormat();
+  const { money } = useFormat();
   const t = useTerms();
   const { options, fallback } = useMoneySources();
   const { data: categories } = useCategories();
@@ -630,7 +737,7 @@ function EntryDialogBody({ open, party, kind, onClose, onSaved }: { open: boolea
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      size="lg"
+      popup
       title={`${K.label} · ${party.name}`}
       description={K.hint}
       footer={
@@ -645,7 +752,7 @@ function EntryDialogBody({ open, party, kind, onClose, onSaved }: { open: boolea
       }
     >
       <Field label="Amount" required>
-        <MoneyInput autoFocus className="h-14 text-2xl font-bold" currencySymbol={currency.symbol} placeholder="0" value={amount} onChangeText={(x) => setAmount(cleanAmount(x))} />
+        <Input autoFocus className="h-14 text-2xl font-bold" keyboardType="decimal-pad" inputMode="decimal" placeholder="0" value={amount} onChangeText={(x) => setAmount(cleanAmount(x))} />
       </Field>
       <View className="flex-row gap-3">
         <Field label="Date" className="flex-1">

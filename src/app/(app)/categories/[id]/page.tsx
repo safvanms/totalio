@@ -78,7 +78,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
               <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight sm:text-[28px]">{category.name}</h1>
               {category.type === "CALCULATED" ? (
                 <Badge>
-                  <Calculator /> Calculated
+                  <Calculator /> Grouped
                 </Badge>
               ) : (
                 <Badge variant="secondary">Normal</Badge>
@@ -263,7 +263,7 @@ function CalculatedDetail({ category, all, points, range }: { category: Category
         <Card className="overflow-hidden">
           <div className="relative overflow-hidden bg-gradient-to-br from-indigo-600 via-violet-600 to-violet-700 p-5 text-white sm:p-6">
             <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl" aria-hidden />
-            <p className="text-xs font-medium uppercase tracking-wide text-white/70">Calculated total · {describeRange(range, dateFormat)}</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-white/70">Grouped total · {describeRange(range, dateFormat)}</p>
             <p className="tabular mt-1 break-all text-3xl font-semibold tracking-tight sm:text-4xl">{result?.value === null || result === undefined ? "—" : money(result.value)}</p>
             {result?.error && <p className="mt-2 rounded-lg bg-white/15 px-3 py-1.5 text-sm">{result.error}</p>}
             <p className="mt-3 break-words font-mono text-sm text-white/85">

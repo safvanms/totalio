@@ -78,7 +78,7 @@ export function CategoryFormDialog() {
 
   const types = [
     { v: "NORMAL", title: t.business ? "Ledger" : "Normal", desc: t.business ? "Record entries in it directly" : "Add expense entries manually", icon: ListPlus },
-    { v: "CALCULATED", title: t.business ? "Group" : "Calculated", desc: t.business ? "Adds up other ledgers with a formula" : "Total derived from a formula", icon: Calculator },
+    { v: "CALCULATED", title: "Grouped", desc: t.business ? "Adds up other ledgers with a formula" : "Total derived from a formula", icon: Calculator },
   ] as const;
 
   return (
@@ -113,7 +113,7 @@ export function CategoryFormDialog() {
             {v.name || `${t.Category} name`}
           </Text>
           <Text numberOfLines={1} className="text-xs text-muted-foreground">
-            {v.type === "CALCULATED" ? "Calculated from a formula" : "Holds expense entries"}
+            {v.type === "CALCULATED" ? "Adds up others with a formula" : "Holds expense entries"}
           </Text>
         </View>
       </View>

@@ -132,15 +132,16 @@ export function QuickAddDialog() {
 
   const fillFromBill = (r: BillScanResult, opts: BillFillOptions): string[] => {
     lastBill.current = r;
-    return split ? fillSplitFromBill(r) : fillRowsFromBill(r, opts);
+    return split ? fillSplitFromBill(r, opts) : fillRowsFromBill(r, opts);
   };
 
-  const fillSplitFromBill = (r: BillScanResult): string[] => {
+  const fillSplitFromBill = (r: BillScanResult, { replace }: BillFillOptions): string[] => {
     const notes: string[] = [];
     const dateOk = !!r.date && r.date >= retentionCutoffKey() && r.date <= todayKey();
     setOne((o) => ({
-      particular: (r.title || r.merchant || o.particular).slice(0, 120),
-      amount: r.total != null ? String(r.total) : o.amount,
+      // Another bill replaces the last one's details, rather than keeping them where it has none.
+      particular: (r.title || r.merchant || (replace ? "" : o.particular)).slice(0, 120),
+      amount: r.total != null ? String(r.total) : replace ? "" : o.amount,
       expenseDate: dateOk ? r.date! : o.expenseDate,
     }));
     setOneErrors({});

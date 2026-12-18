@@ -160,6 +160,10 @@ export function EmiSection({ className }: { className?: string }) {
   const unpay = useUnpayEmi();
 
   const rows = useMemo(() => (data ?? []).map((emi) => ({ emi, s: emiSummary(emi, today) })), [data, today]);
+  // Opened from the menu's "EMIs & bills" link: bring this section into view once it has loaded.
+  useEffect(() => {
+    if (!isLoading && window.location.hash === "#emis") document.getElementById("emis")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [isLoading]);
   const active = rows.filter((r) => !r.s.completed).sort((a, b) => (a.s.current?.dueDate ?? "9").localeCompare(b.s.current?.dueDate ?? "9"));
   const done = rows.filter((r) => r.s.completed);
   const month = monthOf(today);
@@ -176,7 +180,7 @@ export function EmiSection({ className }: { className?: string }) {
   };
 
   return (
-    <Card role="region" aria-label="EMIs and bills" className={cn("min-w-0 overflow-hidden", className)}>
+    <Card role="region" aria-label="EMIs and bills" id="emis" className={cn("min-w-0 scroll-mt-24 overflow-hidden", className)}>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 border-b">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">

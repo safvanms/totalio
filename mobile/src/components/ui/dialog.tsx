@@ -27,6 +27,7 @@ export function Dialog({
   scroll = true,
   dismissable = true,
   bodyClassName,
+  popup = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -42,20 +43,25 @@ export function Dialog({
   /** Tapping outside / back button closes it */
   dismissable?: boolean;
   bodyClassName?: string;
+  /** A centred pop-up (short forms) instead of a sheet from the bottom */
+  popup?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (dismissable) onOpenChange(false);
   };
   return (
-    <Modal visible={open} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
-        <Pressable accessibilityLabel="Close" className="flex-1 bg-slate-950/50" onPress={close} />
+    <Modal visible={open} transparent animationType={popup ? "fade" : "slide"} statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className={cn("flex-1", popup && "items-center justify-center px-4")}>
+        <Pressable accessibilityLabel="Close" className={cn("bg-slate-950/50", popup ? "absolute inset-0" : "flex-1")} onPress={close} />
         <View
-          className={cn("w-full overflow-hidden rounded-t-2xl border border-border bg-card", size === "full" ? "h-[94%]" : size === "lg" ? "max-h-[92%]" : "max-h-[88%]")}
+          className={cn(
+            "w-full overflow-hidden border border-border bg-card",
+            popup ? "max-h-[85%] max-w-md rounded-2xl" : cn("rounded-t-2xl", size === "full" ? "h-[94%]" : size === "lg" ? "max-h-[92%]" : "max-h-[88%]"),
+          )}
           style={{ shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 24, elevation: 24 }}
         >
-          <View className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-muted" />
+          {popup ? <View className="h-2" /> : <View className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-muted" />}
           {title || !hideClose ? (
             <View className="flex-row items-start gap-3 px-5 pb-3 pt-3">
               <View className="min-w-0 flex-1 gap-1">
@@ -78,11 +84,11 @@ export function Dialog({
             <View className={cn("px-5 py-2", size === "full" && "min-h-0 flex-1", bodyClassName)}>{children}</View>
           )}
           {footer ? (
-            <View className="flex-row flex-wrap justify-end gap-2 border-t border-border bg-muted/30 px-5 pt-4" style={{ paddingBottom: Math.max(16, insets.bottom + 8) }}>
+            <View className="flex-row flex-wrap justify-end gap-2 border-t border-border bg-muted/30 px-5 pt-4" style={{ paddingBottom: popup ? 16 : Math.max(16, insets.bottom + 8) }}>
               {footer}
             </View>
           ) : (
-            <View style={{ height: Math.max(16, insets.bottom) }} />
+            <View style={{ height: popup ? 16 : Math.max(16, insets.bottom) }} />
           )}
         </View>
       </KeyboardAvoidingView>

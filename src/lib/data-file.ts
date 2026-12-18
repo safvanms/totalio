@@ -301,7 +301,7 @@ export function recordsToBackup(
     if (nameToId.has(name.toLowerCase())) return err(`Categories row ${row}: the name "${name}" is used more than once.`);
     const id = cleanText(r.id) || `imp_${code.toLowerCase()}_${i}`;
     const typeRaw = cleanText(r.type).toUpperCase();
-    const type = typeRaw.startsWith("CALC") ? "CALCULATED" : "NORMAL";
+    const type = /^(CALC|GROUP)/.test(typeRaw) ? "CALCULATED" : "NORMAL";
     let color = cleanText(r.color);
     if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
       color = CATEGORY_COLORS.find((c) => !usedColors.includes(c)) ?? CATEGORY_COLORS[i % CATEGORY_COLORS.length];
@@ -327,7 +327,7 @@ export function recordsToBackup(
     if (type === "CALCULATED") {
       const text = cleanText(r.formula);
       if (text) pendingFormulas.push({ idx: categories.length - 1, text, name, row });
-      else warnings.push(`Calculated category "${name}" has no formula; you can build one after importing.`);
+      else warnings.push(`Grouped category "${name}" has no formula; you can build one after importing.`);
     }
   });
 
@@ -372,7 +372,7 @@ export function recordsToBackup(
       codeToId.set(newCode, categoryId);
       nameToId.set(name.toLowerCase(), categoryId);
     }
-    if (calcIds.has(categoryId)) return err(`Expenses row ${row} ("${particular}"): it belongs to a calculated category, which can't hold expenses.`);
+    if (calcIds.has(categoryId)) return err(`Expenses row ${row} ("${particular}"): it belongs to a grouped category, which can't hold expenses.`);
     const created = cleanText(r.created_at);
     expenses.push({
       id: cleanText(r.id) || undefined,

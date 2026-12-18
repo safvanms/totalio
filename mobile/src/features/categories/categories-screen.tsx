@@ -136,7 +136,7 @@ export function CategoriesScreen() {
               options={[
                 { value: "all", label: `All ${counts.all}` },
                 { value: "NORMAL", label: `${t.business ? "Ledgers" : "Normal"} ${counts.NORMAL}` },
-                { value: "CALCULATED", label: `${t.business ? "Groups" : "Calculated"} ${counts.CALCULATED}` },
+                { value: "CALCULATED", label: `${"Grouped"} ${counts.CALCULATED}` },
               ]}
             />
           </View>
@@ -294,7 +294,7 @@ const CategoryCard = React.memo(function CategoryCard({ stat, byId, all, dim }: 
             <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
               <Text className="font-mono text-[11px] text-muted-foreground">{c.code}</Text>
               {c.type === "CALCULATED" ? (
-                <Badge icon={Calculator}>Calculated</Badge>
+                <Badge icon={Calculator}>Grouped</Badge>
               ) : (
                 <Badge variant="secondary">Normal</Badge>
               )}
@@ -316,7 +316,7 @@ const CategoryCard = React.memo(function CategoryCard({ stat, byId, all, dim }: 
         <View className="pt-4">
           <View className="flex-row items-end justify-between gap-3">
             <View className="min-w-0 flex-1">
-              <Text className="text-xs text-muted-foreground">{c.type === "CALCULATED" ? "Calculated total" : "Total spent"}</Text>
+              <Text className="text-xs text-muted-foreground">{c.type === "CALCULATED" ? "Grouped total" : "Total spent"}</Text>
               <Text numberOfLines={1} className={cn("text-xl font-semibold", calcError && "text-sm font-medium text-destructive")}>
                 {calcError ? calcError : money(total)}
               </Text>

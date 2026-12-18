@@ -322,3 +322,39 @@ Thank You,Visit Again`,
     expect(r.isBill).toBe(false);
   });
 });
+
+describe("decimal point and ₹ sign misreads", () => {
+  const head = `Lakshmi Stores\nDate: 02/12/2026\nSugar 1kg 52.50\nTea powder 120.00\n`;
+
+  it("the amount in words fixes a total that lost its point", () => {
+    const r = parseBillText(`${head}Grand Total 42010\nRupees Four Hundred Twenty and Ten Paise Only`, TODAY);
+    expect(r.total).toBe(420.1);
+    expect(r.problem).toMatch(/420\.1/);
+  });
+
+  it("the amount in words fixes a ₹ sign read as a 2 or a 7", () => {
+    expect(parseBillText(`${head}Grand Total 2420.10\nRupees Four Hundred Twenty and Paise Ten Only`, TODAY).total).toBe(420.1);
+    expect(parseBillText(`${head}Total: 71,250.00\nAmount in words: One Thousand Two Hundred Fifty Rupees Only`, TODAY).total).toBe(1250);
+  });
+
+  it("a total printed without its point on a bill with paise is fixed", () => {
+    const r = parseBillText(`${head}Grand Total 42010`, TODAY);
+    expect(r.total).toBe(420.1);
+    expect(r.confidence).not.toBe("high");
+  });
+
+  it("keeps a whole-rupee total that the items prove", () => {
+    expect(parseBillText(`Lakshmi Stores\nDate: 02/12/2026\nRice 5kg 500.00\nOil 1L 750.00\nTotal 1250`, TODAY).total).toBe(1250);
+  });
+
+  it("a point read as a space, an apostrophe or a colon", () => {
+    expect(parseBillText(`${head}Grand Total 420 10`, TODAY).total).toBe(420.1);
+    expect(parseBillText(`${head}Grand Total 420'10`, TODAY).total).toBe(420.1);
+    expect(parseBillText(`${head}Grand Total 420:10`, TODAY).total).toBe(420.1);
+  });
+
+  it("a ₹ sign read as % or & before the amount, but a tax rate stays a rate", () => {
+    expect(parseBillText(`${head}Grand Total % 420.10`, TODAY).total).toBe(420.1);
+    expect(parseBillText(`${head}GST 18 % 32.40\nGrand Total & 420.10`, TODAY).total).toBe(420.1);
+  });
+});

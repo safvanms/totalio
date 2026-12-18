@@ -5,7 +5,7 @@ import { Banknote, Crown, Landmark, MoreHorizontal, Pencil, Plus, Trash2 } from 
 import { Badge, Button, Card, CardDescription, CardHeader, CardTitle, Icon, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { EmptyState, ErrorState, PageHeader } from "~/components/shared/common";
 import { Screen } from "~/components/layout/screen";
-import { useDeleteCash, useLoans } from "~/hooks/use-data";
+import { useDeleteCash } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { usePaidAccess, usePlan } from "~/hooks/use-billing";
 import { cn, pluralize } from "~/lib/utils";
@@ -201,17 +201,16 @@ export function CashScreen() {
 }
 
 /**
- * Business: the Credit Book takes the place of borrowing & lending (still shown below while it has entries).
+ * Business: the Credit Book, with borrowing & lending below it (everyone has borrowing & lending).
  * General: borrowing & lending, and the Credit Book shown locked.
  */
 function BorrowOrBook() {
   const business = useIsBusiness();
-  const loans = useLoans();
   if (business) {
     return (
       <>
         <MoneyBookSection className="mt-5" />
-        {(loans.data?.length ?? 0) > 0 && <LoansSection className="mt-5" />}
+        <LoansSection className="mt-5" />
       </>
     );
   }

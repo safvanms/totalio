@@ -1,6 +1,6 @@
 import { usePlan } from "./use-billing";
 
-/* The website's src/hooks/use-terms.ts: Totalio Business says Ledger / Group instead of Category / Calculated category. */
+/* The website's src/hooks/use-terms.ts: Totalio Business says Ledger / Group instead of Category / Grouped category. */
 export interface Terms {
   business: boolean;
   appName: string;
@@ -24,8 +24,8 @@ const GENERAL: Terms = {
   Categories: "Categories",
   calculated: "calculated category",
   calculatedPlural: "calculated categories",
-  Calculated: "Calculated category",
-  CalculatedPlural: "Calculated categories",
+  Calculated: "Grouped category",
+  CalculatedPlural: "Grouped categories",
   builder: "Formula Builder",
 };
 

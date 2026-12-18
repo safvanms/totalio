@@ -13,7 +13,7 @@ import { formatDateKey, retentionCutoffKey, todayKey } from "@/lib/dates";
 import { normalizeSource } from "@/lib/sources";
 import { expenseInputSchema, type ExpenseInput } from "@/lib/validation";
 import type { BillScanResult } from "@/lib/bill-scan-types";
-import { BillScan, matchCategory } from "./bill-scan";
+import { BillScan, matchCategory, type BillFillOptions } from "./bill-scan";
 import { CategorySelect, cleanAmount, ExpenseDateInput, FormAlert, MoneyInput, SourceSelect, useMoneySources, useShowSourceSelect } from "./parts";
 
 type Values = Omit<ExpenseInput, "amount"> & { amount: string };
@@ -82,14 +82,16 @@ export function ExpenseFormDialog() {
     })();
 
   /** A bill was read: fill the form, and list anything the user should check. */
-  const fillFromBill = (r: BillScanResult): string[] => {
+  const fillFromBill = (r: BillScanResult, { replace }: BillFillOptions): string[] => {
     const notes: string[] = [];
     const cat = matchCategory(r, normal);
     if (cat) set("categoryId", cat.id);
     else if (!values.categoryId) notes.push(`Choose a ${t.category}: we couldn't tell which one fits${r.categoryHint ? ` (looks like ${r.categoryHint})` : ""}.`);
     const name = (r.title || r.merchant || "").slice(0, 120);
-    if (name) set("particular", name);
+    // Another bill replaces the last one: nothing of the old bill stays where the new one has no value.
+    if (name || replace) set("particular", name);
     if (r.total != null) set("amount", String(r.total));
+    else if (replace) set("amount", "");
     else notes.push("We couldn't read the total. Please enter the amount.");
     if (r.currency && r.currency !== currency.code) notes.push(`The bill is in ${r.currency}, your amounts are in ${currency.code}. Convert the amount if needed.`);
     if (r.date && r.date >= retentionCutoffKey() && r.date <= todayKey()) set("expenseDate", r.date);

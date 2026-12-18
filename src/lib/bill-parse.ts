@@ -30,6 +30,11 @@ export function parseAmount(raw: string): number | null {
 
 /** Every amount on a line, left to right (skips things that look like dates, times, phone numbers, percentages). */
 function amountsIn(line: string): number[] {
+  return amountsWithRaw(line).map((a) => a.n);
+}
+
+/** Same as amountsIn, with each number as it was printed ("42010", "420.10"). */
+function amountsWithRaw(line: string): { n: number; raw: string }[] {
   const cleaned = line
     .replace(/\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/g, " ") // dates
     .replace(/\b\d{4}[/.-]\d{1,2}[/.-]\d{1,2}\b/g, " ")
@@ -38,10 +43,10 @@ function amountsIn(line: string): number[] {
     .replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, " ") // times
     .replace(/\b\d+(\.\d+)?\s?%/g, " ") // 18%
     .replace(/\+?\d[\d\s-]{9,}\d/g, (m) => (m.replace(/\D/g, "").length >= 10 && !/[.,]\d{2}$/.test(m) ? " " : m)); // phone numbers
-  const out: number[] = [];
+  const out: { n: number; raw: string }[] = [];
   for (const m of cleaned.matchAll(AMOUNT_RE)) {
     const n = parseAmount(m[1]);
-    if (n != null) out.push(n);
+    if (n != null) out.push({ n, raw: m[1] });
   }
   return out;
 }
@@ -57,6 +62,12 @@ export function normalizeOcr(text: string): string {
     .replace(/(?<=\d)[lI|](?=\d)/g, "1")
     .replace(/(?<=\d)S(?=\d)/g, "5")
     .replace(/(\d)\s*([.,])\s*(\d{2})(?!\d)/g, "$1$2$3") // "250 . 00" → "250.00"
+    // The decimal point read as another mark: "420'10", "420·10", "420`10", "420:10" (not a time: 3+ digits first).
+    .replace(/(\d)['`´·•°](\d{2})(?!\d)/g, "$1.$2")
+    .replace(/(\d{3,}):(\d{2})(?![\d:])/g, "$1.$2")
+    // The ₹ sign read as a stray mark before an amount: "% 420.10", "& 420.10", "Z420.10", "R5 420", "RS.420".
+    .replace(/(^|(?<![\d.,]\s?)[\s:=(])[%&¥Zz?](?=\s?\d)/gm, "$1₹")
+    .replace(/\bR[5S][.,]?(?=\s?\d)/g, "Rs.")
     .replace(/[“”]/g, '"')
     .replace(/[ \t]+/g, " ");
 }
@@ -81,6 +92,8 @@ const NOT_TOTAL = /sub\s*-?\s*total|total\s*(qty|quantity|items?|no\.?\s*of|savi
 interface TotalPick {
   amount: number;
   strength: number;
+  /** The number as printed, when known ("42010" vs "420.10"). */
+  raw?: string;
 }
 
 function findTotal(lines: string[]): TotalPick | null {
@@ -90,19 +103,22 @@ function findTotal(lines: string[]): TotalPick | null {
     const label = TOTAL_LABELS.find(([re]) => re.test(line));
     if (!label) return;
     // The amount is usually on the same line, else on the next one.
-    let nums = amountsIn(line.replace(label[0], " "));
+    let nums = amountsWithRaw(line.replace(label[0], " "));
     // ...but only when that line is just an amount (not "3 Dec 2026, 4:12 pm" or another label).
     const next = lines[i + 1];
     const justAmount = (l: string) => !/\p{L}/u.test(l.replace(/\b(rs|inr)\b\.?/gi, ""));
-    if (!nums.length && next && justAmount(next)) nums = amountsIn(next);
+    if (!nums.length && next && justAmount(next)) nums = amountsWithRaw(next);
     if (!nums.length) return;
-    const amount = nums[nums.length - 1];
+    const { n: amount, raw } = nums[nums.length - 1];
     // Stronger label wins; on a tie the later line (totals sit at the bottom) and the bigger amount.
     if (!best || label[1] > best.strength || (label[1] === best.strength && (i > best.index || amount > best.amount))) {
-      best = { amount, strength: label[1], index: i };
+      best = { amount, raw, strength: label[1], index: i };
     }
   });
-  if (best) return { amount: (best as TotalPick).amount, strength: (best as TotalPick).strength };
+  if (best) {
+    const b = best as TotalPick;
+    return { amount: b.amount, strength: b.strength, raw: b.raw };
+  }
 
   // Payment screenshots: a big "₹ 1,250" with no label.
   const withSymbol = lines.flatMap((l) => (/₹|\brs\.?|\binr\b|\$|€|£|\baed\b/i.test(l) ? amountsIn(l) : []));
@@ -367,6 +383,98 @@ function checkItems(items: { name: string; amount: number | null }[], total: num
   return false;
 }
 
+/** A price printed with paise: "420.10", "1,250.00". */
+const PAISE = /\d[.,]\d{2}(?!\d)/;
+
+/**
+ * On a bill that prints paise, a total line whose point was read as a space ("Total 420 10") would
+ * otherwise give 10 (the spaces between columns separate numbers). Put the point back.
+ */
+function fixSpacedPaise(lines: string[]): string[] {
+  if (lines.filter((l) => PAISE.test(l)).length < 2) return lines;
+  return lines.map((l) => (!PAISE.test(l) && PAID_LINE.test(l) ? l.replace(/(\d{2,}) (\d{2})\s*$/, "$1.$2") : l));
+}
+
+const ONES: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const SCALES: Record<string, number> = { thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7 };
+const MONEY_WORDS = new Set(["rupee", "rupees", "rs", "inr", "only", "and", "paise", "paisa", "hundred", "in", "words"]);
+
+function wordsToNumber(words: string[]): number | null {
+  let total = 0;
+  let cur = 0;
+  let any = false;
+  for (const w of words) {
+    if (w in ONES) cur += ONES[w];
+    else if (w === "hundred") cur = (cur || 1) * 100;
+    else if (w in SCALES) {
+      total += (cur || 1) * SCALES[w];
+      cur = 0;
+    } else continue; // "and"
+    any = true;
+  }
+  return any ? total + cur : null;
+}
+
+/**
+ * Many Indian bills print the total in words too: "Rupees Four Hundred Twenty and Ten Paise Only".
+ * Words don't lose a decimal point or gain a ₹ digit, so this is a reliable check on the total.
+ */
+export function amountInWords(text: string): number | null {
+  const tokens = text.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
+  const known = (w: string) => w in ONES || w in SCALES || MONEY_WORDS.has(w);
+  let found: number | null = null;
+  for (let i = 0; i < tokens.length; i++) {
+    if (!known(tokens[i])) continue;
+    let j = i;
+    while (j < tokens.length && known(tokens[j])) j++;
+    const run = tokens.slice(i, j).filter((w) => w !== "in" && w !== "words");
+    i = j;
+    const numbers = run.filter((w) => w in ONES || w in SCALES || w === "hundred").length;
+    if (numbers < 2 || !run.some((w) => /^(rupees?|rs|inr|only|paise|paisa)$/.test(w))) continue;
+    const words = run.filter((w) => !/^(rupees?|rs|inr|only)$/.test(w));
+    const p = words.findIndex((w) => w === "paise" || w === "paisa");
+    let rupees: number | null;
+    let paise = 0;
+    if (p < 0) rupees = wordsToNumber(words);
+    else {
+      const after = words.slice(p + 1);
+      if (after.some((w) => w in ONES)) {
+        // "... and paise ten"
+        rupees = wordsToNumber(words.slice(0, p));
+        paise = wordsToNumber(after) ?? 0;
+      } else {
+        // "... and ten paise": the paise are after the last "and"
+        const and = words.slice(0, p).lastIndexOf("and");
+        rupees = and < 0 ? 0 : wordsToNumber(words.slice(0, and));
+        paise = wordsToNumber(words.slice(and + 1, p)) ?? 0;
+      }
+    }
+    if (rupees == null || paise >= 100) continue;
+    const n = round2(rupees + paise / 100);
+    if (n > 0) found = n; // the last one on the bill (the grand total is printed last)
+  }
+  return found;
+}
+
+/**
+ * Is `read` the same figure as `truth`, misread? It lost its decimal point ("42010" for 420.10,
+ * "42000" for 420.00) and/or gained a leading 2 or 7 from the ₹ sign ("242010").
+ */
+function sameDigits(read: number, truth: number): boolean {
+  const digits = (n: number) => {
+    const [i, d] = n.toFixed(2).split(".");
+    return d === "00" ? i : i + d;
+  };
+  const r = digits(read);
+  const t = digits(truth);
+  const fits = (x: string) => x.startsWith(t) && /^0*$/.test(x.slice(t.length));
+  return fits(r) || (/^[27]/.test(r) && fits(r.slice(1)));
+}
+
 /** Generic kind of spending, from words on the bill (used to pick the user's category). */
 const KINDS: [string, RegExp][] = [
   ["Fuel", /petrol|diesel|\bfuel\b|\bhpcl\b|\bbpcl\b|indian\s*oil|\biocl?\b|nayara|shell|\bcng\b|filling\s*station|nozzle/i],
@@ -400,17 +508,20 @@ function findCurrency(text: string): string | null {
 
 export function parseBillText(rawText: string, today: string): BillScanResult {
   const text = normalizeOcr(rawText);
-  const lines = text
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const lines = fixSpacedPaise(
+    text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean),
+  );
   const letters = (text.match(/\p{L}/gu) ?? []).length;
 
   if (letters < 6 && !/\d/.test(text)) {
     return empty("We couldn't find any text. Try a sharper, well-lit photo with the whole bill in view.");
   }
 
-  const total = findTotal(lines);
+  let total = findTotal(lines);
+  const words = amountInWords(text);
   const date = findDate(lines, today);
   const merchant = findMerchant(lines);
   const kind = findKind(text);
@@ -418,8 +529,23 @@ export function parseBillText(rawText: string, today: string): BillScanResult {
   const title = merchant && kind ? `${kind} at ${merchant}` : merchant ?? (kind ? `${kind} bill` : "");
 
   // Check the total (and the items) against each other before filling anything in.
-  const symbolFixed = checkSymbols(items, lines, total?.amount ?? null);
-  const check = total ? checkTotal(total.amount, lines, items) : null;
+  // The amount in words settles it when it's there.
+  let check: { amount: number; misread: number | null; agreed: boolean } | null = null;
+  if (words != null && !total) total = { amount: words, strength: 6 };
+  else if (words != null && total) {
+    if (closeTo(total.amount, words)) check = { amount: total.amount, misread: null, agreed: true };
+    else if (sameDigits(total.amount, words)) check = { amount: words, misread: total.amount, agreed: true };
+  }
+  const symbolFixed = checkSymbols(items, lines, check?.amount ?? total?.amount ?? null);
+  check ??= total ? checkTotal(total.amount, lines, items) : null;
+  // Still unsure, on a bill that prints paise everywhere: a total printed without its point ("42010")
+  // has lost it, as long as the fixed total is still at least the dearest item.
+  if (total && check && !check.agreed && total.raw && /^\d{4,}$/.test(total.raw) && total.amount % 100 !== 0 && lines.filter((l) => PAISE.test(l)).length >= 2) {
+    const fixed = round2(total.amount / 100);
+    const dearest = Math.max(0, ...items.map((i) => i.amount ?? 0));
+    const elsewhere = lines.flatMap(amountsIn).filter((n) => near(n, total!.amount)).length > 1;
+    if (fixed >= dearest && !elsewhere) check = { amount: fixed, misread: total.amount, agreed: true };
+  }
   if (check?.misread) total!.amount = check.amount;
   const itemFixed = checkItems(items, total?.amount ?? null) || symbolFixed > 0;
   // Whatever is still more than the whole bill isn't an item.

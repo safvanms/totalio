@@ -106,7 +106,7 @@ export function CategoryDetailScreen() {
                 {category.name}
               </Text>
               {category.type === "CALCULATED" ? (
-                <Badge icon={Calculator}>Calculated</Badge>
+                <Badge icon={Calculator}>Grouped</Badge>
               ) : (
                 <Badge variant="secondary">Normal</Badge>
               )}
@@ -382,7 +382,7 @@ function CalculatedDetail({ category, all, points, range }: { category: Category
     <View className="gap-5">
       <Card className="overflow-hidden">
         <LinearGradient colors={["#4f46e5", "#7c3aed", "#6d28d9"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: 20 }}>
-          <Text className="text-xs font-medium uppercase tracking-wide text-white/70">Calculated total · {describeRange(range, dateFormat)}</Text>
+          <Text className="text-xs font-medium uppercase tracking-wide text-white/70">Grouped total · {describeRange(range, dateFormat)}</Text>
           <Text adjustsFontSizeToFit numberOfLines={1} className="mt-1 text-3xl font-semibold tracking-tight text-white">
             {resultText}
           </Text>

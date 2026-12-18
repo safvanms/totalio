@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { ChevronLeft, ChevronRight, LayoutGrid, ListFilter, PiggyBank, Plus, Wallet, X } from "lucide-react-native";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Icon, Select, Skeleton, Text, confirm, toast } from "~/components/ui";
@@ -52,6 +52,27 @@ export function BudgetsScreen() {
     if (linked && handled === linked) router.setParams({ budget: undefined });
   }, [linked, handled]);
 
+  // Arriving from the menu's "EMIs & bills" (/budgets?section=emis): scroll to that section.
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const bodyY = React.useRef(0);
+  /** Where the section sits in its parent, and whether that parent is the budgets column (offset by bodyY). */
+  const emiAt = React.useRef<{ y: number; nested: boolean } | null>(null);
+  const scrollToEmis = React.useCallback(() => {
+    const at = emiAt.current;
+    if (!at) return;
+    const y = at.y + (at.nested ? bodyY.current : 0);
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+    router.setParams({ section: undefined });
+  }, []);
+  React.useEffect(() => {
+    if (section === "emis") scrollToEmis();
+  }, [section, scrollToEmis]);
+  const onEmiLayout = (y: number, nested: boolean) => {
+    emiAt.current = { y, nested };
+    if (section === "emis") setTimeout(scrollToEmis, 150);
+  };
+
   const remove = async (a: BudgetAnalysis) => {
     const ok = await confirm({
       title: "Delete this budget?",
@@ -98,19 +119,27 @@ export function BudgetsScreen() {
           />
         </Card>
         {overview.suggestions.length > 0 && <SuggestionsCard overview={overview} className="mt-5" />}
-        {isCurrent && <EmiSection className="mt-5" />}
+        {isCurrent && (
+          <View className="mt-5" onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, false)}>
+            <EmiSection />
+          </View>
+        )}
       </>
     );
   else
     body = (
-      <View className="gap-4">
+      <View className="gap-4" onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)}>
         {/* 1. Where you stand */}
         <SummaryCard overview={overview} month={month} isCurrent={isCurrent} onOpenOverall={overview.overall ? () => setDetailId(overview.overall!.budget.id) : undefined} />
         <StatusPanel overview={overview} filter={filter} onFilter={setFilter} />
         {/* Today: what each budget allows today */}
         {isCurrent && <TodayCard overview={overview} />}
         {/* EMIs & bills: fixed monthly payments, with reminders */}
-        {isCurrent && <EmiSection />}
+        {isCurrent && (
+          <View onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, true)}>
+            <EmiSection />
+          </View>
+        )}
         {/* 2. Every budget */}
         <BudgetList items={overview.items} filter={filter} onFilter={setFilter} isCurrent={isCurrent} onOpen={setDetailId} onAdd={() => openBudget()} />
         {isCurrent && todayItems(overview).length > 0 ? <StayOnTrack left={todayItems(overview).reduce((s, a) => s + a.leftToday, 0)} /> : null}
@@ -131,7 +160,7 @@ export function BudgetsScreen() {
     );
 
   return (
-    <Screen tabs={false}>
+    <Screen tabs={false} ref={scrollRef}>
       {header}
       {body}
       <BudgetDetailSheet

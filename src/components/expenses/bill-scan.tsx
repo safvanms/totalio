@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, CheckCircle2, Loader2, ScanLine, ShieldCheck, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { parseBillText } from "@/lib/bill-parse";
-import { readBillText, type OcrProgress } from "@/lib/ocr";
+import { isPicture, readBillText, type OcrProgress } from "@/lib/ocr";
 import { todayKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { BillScanResult } from "@/lib/bill-scan-types";
@@ -15,7 +15,7 @@ import { useFormat } from "@/hooks/use-settings";
 export type BillFillMode = "total" | "items";
 export interface BillFillOptions {
   mode: BillFillMode;
-  /** True when the user switches mode for the same bill: replace what this bill filled before. */
+  /** Replace what the previous reading filled: the same bill in another mode, or another bill in its place. */
   replace: boolean;
 }
 
@@ -71,6 +71,8 @@ export function BillScan({
   const upload = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
   const previewUrl = useRef<string | null>(null);
+  /** A bill has filled the form: the next one ("Use another bill", "Retake") takes its place. */
+  const filled = useRef(false);
 
   const dropPreview = () => {
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
@@ -98,20 +100,23 @@ export function BillScan({
     const preview = previewUrl.current;
     setStatus({ kind: "reading", preview, progress: { stage: "loading", progress: 0 } });
     try {
-      const text = await readBillText(
-        file,
-        (progress) => {
-          if (!ctrl.signal.aborted) setStatus({ kind: "reading", preview, progress });
-        },
-        ctrl.signal,
-      );
+      const onProgress = (progress: OcrProgress) => {
+        if (!ctrl.signal.aborted) setStatus({ kind: "reading", preview, progress });
+      };
+      let result = parseBillText(await readBillText(file, onProgress, ctrl.signal), todayKey());
       if (ctrl.signal.aborted) return;
-      const result = parseBillText(text, todayKey());
+      // Unsure of the total: read the plain picture as well and keep whichever reading is surer.
+      if (isPicture(file) && (result.total == null || result.confidence === "low" || result.problem)) {
+        const plain = parseBillText(await readBillText(file, onProgress, ctrl.signal, false), todayKey());
+        if (ctrl.signal.aborted) return;
+        if (readingScore(plain) > readingScore(result)) result = plain;
+      }
       if (!result.isBill || (result.total == null && !result.date && !result.merchant)) {
         setStatus({ kind: "error", message: result.problem ?? "We couldn't read this bill. Try a sharper photo in good light, with the whole bill flat in view." });
         return;
       }
-      const notes = onResult(result, { mode: "total", replace: false });
+      const notes = onResult(result, { mode: "total", replace: filled.current });
+      filled.current = true;
       setStatus({ kind: "done", preview, notes, low: result.confidence === "low", result, mode: "total" });
     } catch (e) {
       if (ctrl.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) return;
@@ -260,6 +265,12 @@ export function BillScan({
       {pickers}
     </div>
   );
+}
+
+/** How sure a reading is: a total, a confident one, with no doubts noted, and a date. */
+function readingScore(r: ReturnType<typeof parseBillText>): number {
+  if (!r.isBill) return -1;
+  return (r.total != null ? 4 : 0) + (r.confidence === "high" ? 2 : r.confidence === "medium" ? 1 : 0) + (r.problem ? 0 : 1) + (r.date ? 1 : 0);
 }
 
 function Thumb({ src, loading }: { src: string | null; loading?: boolean }) {

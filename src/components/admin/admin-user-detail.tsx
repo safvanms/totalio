@@ -832,7 +832,7 @@ function CategoriesCard({ user }: { user: AdminUserDetail }) {
                         </p>
                         <p className="font-mono text-[11px] text-muted-foreground">
                           {c.code} ·{" "}
-                          {c.type === "CALCULATED" ? "Calculated" : "Normal"}
+                          {c.type === "CALCULATED" ? "Grouped" : "Normal"}
                         </p>
                       </div>
                     </div>

@@ -2,7 +2,7 @@ import * as React from "react";
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { BookOpen, ChevronRight, FlaskConical, LogOut, Moon, PiggyBank, Settings, Sigma, Sun, SunMoon, type LucideIcon } from "lucide-react-native";
+import { BookOpen, CalendarClock, ChevronRight, FlaskConical, LogOut, Moon, PiggyBank, Settings, Sigma, Sun, SunMoon, type LucideIcon } from "lucide-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "~/lib/utils";
 import { api, errorMessage } from "~/lib/api";
@@ -99,6 +99,7 @@ export function UserMenu() {
                 />
               )}
               <Item icon={PiggyBank} label="Budgets" onPress={() => go("/budgets")} />
+              <Item icon={CalendarClock} label="EMIs & bills" onPress={() => go("/budgets?section=emis")} />
               <Item icon={Sigma} label={t.builder} onPress={() => go("/formula-builder")} />
               <Item icon={Settings} label="Settings" onPress={() => go("/settings")} />
               {guide?.url ? <Item icon={BookOpen} label="User guide" onPress={() => void WebBrowser.openBrowserAsync(guide.url.startsWith("http") ? guide.url : `${API_URL}${guide.url}`)} /> : null}
