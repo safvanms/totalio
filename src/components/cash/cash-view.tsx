@@ -26,8 +26,6 @@ function SourceChip({ style: s }: { style: SourceStyle }) {
   );
 }
 import { LoansSection } from "./loans";
-import { MoneyBookLocked, MoneyBookSection } from "./money-book";
-import { useIsBusiness } from "@/hooks/use-terms";
 import { sourceLabel } from "@/lib/sources";
 import { TransferDialog } from "./transfer-dialog";
 
@@ -262,20 +260,7 @@ export function CashView() {
   );
 }
 
+/** Borrowing & lending, for everyone (the Business Credit Book has its own page). */
 function BorrowOrBook() {
-  const business = useIsBusiness();
-  if (business) {
-    return (
-      <>
-        <MoneyBookSection className="mt-5 scroll-mt-24" />
-        <LoansSection />
-      </>
-    );
-  }
-  return (
-    <>
-      <LoansSection />
-      <MoneyBookLocked className="mt-5" />
-    </>
-  );
+  return <LoansSection />;
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookOpen, CalendarClock, ChevronRight, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
+import { BookOpen, BookUser, CalendarClock, ChevronRight, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -91,6 +91,12 @@ export function UserMenu() {
         <DropdownMenuItem asChild>
           <Link href="/budgets#emis" onClick={tap("/budgets")}>
             <CalendarClock /> EMIs &amp; bills
+          </Link>
+        </DropdownMenuItem>
+        {/* Phones only: the Credit Book page (the sidebar has it on larger screens). Others see the upgrade there. */}
+        <DropdownMenuItem asChild className="md:hidden">
+          <Link href="/credit-book" onClick={tap("/credit-book")}>
+            <BookUser /> Credit Book
           </Link>
         </DropdownMenuItem>
         {/* Phones only: the formula builder isn't in the bottom tab bar, so this is the way to reach it. */}

@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Calculator, ChevronRight, Inbox, Plus, RefreshCw } from "lucide-react";
+import { AlertTriangle, Calculator, Inbox, Plus, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getCategoryIcon } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
-import { Card, Skeleton } from "@/components/ui/primitives";
+import { Card, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
 import type { Category } from "@/lib/types";
 
 /* Category icon tile -------------------------------------------------- */
@@ -254,23 +254,23 @@ export function SectionHeader({
   action?: { label: string; short?: string; onClick: () => void };
   className?: string;
 }) {
+  // Same look as the other section cards (EMIs & bills, budgets): tinted icon tile, title, line, button.
   return (
-    <div className={cn("flex items-center gap-3 border-b bg-gradient-to-r from-primary/[0.12] via-primary/[0.05] to-transparent p-4 sm:gap-4 sm:px-6", className)}>
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/70 text-primary-foreground shadow-md shadow-primary/25">
-        <IconCmp className="h-6 w-6" aria-hidden />
-      </span>
-      <div className="min-w-0 flex-1">
-        <h2 className="text-base font-bold leading-tight sm:text-lg">{title}</h2>
-        {description && <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{description}</p>}
+    <CardHeader className={cn("flex-row flex-wrap items-center justify-between gap-3 space-y-0 border-b", className)}>
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <IconCmp className="h-5 w-5" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <CardTitle className="text-base">{title}</CardTitle>
+          {description && <CardDescription>{description}</CardDescription>}
+        </div>
       </div>
       {action && (
-        <Button size="sm" onClick={action.onClick} aria-label={action.label} className="shrink-0 gap-1.5 rounded-full pl-3 pr-2 shadow-md shadow-primary/25">
-          <Plus />
-          <span className="hidden min-[420px]:inline">{action.label}</span>
-          <span className="min-[420px]:hidden">{action.short ?? "Add"}</span>
-          <ChevronRight className="opacity-70" />
+        <Button onClick={action.onClick}>
+          <Plus /> {action.label}
         </Button>
       )}
-    </div>
+    </CardHeader>
   );
 }

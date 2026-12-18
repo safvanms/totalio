@@ -76,7 +76,7 @@ function useBalanceWords() {
 export function MoneyBookLocked({ className }: { className?: string }) {
   const user = useUser();
   return (
-    <Card role="region" aria-label="Credit Book (Totalio Business)" className={cn("relative overflow-hidden", className)}>
+    <Card role="region" aria-label="Credit Book (Totalio Business)" className={cn("relative min-h-[24rem] overflow-hidden sm:min-h-[20rem]", className)}>
       <div aria-hidden className="pointer-events-none select-none p-4 opacity-45 grayscale sm:p-6">
         <div className="grid grid-cols-2 gap-2">
           {(["IN", "OUT"] as const).map((b) => (
@@ -112,7 +112,7 @@ export function MoneyBookLocked({ className }: { className?: string }) {
         ) : (
           <Button asChild variant="outline" className="mt-1 border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-400/40 dark:text-violet-300 dark:hover:bg-violet-500/10">
             <Link href="/pricing">
-              <Crown /> Get Totalio Business
+              <Crown /> Upgrade to Business
             </Link>
           </Button>
         )}

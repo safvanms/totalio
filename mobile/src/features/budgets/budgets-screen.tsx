@@ -387,7 +387,7 @@ function BudgetList({
           <View className="min-w-0 flex-1">
             <View className="flex-row items-center gap-2">
               <Text accessibilityRole="header" numberOfLines={1} className="shrink text-base font-semibold">
-                {t.Category} budgets
+                All Budgets
               </Text>
               <View className="rounded-full bg-muted px-2 py-0.5">
                 <Text className="text-xs font-medium text-muted-foreground">{items.length}</Text>

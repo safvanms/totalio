@@ -121,24 +121,29 @@ export function LoansSection({ className }: { className?: string }) {
 
   return (
     <Card className={cn("overflow-hidden", className)}>
-      <View className="flex-row flex-wrap items-start justify-between gap-3 p-4">
-        <View className="min-w-0 flex-1">
-          <CardTitle>Borrowing &amp; lending</CardTitle>
-          <CardDescription className="mt-1">Money you owe others and money others owe you. It doesn't change your balance.</CardDescription>
+      <View className="gap-3 border-b border-border p-4">
+        <View className="flex-row items-center gap-3">
+          <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+            <Icon as={HandCoins} size={20} className="text-primary" />
+          </View>
+          <View className="min-w-0 flex-1">
+            <CardTitle>Borrowing &amp; lending</CardTitle>
+            <CardDescription className="mt-0.5">Money you owe others and money others owe you. It doesn&apos;t change your balance.</CardDescription>
+          </View>
         </View>
-        <Button size="sm" icon={Plus} onPress={() => setEditing({ open: true, loan: null, type: tab })}>
+        <Button icon={Plus} onPress={() => setEditing({ open: true, loan: null, type: tab })}>
           Add entry
         </Button>
       </View>
 
-      <View className="flex-row gap-3 border-t border-border px-4 py-4">
-        <View className="flex-1 rounded-lg bg-rose-500/5 px-3 py-2.5">
+      <View className="flex-row gap-3 px-4 pt-4">
+        <View className="flex-1 rounded-xl bg-rose-500/10 px-3 py-2.5">
           <Text className="text-xs text-muted-foreground">You owe</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit className="text-lg font-semibold text-rose-600 dark:text-rose-400">
             {money(t.owe)}
           </Text>
         </View>
-        <View className="flex-1 rounded-lg bg-sky-500/5 px-3 py-2.5">
+        <View className="flex-1 rounded-xl bg-sky-500/10 px-3 py-2.5">
           <Text className="text-xs text-muted-foreground">Owed to you</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit className="text-lg font-semibold text-sky-600 dark:text-sky-400">
             {money(t.owed)}
@@ -146,7 +151,7 @@ export function LoansSection({ className }: { className?: string }) {
         </View>
       </View>
 
-      <View className="border-t border-border px-4 pt-3">
+      <View className="px-4 pt-4">
         <Segmented
           size="sm"
           value={tab}
@@ -167,28 +172,29 @@ export function LoansSection({ className }: { className?: string }) {
         </View>
       ) : list.length === 0 ? (
         <View className="items-center gap-2 px-6 py-8">
-          <Icon as={HandCoins} size={32} className="text-muted-foreground/60" />
+          <Icon as={HandCoins} size={36} className="text-muted-foreground/60" />
+          <Text className="font-medium">{tab === "BORROWED" ? "Nothing borrowed yet" : "Nothing lent yet"}</Text>
           <Text className="text-center text-sm text-muted-foreground">
-            {tab === "BORROWED" ? "Nothing borrowed. Add money you took from someone." : "Nothing lent. Add money you gave someone."}
+            {tab === "BORROWED" ? "Add money you took from someone, and when you plan to pay it back." : "Add money you gave someone, and when they should pay it back."}
           </Text>
         </View>
       ) : (
-        <View className="mt-3 border-t border-border">
-          {list.map((l, i) => {
+        <View className="gap-2.5 p-4">
+          {list.map((l) => {
             const T = TYPE_TEXT[l.type];
             const overdue = !l.settled && !!l.dueDate && l.dueDate < today;
             return (
               <Pressable
                 key={l.id}
                 onPress={() => setMenu(l)}
-                className={cn("flex-row items-center gap-3 px-4 py-3 active:bg-muted/40", i > 0 && "border-t border-border", l.settled && "opacity-70")}
+                className={cn("flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80", l.settled && "opacity-75")}
               >
-                <View className={cn("h-9 w-9 items-center justify-center rounded-lg", T.chip)}>
-                  <Icon as={T.icon} size={16} className={T.fg} />
+                <View className={cn("h-11 w-11 items-center justify-center rounded-xl", T.chip)}>
+                  <Icon as={T.icon} size={20} className={T.fg} />
                 </View>
                 <View className="min-w-0 flex-1">
                   <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-                    <Text numberOfLines={1} className="shrink text-sm font-medium">
+                    <Text numberOfLines={1} className="shrink font-semibold">
                       {l.person}
                     </Text>
                     {l.settled ? <Badge variant="success">Settled</Badge> : overdue ? <Badge variant="destructive">Overdue</Badge> : null}

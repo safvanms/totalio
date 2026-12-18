@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Banknote, BarChart3, ChevronsLeft, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
+import { Banknote, BarChart3, BookUser, ChevronsLeft, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -32,9 +32,10 @@ type NavItem = { href: string; label: string; short?: string; icon: LucideIcon }
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", short: "Dashboard", icon: LayoutDashboard },
   { href: "/cash", label: "Account", short: "Account", icon: Banknote },
+  { href: "/budgets", label: "Budgets", icon: PiggyBank },
   { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/categories", label: "Categories", icon: Shapes },
-  { href: "/budgets", label: "Budgets", icon: PiggyBank },
+  { href: "/credit-book", label: "Credit Book", icon: BookUser },
   { href: "/formula-builder", label: "Formula Builder", icon: Sigma },
   { href: "/reports", label: "Reports & Analytics", short: "Reports", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -87,6 +88,7 @@ const SKELETONS: [string, PageSkeletonKind][] = [
   ["/expenses", "list"],
   ["/categories", "cards"],
   ["/budgets", "cards"],
+  ["/credit-book", "cash"],
   ["/formula-builder", "builder"],
   ["/reports", "reports"],
   ["/settings", "form"],

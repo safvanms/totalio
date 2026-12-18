@@ -147,24 +147,25 @@ export function LoansSection() {
         title="Borrowing & lending"
         description="Money you owe others and money others owe you. It doesn't change your balance."
         action={{ label: "Add entry", onClick: () => setEditing({ open: true, loan: null, type: tab }) }}
-        className="border-b-0"
       />
 
-      <div className="grid grid-cols-2 gap-3 border-t px-4 py-4 sm:px-6">
-        <div className="rounded-lg bg-rose-500/[0.06] px-3 py-2.5">
+      <div className="grid grid-cols-2 gap-3 px-4 pt-4 sm:px-6">
+        <div className="rounded-xl bg-rose-500/[0.08] px-3 py-2.5">
           <p className="text-xs text-muted-foreground">You owe</p>
           <p className="truncate text-lg font-semibold tabular text-rose-600 dark:text-rose-400">{money(t.owe)}</p>
         </div>
-        <div className="rounded-lg bg-sky-500/[0.06] px-3 py-2.5">
+        <div className="rounded-xl bg-sky-500/[0.08] px-3 py-2.5">
           <p className="text-xs text-muted-foreground">Owed to you</p>
           <p className="truncate text-lg font-semibold tabular text-sky-600 dark:text-sky-400">{money(t.owed)}</p>
         </div>
       </div>
 
-      <div className="border-t px-4 pt-3 sm:px-6">
+      <div className="px-4 pt-4 sm:px-6">
         <Segmented
           ariaLabel="Borrowed or lent"
           size="xs"
+          fill
+          className="sm:inline-flex sm:w-auto"
           value={tab}
           onChange={setTab}
           options={[
@@ -182,23 +183,24 @@ export function LoansSection() {
           <Skeleton className="h-14" />
         </div>
       ) : list.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
-          <HandCoins className="h-8 w-8 text-muted-foreground/60" />
-          <p className="text-sm text-muted-foreground">{tab === "BORROWED" ? "Nothing borrowed. Add money you took from someone." : "Nothing lent. Add money you gave someone."}</p>
+        <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+          <HandCoins className="h-9 w-9 text-muted-foreground/60" />
+          <p className="font-medium">{tab === "BORROWED" ? "Nothing borrowed yet" : "Nothing lent yet"}</p>
+          <p className="max-w-sm text-sm text-muted-foreground">{tab === "BORROWED" ? "Add money you took from someone, and when you plan to pay it back." : "Add money you gave someone, and when they should pay it back."}</p>
         </div>
       ) : (
-        <ul className="mt-3 divide-y border-t">
+        <ul className="space-y-2.5 p-4 sm:px-6">
           {list.map((l) => {
             const T = TYPE_TEXT[l.type];
             const overdue = !l.settled && !!l.dueDate && l.dueDate < today;
             return (
-              <li key={l.id} className={cn("flex items-center gap-3 px-4 py-3 sm:px-6", l.settled && "opacity-70")}>
-                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", T.tone)}>
-                  <T.icon className="h-4 w-4" />
+              <li key={l.id} className={cn("flex items-center gap-3 rounded-2xl border bg-card p-3 shadow-sm sm:p-4", l.settled && "opacity-75")}>
+                <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", T.tone)}>
+                  <T.icon className="h-5 w-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-                    <span className="truncate">{l.person}</span>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="truncate font-semibold">{l.person}</span>
                     {l.settled ? <Badge variant="success">Settled</Badge> : overdue ? <Badge variant="destructive">Overdue</Badge> : null}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">

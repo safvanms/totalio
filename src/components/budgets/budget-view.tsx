@@ -376,7 +376,7 @@ function BudgetList({
   const filterLabel = filter === "all" || filter === "attention" ? null : STATUS[filter].label;
 
   return (
-    <Card role="region" aria-label={`${t.Category} budgets`} className={cn("min-w-0 overflow-hidden", className)}>
+    <Card role="region" aria-label="All Budgets" className={cn("min-w-0 overflow-hidden", className)}>
       {/* Header: title, filter and sort */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6 sm:py-5">
         <div className="flex min-w-0 items-center gap-3">
@@ -385,7 +385,7 @@ function BudgetList({
           </span>
           <div className="min-w-0">
             <h2 className="text-base font-semibold">
-              {t.Category} budgets <span className="tabular ml-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{items.length}</span>
+              All Budgets <span className="tabular ml-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{items.length}</span>
             </h2>
             <p className="text-xs text-muted-foreground">Your monthly budget for each {t.category}. Tap one for its details.</p>
           </div>

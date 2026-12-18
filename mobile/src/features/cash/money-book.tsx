@@ -65,7 +65,7 @@ export function MoneyBookLocked({ className }: { className?: string }) {
   const user = useUser();
   return (
     <Card accessibilityLabel="Credit Book (Totalio Business)" className={cn("overflow-hidden", className)}>
-      <View className="items-center gap-2 px-5 pb-3 pt-5">
+      <View className="items-center gap-2.5 px-5 pb-5 pt-8">
         <View className="h-12 w-12 items-center justify-center rounded-full bg-primary">
           <Icon as={BookOpen} size={22} className="text-primary-foreground" />
           <View className="absolute -bottom-0.5 -right-0.5 h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted">
@@ -80,12 +80,12 @@ export function MoneyBookLocked({ className }: { className?: string }) {
           <Text className="mt-1 text-xs font-medium text-muted-foreground">Available on Totalio Business.</Text>
         ) : (
           <Button variant="outline" icon={Crown} className="mt-1 border-violet-300 dark:border-violet-400/40" textClassName="text-violet-700 dark:text-violet-300" onPress={() => router.push("/plans")}>
-            Get Totalio Business
+            Upgrade to Business
           </Button>
         )}
       </View>
       {/* A faded look at what it is like */}
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="gap-2 px-4 pb-4 opacity-40">
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="gap-2 px-4 pb-6 opacity-40">
         <View className="flex-row gap-2">
           {(["IN", "OUT"] as const).map((b) => (
             <View key={b} className="flex-1 rounded-xl border border-border px-3 py-3">

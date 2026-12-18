@@ -17,8 +17,6 @@ import type { CashEntry } from "@/lib/types";
 import { CashAmountCard, CashPeriodCard, OverspentCard, useCashPosition } from "./cash-summary";
 import { ActionSheet } from "./kit";
 import { LoansSection } from "./loans";
-import { MoneyBookLocked, MoneyBookSection } from "./money-book";
-import { useIsBusiness } from "~/hooks/use-terms";
 import { SourceBalancesCard } from "./source-balances";
 import { useSourceStyle } from "./source-style";
 
@@ -200,24 +198,7 @@ export function CashScreen() {
   );
 }
 
-/**
- * Business: the Credit Book, with borrowing & lending below it (everyone has borrowing & lending).
- * General: borrowing & lending, and the Credit Book shown locked.
- */
+/** Borrowing & lending, for everyone (the Business Credit Book has its own page). */
 function BorrowOrBook() {
-  const business = useIsBusiness();
-  if (business) {
-    return (
-      <>
-        <MoneyBookSection className="mt-5" />
-        <LoansSection className="mt-5" />
-      </>
-    );
-  }
-  return (
-    <>
-      <LoansSection className="mt-5" />
-      <MoneyBookLocked className="mt-5" />
-    </>
-  );
+  return <LoansSection className="mt-5" />;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type BaseSyntheticEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -473,7 +473,13 @@ export function EmiDialog({ open, emi, onClose }: { open: boolean; emi: Emi | nu
   const startChoices = [monthOf(today), addMonths(monthOf(today), 1)];
   if (!startChoices.includes(startMonth)) startChoices.unshift(startMonth);
 
-  const onSubmit = form.handleSubmit(async (v) => {
+  // "Months left" isn't a form field: put the last month it gives into the form before the schema checks it.
+  const onSubmit = (e?: BaseSyntheticEvent) => {
+    form.setValue("endMonth", kind === "EMI" ? endMonth : null);
+    form.clearErrors("endMonth");
+    return submit(e);
+  };
+  const submit = form.handleSubmit(async (v) => {
     if (v.kind === "EMI" && !endMonth) {
       form.setError("endMonth", { message: "How many months are left? (1 or more)" });
       return;
