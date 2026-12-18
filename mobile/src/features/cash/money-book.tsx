@@ -110,6 +110,9 @@ export function MoneyBookLocked({ className }: { className?: string }) {
 
 /* Business: the book --------------------------------------------------------------- */
 
+/** Show the search box when a list has more than this many lines. */
+const SEARCH_FROM = 10;
+
 export function MoneyBookSection({ className }: { className?: string }) {
   const { data, isLoading, error } = useParties();
   const { money } = useFormat();
@@ -135,6 +138,9 @@ export function MoneyBookSection({ className }: { className?: string }) {
     .sort((a, b) => b.e.date.localeCompare(a.e.date) || b.e.id.localeCompare(a.e.id));
   const totals = { IN: bookTotals(all.filter((p) => p.book === "IN")), OUT: bookTotals(all.filter((p) => p.book === "OUT")) };
   const t = totals[book];
+  // Search only once a list is long enough to need it (or while a search is typed).
+  const entryCount = inBook.reduce((n, p) => n + p.entries.length, 0);
+  const searchable = !!query || (view === "people" ? inBook.length : entryCount) > SEARCH_FROM;
   const open = all.find((p) => p.id === openId) ?? null;
 
   return (
@@ -183,7 +189,7 @@ export function MoneyBookSection({ className }: { className?: string }) {
         <Button size="lg" icon={UserPlus} className="h-14 rounded-xl" textClassName="text-base font-semibold" onPress={() => setAdding(true)}>
           {`Add ${BOOK_WORDS[book].role}`}
         </Button>
-        {inBook.length > 0 && (
+        {searchable && (
           <View className="justify-center">
             <View className="absolute left-3 z-10" pointerEvents="none">
               <Icon as={Search} size={18} className="text-muted-foreground" />

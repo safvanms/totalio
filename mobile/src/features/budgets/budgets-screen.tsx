@@ -133,7 +133,7 @@ export function BudgetsScreen() {
         <SummaryCard overview={overview} month={month} isCurrent={isCurrent} onOpenOverall={overview.overall ? () => setDetailId(overview.overall!.budget.id) : undefined} />
         <StatusPanel overview={overview} filter={filter} onFilter={setFilter} />
         {/* Today: what each budget allows today */}
-        {isCurrent && <TodayCard overview={overview} />}
+        {isCurrent && <TodayCard overview={overview} onOpen={setDetailId} />}
         {/* EMIs & bills: fixed monthly payments, with reminders */}
         {isCurrent && (
           <View onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, true)}>

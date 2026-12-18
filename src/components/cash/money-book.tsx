@@ -123,6 +123,9 @@ export function MoneyBookLocked({ className }: { className?: string }) {
 
 /* Business: the book --------------------------------------------------------------- */
 
+/** Show the search box when a list has more than this many lines. */
+const SEARCH_FROM = 10;
+
 export function MoneyBookSection({ className }: { className?: string }) {
   const { data, isLoading, error } = useParties();
   const { money } = useFormat();
@@ -148,6 +151,9 @@ export function MoneyBookSection({ className }: { className?: string }) {
     .sort((a, b) => b.e.date.localeCompare(a.e.date) || b.e.id.localeCompare(a.e.id));
   const totals = { IN: bookTotals(all.filter((p) => p.book === "IN")), OUT: bookTotals(all.filter((p) => p.book === "OUT")) };
   const t = totals[book];
+  // Search only once a list is long enough to need it (or while a search is typed).
+  const entryCount = inBook.reduce((n, p) => n + p.entries.length, 0);
+  const searchable = !!query || (view === "people" ? inBook.length : entryCount) > SEARCH_FROM;
   const open = all.find((p) => p.id === openId) ?? null;
 
   return (
@@ -195,7 +201,7 @@ export function MoneyBookSection({ className }: { className?: string }) {
         <Button size="lg" className="h-12 flex-1 rounded-xl text-base sm:flex-none" onClick={() => setAdding(true)}>
           <UserPlus className="!h-5 !w-5" /> Add {book === "IN" ? "customer" : "supplier"}
         </Button>
-        {inBook.length > 0 && (
+        {searchable && (
           <div className="relative min-w-[12rem] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input

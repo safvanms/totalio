@@ -123,12 +123,26 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
 
           {/* Left today */}
           {s.isCurrent && s.status !== "upcoming" && s.daysLeft > 0 ? (
-            <View className={cn("flex-row items-center gap-4 rounded-2xl px-5 py-4", s.leftToday < 0 ? "bg-destructive/10" : "bg-primary/10")}>
-              <Icon as={CalendarDays} size={30} strokeWidth={1.8} className={s.leftToday < 0 ? "text-destructive" : "text-primary"} />
-              <Text numberOfLines={1} adjustsFontSizeToFit className="min-w-0 flex-1">
-                <Text className={cn("text-2xl font-bold tracking-tight", s.leftToday < 0 && "text-destructive")}>{money(Math.abs(s.leftToday))}</Text>
-                <Text className="text-lg text-muted-foreground"> {s.leftToday < 0 ? "Overspent today" : "Left today"}</Text>
-              </Text>
+            <View className={cn("rounded-2xl px-5 py-4", s.leftToday < 0 ? "bg-destructive/10" : "bg-primary/10")}>
+              <View className="flex-row items-center gap-4">
+                <Icon as={CalendarDays} size={30} strokeWidth={1.8} className={s.leftToday < 0 ? "text-destructive" : "text-primary"} />
+                <Text numberOfLines={1} adjustsFontSizeToFit className="min-w-0 flex-1">
+                  <Text className={cn("text-2xl font-bold tracking-tight", s.leftToday < 0 && "text-destructive")}>{money(Math.abs(s.leftToday))}</Text>
+                  <Text className="text-lg text-muted-foreground"> {s.leftToday < 0 ? "Overspent today" : "Left today"}</Text>
+                </Text>
+              </View>
+              <View className="mt-3 flex-row border-t border-border pt-3">
+                {[
+                  { k: "Today’s share", v: money(s.todayAllowance), bad: false },
+                  { k: "Spent today", v: money(s.spentToday), bad: s.leftToday < 0 },
+                  { k: "Days left", v: String(s.daysLeft), bad: false },
+                ].map((x) => (
+                  <View key={x.k} className="min-w-0 flex-1 items-center">
+                    <Text numberOfLines={1} className="text-xs text-muted-foreground">{x.k}</Text>
+                    <Text numberOfLines={1} className={cn("mt-0.5 text-sm font-semibold", x.bad && "text-destructive")}>{x.v}</Text>
+                  </View>
+                ))}
+              </View>
             </View>
           ) : null}
 

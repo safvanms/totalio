@@ -122,7 +122,7 @@ export function BudgetView() {
       </div>
 
       {/* Today: what each budget allows today */}
-      {isCurrent && <TodayCard overview={overview} highlight={fromLink} className="mt-4 sm:mt-5 lg:mt-6" />}
+      {isCurrent && <TodayCard overview={overview} onOpen={setDetailId} highlight={fromLink} className="mt-4 sm:mt-5 lg:mt-6" />}
 
       {/* EMIs & bills: fixed monthly payments, with reminders */}
       {isCurrent && <EmiSection className="mt-4 sm:mt-5 lg:mt-6" />}
@@ -615,12 +615,26 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
 
               {/* Left today */}
               {a.isCurrent && a.status !== "upcoming" && a.daysLeft > 0 && (
-                <div className={cn("relative flex items-center gap-4 rounded-2xl px-5 py-4", a.leftToday < 0 ? "bg-destructive/[0.08]" : "bg-primary/[0.08]")}>
-                  <CalendarDays className={cn("h-8 w-8 shrink-0", a.leftToday < 0 ? "text-destructive" : "text-primary")} strokeWidth={1.8} aria-hidden />
-                  <p className="min-w-0 truncate">
-                    <span className={cn("tabular text-2xl font-bold tracking-tight", a.leftToday < 0 && "text-destructive")}>{money(Math.abs(a.leftToday))}</span>
-                    <span className="text-lg text-muted-foreground"> {a.leftToday < 0 ? "Overspent today" : "Left today"}</span>
-                  </p>
+                <div className={cn("relative rounded-2xl px-5 py-4", a.leftToday < 0 ? "bg-destructive/[0.08]" : "bg-primary/[0.08]")}>
+                  <div className="flex items-center gap-4">
+                    <CalendarDays className={cn("h-8 w-8 shrink-0", a.leftToday < 0 ? "text-destructive" : "text-primary")} strokeWidth={1.8} aria-hidden />
+                    <p className="min-w-0 truncate">
+                      <span className={cn("tabular text-2xl font-bold tracking-tight", a.leftToday < 0 && "text-destructive")}>{money(Math.abs(a.leftToday))}</span>
+                      <span className="text-lg text-muted-foreground"> {a.leftToday < 0 ? "Overspent today" : "Left today"}</span>
+                    </p>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-foreground/10 pt-3 text-center">
+                    {[
+                      { k: "Today’s share", v: money(a.todayAllowance) },
+                      { k: "Spent today", v: money(a.spentToday), bad: a.leftToday < 0 },
+                      { k: "Days left", v: String(a.daysLeft) },
+                    ].map((x) => (
+                      <div key={x.k} className="min-w-0">
+                        <dt className="truncate text-xs text-muted-foreground">{x.k}</dt>
+                        <dd className={cn("tabular mt-0.5 truncate text-sm font-semibold", x.bad && "text-destructive")}>{x.v}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
               )}
 

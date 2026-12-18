@@ -1,13 +1,14 @@
 "use client";
 
+import { SectionHeader } from "@/components/shared/common";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, HandCoins, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, HandCoins, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
+import { Badge, Card, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
 import {
   Dialog,
   DialogBody,
@@ -141,15 +142,13 @@ export function LoansSection() {
 
   return (
     <Card id="loans" className="mt-5 scroll-mt-24 overflow-hidden">
-      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-        <div className="min-w-0">
-          <CardTitle>Borrowing &amp; lending</CardTitle>
-          <CardDescription className="mt-1">Money you owe others and money others owe you. It doesn&apos;t change your balance.</CardDescription>
-        </div>
-        <Button size="sm" onClick={() => setEditing({ open: true, loan: null, type: tab })}>
-          <Plus /> Add entry
-        </Button>
-      </CardHeader>
+      <SectionHeader
+        icon={HandCoins}
+        title="Borrowing & lending"
+        description="Money you owe others and money others owe you. It doesn't change your balance."
+        action={{ label: "Add entry", onClick: () => setEditing({ open: true, loan: null, type: tab }) }}
+        className="border-b-0"
+      />
 
       <div className="grid grid-cols-2 gap-3 border-t px-4 py-4 sm:px-6">
         <div className="rounded-lg bg-rose-500/[0.06] px-3 py-2.5">

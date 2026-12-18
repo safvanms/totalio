@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Calculator, Inbox, RefreshCw } from "lucide-react";
+import { AlertTriangle, Calculator, ChevronRight, Inbox, Plus, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getCategoryIcon } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
@@ -232,5 +232,45 @@ export function StatCard({
         </div>
       )}
     </Card>
+  );
+}
+
+/* Section header -------------------------------------------------------- */
+
+/**
+ * The top of a section card: a brand icon tile, the title and a short description,
+ * and its main action as a pill button on the same line.
+ */
+export function SectionHeader({
+  icon: IconCmp,
+  title,
+  description,
+  action,
+  className,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  action?: { label: string; short?: string; onClick: () => void };
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center gap-3 border-b bg-gradient-to-r from-primary/[0.12] via-primary/[0.05] to-transparent p-4 sm:gap-4 sm:px-6", className)}>
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/70 text-primary-foreground shadow-md shadow-primary/25">
+        <IconCmp className="h-6 w-6" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-base font-bold leading-tight sm:text-lg">{title}</h2>
+        {description && <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{description}</p>}
+      </div>
+      {action && (
+        <Button size="sm" onClick={action.onClick} aria-label={action.label} className="shrink-0 gap-1.5 rounded-full pl-3 pr-2 shadow-md shadow-primary/25">
+          <Plus />
+          <span className="hidden min-[420px]:inline">{action.label}</span>
+          <span className="min-[420px]:hidden">{action.short ?? "Add"}</span>
+          <ChevronRight className="opacity-70" />
+        </Button>
+      )}
+    </div>
   );
 }
