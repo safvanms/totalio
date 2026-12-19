@@ -27,14 +27,15 @@ import {
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CategorySelect } from "@/components/shared/pickers";
 import { SourceIcon, useMoneySources } from "@/components/cash/source-fields";
-import { useAddPartyEntry, useBusinessProfile, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveBusinessProfile, useSaveParty } from "@/hooks/use-data";
+import { useAddPartyEntry, useBusinessProfile, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveBusinessProfile, useSaveParty, useTakeInvoiceNumber } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { useTerms } from "@/hooks/use-terms";
 import { useUser } from "@/components/auth/user-context";
 import { errorMessage } from "@/lib/api-client";
 import { todayKey } from "@/lib/dates";
 import { BOOK_WORDS, bookTotals, duplicateMessage, duplicateParty, partyBalance, phoneDigits, sortParties } from "@/lib/party";
-import { invoiceMessage, invoiceWhatsAppUrl, partyInvoice } from "@/lib/party-invoice";
+import { invoiceText, invoiceWhatsAppUrl, partyInvoice } from "@/lib/party-invoice";
+import { formatMoneyFixed } from "@/lib/money";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
 import type { BusinessProfile, Party, PartyBook, PartyEntryKind } from "@/lib/types";
 import { cn, pluralize } from "@/lib/utils";
@@ -356,7 +357,7 @@ function HistoryList({
 /* One person ------------------------------------------------------------------------ */
 
 function PartySheet({ party, onClose }: { party: Party | null; onClose: () => void }) {
-  const { money, date } = useFormat();
+  const { money, date, currency } = useFormat();
   const { data: company } = useBusinessProfile();
   const words = useBalanceWords();
   const [entry, setEntry] = useState<PartyEntryKind | null>(null);
@@ -366,6 +367,7 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
   const [making, setMaking] = useState(false);
   const delParty = useDeleteParty();
   const delEntry = useDeletePartyEntry();
+  const takeNumber = useTakeInvoiceNumber();
   // Keep showing the last person while the sheet slides away.
   const [last, setLast] = useState(party);
   if (party && party !== last) setLast(party);
@@ -376,17 +378,30 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
   const W = BOOK_WORDS[p.book];
   const digits = phoneDigits(p.phone);
   const entries = [...p.entries].reverse();
-  const invoice = partyInvoice(p, company, date);
-  const waUrl = invoiceWhatsAppUrl(p, invoiceMessage(p, invoice, money));
-  const makeInvoice = async () => {
+  const kind = p.book === "IN" ? "invoice" : "statement";
+  /**
+   * Every invoice gets a new unique number and downloads as "INV-0007-Name.pdf".
+   * Sending also opens this person's WhatsApp chat with the invoice written out
+   * as the message (WhatsApp links can't carry the file itself).
+   */
+  const makeInvoice = async (send: boolean) => {
     if (making) return;
+    // Open the tab during the click (pop-up blockers), then point it at WhatsApp once the number is in.
+    const tab = send ? window.open("", "_blank") : null;
+    if (tab) tab.opener = null;
     setMaking(true);
     try {
+      const { number } = await takeNumber.mutateAsync();
+      const invoice = partyInvoice(p, company, number);
       const { invoicePdf, downloadBlob } = await import("@/lib/party-invoice-pdf");
-      downloadBlob(await invoicePdf(invoice, money, date), `${invoice.fileName}.pdf`);
-      toast.success(`${invoice.kind} downloaded`, { description: digits ? "Attach it in the WhatsApp chat." : undefined });
-    } catch {
-      toast.error(`Couldn't make the ${invoice.kind.toLowerCase()}. Try again.`);
+      downloadBlob(await invoicePdf(invoice, (n) => formatMoneyFixed(n, currency.code), date), `${invoice.fileName}.pdf`);
+      const url = send ? invoiceWhatsAppUrl(p, invoiceText(p, invoice, money, date)) : null;
+      if (tab && url) tab.location.href = url;
+      else tab?.close();
+      toast.success(`${invoice.kind} ${invoice.number} downloaded`);
+    } catch (err) {
+      tab?.close();
+      toast.error(`Couldn't make the ${kind}`, { description: errorMessage(err) });
     } finally {
       setMaking(false);
     }
@@ -428,17 +443,14 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
                       <Phone /> Call
                     </a>
                   </Button>
-                  <Button asChild variant="outline" className="h-11 rounded-xl">
-                    {/* Opens the chat straight away; the PDF downloads alongside, ready to attach. */}
-                    <a href={waUrl ?? undefined} target="_blank" rel="noreferrer" onClick={() => void makeInvoice()}>
-                      <MessageCircle /> Send {invoice.kind.toLowerCase()}
-                    </a>
+                  <Button variant="outline" className="h-11 rounded-xl" onClick={() => void makeInvoice(true)} disabled={making}>
+                    <MessageCircle /> Send {kind}
                   </Button>
                 </div>
               )}
               {!!p.entries.length && (
-                <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => void makeInvoice()} loading={making}>
-                  {!making && <Download />} Download {invoice.kind.toLowerCase()} (PDF)
+                <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => void makeInvoice(false)} loading={making}>
+                  {!making && <Download />} Download {kind} (PDF)
                 </Button>
               )}
             </div>
@@ -585,7 +597,7 @@ function CompanyDetails({ className }: { className?: string }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold leading-tight">Add company details</span>
-            <span className="block text-xs text-muted-foreground">Your shop name, biller and phone, for invoices</span>
+            <span className="block text-xs text-muted-foreground">Your shop name, address and phone, for invoices</span>
           </span>
           <Plus className="h-5 w-5 shrink-0 text-primary" aria-hidden />
         </button>
@@ -599,22 +611,28 @@ function CompanyDialog({ open, profile, onClose }: { open: boolean; profile: Bus
   const save = useSaveBusinessProfile();
   const [name, setName] = useState("");
   const [biller, setBiller] = useState("");
+  const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setName(profile?.name ?? "");
     setBiller(profile?.biller ?? "");
+    setAddress(profile?.address ?? "");
     setPhone(profile?.phone ?? "");
+    setEmail(profile?.email ?? "");
     setError(null);
   }, [open, profile]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return setError("Enter your shop or company name.");
+    if (!address.trim()) return setError("Enter your address.");
+    if (!phone.trim()) return setError("Enter a phone number.");
     try {
-      await save.mutateAsync({ name, biller, phone });
+      await save.mutateAsync({ name, biller, address, phone, email });
       toast.success("Company details saved");
       onClose();
     } catch (err) {
@@ -637,8 +655,14 @@ function CompanyDialog({ open, profile, onClose }: { open: boolean; profile: Bus
             <Field label="Biller name" htmlFor="company-biller">
               <Input id="company-biller" className="h-12 text-base" placeholder="e.g. Ramesh Kumar" maxLength={60} autoComplete="name" value={biller} onChange={(e) => setBiller(e.target.value)} />
             </Field>
-            <Field label="Phone" htmlFor="company-phone">
+            <Field label="Address" htmlFor="company-address" required>
+              <Textarea id="company-address" className="min-h-[4.5rem] text-base" rows={2} placeholder="e.g. MG Road, Kochi 682016" maxLength={200} autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} />
+            </Field>
+            <Field label="Phone" htmlFor="company-phone" required>
               <Input id="company-phone" className="h-12 text-base" type="tel" inputMode="tel" placeholder="98470 12345" maxLength={20} autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </Field>
+            <Field label="Email" htmlFor="company-email">
+              <Input id="company-email" className="h-12 text-base" type="email" inputMode="email" placeholder="Optional" maxLength={254} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
             {error && (
               <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">

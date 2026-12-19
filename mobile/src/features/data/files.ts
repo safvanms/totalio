@@ -35,8 +35,8 @@ export async function saveAndShare(name: string, kind: FileKind, content: string
 }
 
 /** HTML → PDF (the phone's own print engine) → share sheet. */
-export async function shareHtmlAsPdf(html: string, name: string, title = "Save or share") {
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
+export async function shareHtmlAsPdf(html: string, name: string, title = "Save or share", page?: { width: number; height: number }) {
+  const { uri } = await Print.printToFileAsync({ html, base64: false, ...page });
   const printed = new File(uri);
   const file = new File(Paths.cache, `${safeName(name)}.pdf`);
   if (file.exists) file.delete();

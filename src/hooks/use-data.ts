@@ -606,6 +606,11 @@ export function useSaveBusinessProfile() {
   });
 }
 
+/** Takes the next unique invoice number ("INV-0007") from the server: one per invoice made. */
+export function useTakeInvoiceNumber() {
+  return useMutation({ mutationFn: () => api<{ number: string }>("/api/business-profile/invoice-number", { method: "POST" }) });
+}
+
 export function useParties(opts: { enabled?: boolean } = {}) {
   const qc = useQueryClient();
   return hydrationSafe(

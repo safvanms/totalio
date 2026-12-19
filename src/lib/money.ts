@@ -66,6 +66,12 @@ function formatter(code: string, compact: boolean) {
   return f;
 }
 
+/** Money with the currency's usual decimals always shown (₹300.00): for invoices. */
+export function formatMoneyFixed(amount: number, currency = "INR"): string {
+  const c = getCurrency(currency);
+  return new Intl.NumberFormat(c.locale, { style: "currency", currency: c.code }).format(amount);
+}
+
 export function formatMoney(amount: number | null | undefined, currency = "INR", opts: { compact?: boolean } = {}): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) return "—";
   return formatter(currency, !!opts.compact).format(amount);

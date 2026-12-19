@@ -3,7 +3,7 @@ import { Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { ArrowDownLeft, ArrowUpRight, BookOpen, Building2, Crown, Download, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Dialog, Field, Icon, Input, Skeleton, Text, Textarea, confirm, toast } from "~/components/ui";
-import { useAddPartyEntry, useBusinessProfile, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveBusinessProfile, useSaveParty } from "~/hooks/use-data";
+import { useAddPartyEntry, useBusinessProfile, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveBusinessProfile, useSaveParty, useTakeInvoiceNumber } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { errorMessage } from "~/lib/api";
@@ -19,7 +19,8 @@ import { SourceIcon } from "./source-fields";
 import { useMoneySources } from "./source-style";
 import { todayKey } from "@/lib/dates";
 import { BOOK_WORDS, bookTotals, duplicateMessage, duplicateParty, partyBalance, phoneDigits, sortParties } from "@/lib/party";
-import { partyInvoice } from "@/lib/party-invoice";
+import { invoiceText, invoiceWhatsAppUrl, partyInvoice } from "@/lib/party-invoice";
+import { formatMoneyFixed } from "@/lib/money";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
 import type { BusinessProfile, Party, PartyBook, PartyEntry, PartyEntryKind } from "@/lib/types";
 
@@ -380,7 +381,7 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
 }
 
 function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose: () => void }) {
-  const { money, date } = useFormat();
+  const { money, date, currency } = useFormat();
   const { data: company } = useBusinessProfile();
   const words = useBalanceWords();
   const [entry, setEntry] = React.useState<PartyEntryKind | null>(null);
@@ -394,14 +395,23 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
   const W = BOOK_WORDS[p.book];
   const digits = phoneDigits(p.phone);
   const entries = [...p.entries].reverse();
-  const invoice = partyInvoice(p, company, date);
+  const kind = p.book === "IN" ? "invoice" : "statement";
+  const takeNumber = useTakeInvoiceNumber();
   const [making, setMaking] = React.useState<"send" | "save" | null>(null);
-  // The PDF goes through the share sheet: pick WhatsApp, then this person, and it is attached.
+  /**
+   * Every invoice gets a new unique number; its PDF ("INV-0007-Name.pdf") opens in the
+   * share sheet to save. Sending then opens this person's WhatsApp chat with the
+   * invoice written out as the message (WhatsApp links can't carry the file itself).
+   */
   const makeInvoice = async (how: "send" | "save") => {
     if (making) return;
     setMaking(how);
     try {
-      await shareInvoice(invoice, money, date, how === "send" ? `Send to ${p.name}` : `Save ${invoice.kind.toLowerCase()}`);
+      const { number } = await takeNumber.mutateAsync();
+      const invoice = partyInvoice(p, company, number);
+      await shareInvoice(invoice, (n) => formatMoneyFixed(n, currency.code), date, `Save ${kind} ${number}`);
+      const url = how === "send" ? invoiceWhatsAppUrl(p, invoiceText(p, invoice, money, date)) : null;
+      if (url) await Linking.openURL(url);
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -498,13 +508,13 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
             Call
           </Button>
           <Button variant="outline" icon={MessageCircle} className="h-12 flex-1 rounded-xl" loading={making === "send"} onPress={() => void makeInvoice("send")}>
-            {`Send ${invoice.kind.toLowerCase()}`}
+            {`Send ${kind}`}
           </Button>
         </View>
       ) : null}
       {p.entries.length ? (
         <Button variant="ghost" size="sm" icon={Download} className="-mt-2" loading={making === "save"} onPress={() => void makeInvoice("save")}>
-          {`Download ${invoice.kind.toLowerCase()} (PDF)`}
+          {`Download ${kind} (PDF)`}
         </Button>
       ) : null}
 
@@ -722,7 +732,7 @@ function CompanyDetails({ className }: { className?: string }) {
           </View>
           <View className="min-w-0 flex-1">
             <Text className="font-semibold leading-tight">Add company details</Text>
-            <Text className="text-xs text-muted-foreground">Your shop name, biller and phone, for invoices</Text>
+            <Text className="text-xs text-muted-foreground">Your shop name, address and phone, for invoices</Text>
           </View>
           <Icon as={Plus} size={20} className="text-primary" />
         </Pressable>
@@ -741,14 +751,18 @@ function CompanyDialogBody({ open, profile, onClose }: { open: boolean; profile:
   const save = useSaveBusinessProfile();
   const [name, setName] = React.useState(profile?.name ?? "");
   const [biller, setBiller] = React.useState(profile?.biller ?? "");
+  const [address, setAddress] = React.useState(profile?.address ?? "");
   const [phone, setPhone] = React.useState(profile?.phone ?? "");
+  const [email, setEmail] = React.useState(profile?.email ?? "");
   const [error, setError] = React.useState<string | null>(null);
 
   const submit = async () => {
     if (!name.trim()) return setError("Enter your shop or company name.");
+    if (!address.trim()) return setError("Enter your address.");
+    if (!phone.trim()) return setError("Enter a phone number.");
     setError(null);
     try {
-      await save.mutateAsync({ name, biller, phone });
+      await save.mutateAsync({ name, biller, address, phone, email });
       toast.success("Company details saved");
       onClose();
     } catch (e) {
@@ -779,8 +793,14 @@ function CompanyDialogBody({ open, profile, onClose }: { open: boolean; profile:
       <Field label="Biller name">
         <Input className="h-12 text-base" placeholder="e.g. Ramesh Kumar" maxLength={60} autoCapitalize="words" autoComplete="name" value={biller} onChangeText={setBiller} />
       </Field>
-      <Field label="Phone">
+      <Field label="Address" required>
+        <Textarea placeholder="e.g. MG Road, Kochi 682016" maxLength={200} autoComplete="street-address" value={address} onChangeText={setAddress} />
+      </Field>
+      <Field label="Phone" required>
         <Input className="h-12 text-base" keyboardType="phone-pad" inputMode="tel" autoComplete="tel" placeholder="98470 12345" maxLength={20} value={phone} onChangeText={setPhone} />
+      </Field>
+      <Field label="Email">
+        <Input className="h-12 text-base" keyboardType="email-address" inputMode="email" autoCapitalize="none" autoComplete="email" placeholder="Optional" maxLength={254} value={email} onChangeText={setEmail} />
       </Field>
       <FormAlert message={error} />
     </Dialog>

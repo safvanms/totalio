@@ -12,3 +12,4 @@ prisma/*.db-journal
 
 # On-device bill reader files (copied from node_modules on install)
 /public/ocr
+/public/fonts

@@ -411,8 +411,19 @@ export const partyInputSchema = z.object({
   note: optionalText(300),
 });
 
-/** Credit Book company details: shown on the page, in reminders and on invoices. */
-export const businessProfileSchema = z.object({
+const optionalEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254, "Email is too long")
+  .email("Enter a valid email address")
+  .optional()
+  .nullable()
+  .or(z.literal(""))
+  .transform((v) => (v ? v : null));
+
+/** Company details as saved earlier: address, phone and email may be missing. Used when reading. */
+export const storedBusinessProfileSchema = z.object({
   name: z.string().trim().min(1, "Enter your shop or company name").max(80, "Keep it under 80 characters"),
   biller: z
     .string()
@@ -421,7 +432,26 @@ export const businessProfileSchema = z.object({
     .optional()
     .nullable()
     .transform((v) => (v ? v : null)),
+  address: z
+    .string()
+    .trim()
+    .max(200, "Keep it under 200 characters")
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null)),
   phone: optionalPhoneSchema,
+  email: optionalEmailSchema,
+});
+
+/** Credit Book company details: shown on the page, in reminders and on invoices. Address and phone are required. */
+export const businessProfileSchema = storedBusinessProfileSchema.extend({
+  address: z.string({ required_error: "Enter your address" }).trim().min(1, "Enter your address").max(200, "Keep it under 200 characters"),
+  phone: z
+    .string({ required_error: "Enter a phone number" })
+    .trim()
+    .min(1, "Enter a phone number")
+    .max(20, "That number is too long")
+    .regex(/^[+\d][\d\s-]*$/, "Use digits only, e.g. 98470 12345"),
 });
 export type BusinessProfileInput = z.input<typeof businessProfileSchema>;
 export type PartyInput = z.input<typeof partyInputSchema>;

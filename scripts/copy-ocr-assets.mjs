@@ -28,3 +28,17 @@ for (const [from, to] of files) {
   copied++;
 }
 console.log(`[ocr] copied ${copied}/${files.length} bill-reader files to ${out}`);
+
+// Credit Book invoice PDFs draw with Geist (OFL), which has the ₹ sign the built-in PDF fonts lack.
+const fonts = [
+  ["node_modules/geist/dist/fonts/geist-sans/Geist-Regular.ttf", "public/fonts/Geist-Regular.ttf"],
+  ["node_modules/geist/dist/fonts/geist-sans/Geist-SemiBold.ttf", "public/fonts/Geist-SemiBold.ttf"],
+];
+for (const [from, to] of fonts) {
+  if (!existsSync(from)) {
+    console.warn(`[fonts] missing ${from} (invoice PDFs fall back to "Rs.")`);
+    continue;
+  }
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(from, to);
+}

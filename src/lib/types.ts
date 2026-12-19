@@ -244,7 +244,10 @@ export interface BusinessProfile {
   name: string;
   /** Who bills: the person whose name goes on invoices */
   biller: string | null;
+  /** Shop or company address (required when saving; older details may not have one) */
+  address: string | null;
   phone: string | null;
+  email: string | null;
 }
 
 export interface Party {
