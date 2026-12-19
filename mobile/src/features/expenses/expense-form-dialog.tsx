@@ -139,7 +139,6 @@ export function ExpenseFormDialog() {
       onOpenChange={(o) => !o && closeExpense()}
       size="lg"
       title={editing ? "Edit expense" : "Add expense"}
-      description={editing ? "Changes update every total, chart and formula instantly." : "Record a single expense entry."}
       bodyClassName="pb-5"
       footer={
         <>

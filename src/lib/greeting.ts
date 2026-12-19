@@ -1,7 +1,6 @@
-/** "Safvan" from "md safvan k": the second name when there is one, else the first, capitalised when typed in lowercase. */
+/** "Md" from "md safvan k": the first name, capitalised when typed in lowercase. */
 export function greetingName(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const w = words[1] ?? words[0] ?? "";
+  const w = name.trim().split(/\s+/)[0] ?? "";
   return w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w;
 }
 

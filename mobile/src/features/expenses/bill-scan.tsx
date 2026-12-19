@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { extractTextFromImage, isSupported as ocrSupported } from "expo-text-extractor";
-import { AlertTriangle, Camera, CheckCircle2, ImageUp, ScanLine, ShieldCheck, X } from "lucide-react-native";
+import { AlertTriangle, Camera, CheckCircle2, ImageUp, ScanLine, X } from "lucide-react-native";
 import { Button, Icon, Text } from "~/components/ui";
 import { useFormat } from "~/hooks/use-settings";
 import { cn } from "~/lib/utils";
@@ -223,15 +223,10 @@ export function BillScan({
 
   return (
     <View className="rounded-xl border border-dashed border-primary/40 bg-primary/[0.03] p-3">
-      <View className="gap-3">
-        <View className="flex-row items-center gap-3">
-          <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-            <Icon as={ScanLine} size={20} className="text-primary" />
-          </View>
-          <View className="min-w-0 flex-1">
-            <Text className="text-sm font-medium">Add from a bill</Text>
-            <Text className="text-xs text-muted-foreground">Take a photo of a bill, receipt or payment screenshot, and we'll fill this in.</Text>
-          </View>
+      <View className="gap-2.5">
+        <View className="flex-row items-center gap-2">
+          <Icon as={ScanLine} size={16} className="text-primary" />
+          <Text className="text-sm font-medium">Scan a bill</Text>
         </View>
         {buttons()}
       </View>
@@ -249,10 +244,6 @@ export function BillScan({
           </Text>
         </View>
       )}
-      <View className="mt-2 flex-row items-center gap-1">
-        <Icon as={ShieldCheck} size={12} className="text-muted-foreground" />
-        <Text className="text-[11px] leading-4 text-muted-foreground">Read on your phone. The bill is never uploaded.</Text>
-      </View>
     </View>
   );
 }

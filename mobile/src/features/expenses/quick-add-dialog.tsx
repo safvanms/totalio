@@ -330,7 +330,6 @@ export function QuickAddDialog() {
       onOpenChange={(o) => !o && closeQuickAdd()}
       size="full"
       title={title}
-      description="Enter several expenses at once. Tap next on the keyboard to jump to a new row."
       bodyClassName="pb-4"
       footer={
         <>
@@ -359,14 +358,9 @@ export function QuickAddDialog() {
         />
       )}
       {canSplit && (
-        <Pressable onPress={() => toggleSplit(!split)} className="flex-row items-center gap-3 rounded-xl border border-border px-3 py-2.5" accessibilityRole="switch" accessibilityState={{ checked: !!split }}>
-          <View className="h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-            <Icon as={Split} size={16} className="text-primary" />
-          </View>
-          <View className="min-w-0 flex-1">
-            <Text className="text-sm font-medium">Split expense</Text>
-            <Text className="text-xs text-muted-foreground">Share one amount between several {t.categories}</Text>
-          </View>
+        <Pressable onPress={() => toggleSplit(!split)} className="flex-row items-center gap-2 rounded-xl border border-border px-3 py-2" accessibilityRole="switch" accessibilityState={{ checked: !!split }}>
+          <Icon as={Split} size={16} className="text-primary" />
+          <Text className="min-w-0 flex-1 text-sm font-medium">Split between {t.categories}</Text>
           <Switch checked={!!split} onCheckedChange={toggleSplit} accessibilityLabel="Split expense" />
         </Pressable>
       )}

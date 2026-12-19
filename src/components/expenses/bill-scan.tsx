@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Camera, CheckCircle2, Loader2, ScanLine, ShieldCheck, Upload, X } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, Loader2, ScanLine, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { parseBillText } from "@/lib/bill-parse";
 import { isPicture, readBillText, type OcrProgress } from "@/lib/ocr";
@@ -244,13 +244,10 @@ export function BillScan({
 
   return (
     <div className="rounded-xl border border-dashed border-primary/40 bg-primary/[0.03] p-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex">
-          <ScanLine className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Add from a bill</p>
-          <p className="text-xs text-muted-foreground">Take a photo or upload a bill, receipt or payment screenshot, and we&apos;ll fill this in.</p>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <ScanLine className="h-4 w-4 shrink-0 text-primary" />
+          <p className="text-sm font-medium">Scan a bill</p>
         </div>
         {buttons()}
       </div>
@@ -259,9 +256,6 @@ export function BillScan({
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" /> {status.message}
         </p>
       )}
-      <p className="mt-2 flex items-center gap-1 text-[11px] leading-4 text-muted-foreground">
-        <ShieldCheck className="h-3 w-3 shrink-0" /> Read on your device. The bill is never uploaded.
-      </p>
       {pickers}
     </div>
   );

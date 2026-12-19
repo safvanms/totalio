@@ -165,7 +165,7 @@ export function ExpenseFormDialog() {
           <form onSubmit={submit(false)} className="flex min-h-0 flex-1 flex-col" noValidate>
             <DialogHeader>
               <DialogTitle>{editing ? "Edit expense" : "Add expense"}</DialogTitle>
-              <DialogDescription>{editing ? "Changes update every total, chart and formula instantly." : "Record a single expense entry."}</DialogDescription>
+              <DialogDescription className="sr-only">{editing ? "Edit this expense" : "Add one expense"}</DialogDescription>
             </DialogHeader>
             <DialogBody className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-2 [&>*]:min-w-0">
               {!editing && (
