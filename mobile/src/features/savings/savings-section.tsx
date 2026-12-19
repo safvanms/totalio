@@ -80,14 +80,14 @@ export function SavingsSection({ className }: { className?: string }) {
         </View>
       ) : (
         <>
-          <View className="flex-row gap-3 px-4 pt-4">
-            <View className="min-w-0 flex-1 rounded-xl bg-success/10 px-3 py-2.5">
-              <Text className="text-xs text-muted-foreground">In savings</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit className="text-lg font-semibold text-success">
+          <View className="gap-3 px-4 pt-4">
+            <View className="items-center rounded-2xl bg-success/10 px-3 py-5">
+              <Text className="text-sm font-medium text-muted-foreground">In savings</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit className="mt-1 text-3xl font-bold tracking-tight text-success">
                 {money(sum.total)}
               </Text>
             </View>
-            <View className="min-w-0 flex-1 rounded-xl bg-muted/50 px-3 py-2.5">
+            <View className="rounded-xl bg-muted/50 px-3 py-2.5">
               <Text className="text-xs text-muted-foreground">Saved in {monthLabel(monthOf(today))}</Text>
               <Text numberOfLines={1} adjustsFontSizeToFit className="text-lg font-semibold">
                 {money(sum.monthSaved)}

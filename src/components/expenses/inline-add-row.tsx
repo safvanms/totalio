@@ -84,7 +84,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
             aria-label="Amount"
           />
         </div>
-        <ExpenseDateInput value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+        <ExpenseDateInput value={date} onChange={setDate} aria-label="Date" />
         {showSource && <SourceSelect value={source} onChange={setPicked} className="col-span-2 md:col-span-1" />}
         <Button type="submit" loading={create.isPending} className="col-span-2 md:col-span-1">
           {!create.isPending && <Plus />} Add

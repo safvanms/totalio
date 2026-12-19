@@ -398,7 +398,7 @@ export function QuickAddDialog() {
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-3 [&>*]:min-w-0">
                 <Field label="Date" htmlFor="qa-split-date" error={oneErrors.expenseDate} required>
-                  <ExpenseDateInput id="qa-split-date" value={one.expenseDate} aria-invalid={!!oneErrors.expenseDate} onChange={(e) => setOne({ ...one, expenseDate: e.target.value })} />
+                  <ExpenseDateInput id="qa-split-date" value={one.expenseDate} invalid={!!oneErrors.expenseDate} onChange={(v) => setOne({ ...one, expenseDate: v })} />
                 </Field>
                 <Field label="Particular" htmlFor="qa-split-particular" error={oneErrors.particular} required>
                   <Input id="qa-split-particular" placeholder="e.g. Dinner" maxLength={120} value={one.particular} aria-invalid={!!oneErrors.particular} onChange={(e) => setOne({ ...one, particular: e.target.value })} />
@@ -480,8 +480,8 @@ export function QuickAddDialog() {
                       <ExpenseDateInput
                         aria-label="Date"
                         value={r.expenseDate}
-                        aria-invalid={!!e.expenseDate}
-                        onChange={(ev) => update(r.key, { expenseDate: ev.target.value })}
+                        invalid={!!e.expenseDate}
+                        onChange={(v) => update(r.key, { expenseDate: v })}
                       />
                       {e.expenseDate && <p className="mt-1 text-xs text-destructive">{e.expenseDate}</p>}
                     </div>

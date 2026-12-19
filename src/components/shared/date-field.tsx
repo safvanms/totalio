@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { DateRange as DayRange } from "react-day-picker";
-import { CalendarRange, X } from "lucide-react";
+import { CalendarDays, CalendarRange, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlays";
@@ -100,6 +100,114 @@ export function DateRangeField({
               Apply
             </Button>
           </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * One date ("yyyy-MM-dd", or "" for none) picked on the app's calendar, the same
+ * one as the dashboard's "Custom" range. Tapping a day picks it and closes.
+ * Used for every date field in the app, so they all look and work alike.
+ */
+export function DateField({
+  id,
+  value,
+  onChange,
+  min,
+  max,
+  placeholder = "Pick a date",
+  clearable = false,
+  invalid,
+  className,
+  "aria-label": ariaLabel,
+}: {
+  id?: string;
+  value: string | null | undefined;
+  onChange: (value: string) => void;
+  /** Earliest day that can be picked ("yyyy-MM-dd") */
+  min?: string;
+  /** Latest day that can be picked ("yyyy-MM-dd") */
+  max?: string;
+  placeholder?: string;
+  /** Show an ✕ that empties the field */
+  clearable?: boolean;
+  invalid?: boolean;
+  className?: string;
+  "aria-label"?: string;
+}) {
+  const { date, weekStartsOn } = useFormat();
+  const [open, setOpen] = useState(false);
+  const picked = value ? fromDateKey(value) : undefined;
+  const first = min ? fromDateKey(min) : undefined;
+  const last = max ? fromDateKey(max) : undefined;
+  const disabled = [...(first ? [{ before: first }] : []), ...(last ? [{ after: last }] : [])];
+  const showClear = clearable && !!value;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <div className={cn("relative min-w-0", className)}>
+        <PopoverTrigger asChild>
+          <button
+            id={id}
+            type="button"
+            aria-label={ariaLabel}
+            aria-invalid={invalid || undefined}
+            className={cn(
+              "flex h-10 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-left text-sm ring-offset-background transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              showClear && "pr-9",
+              invalid && "border-destructive focus-visible:ring-destructive",
+            )}
+          >
+            <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className={cn("truncate", !value && "text-muted-foreground")}>{value ? date(value) : placeholder}</span>
+          </button>
+        </PopoverTrigger>
+        {showClear && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="Clear date"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <PopoverContent align="start" className="w-auto p-3" onFocusOutside={(e) => e.preventDefault()}>
+        <Calendar
+          mode="single"
+          selected={picked}
+          onSelect={(d) => {
+            if (!d) return;
+            onChange(toDateKey(d));
+            setOpen(false);
+          }}
+          defaultMonth={picked ?? (last && last < new Date() ? last : first && first > new Date() ? first : new Date())}
+          startMonth={first}
+          endMonth={last}
+          disabled={disabled}
+          weekStartsOn={weekStartsOn}
+        />
+        <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2">
+          {(!first || first <= new Date()) && (!last || last >= fromDateKey(todayKey())) ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                onChange(todayKey());
+                setOpen(false);
+              }}
+            >
+              Today
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            Close
+          </Button>
         </div>
       </PopoverContent>
     </Popover>

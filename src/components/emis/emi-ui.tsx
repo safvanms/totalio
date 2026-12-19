@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { AlarmClock, CalendarClock, CheckCircle2, MoreHorizontal, Pencil, Plus, ReceiptText, RotateCcw, Trash2, Undo2, X } from "lucide-react";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
 import {
@@ -729,7 +730,7 @@ export function PayDialog({ target, onClose }: { target: { emi: Emi; month: stri
                   <MoneyInput id="pay-amount" currencySymbol={currency.symbol} value={amount} onChange={(e) => setAmount(e.target.value)} />
                 </Field>
                 <Field label="Paid on" htmlFor="pay-date" required>
-                  <Input id="pay-date" type="date" max={todayKey()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+                  <DateField id="pay-date" max={todayKey()} value={paidOn} onChange={setPaidOn} />
                 </Field>
                 <Field label={t.Category} htmlFor="pay-cat" required className="col-span-2">
                   <CategorySelect id="pay-cat" categories={normal} value={categoryId} onChange={setCategoryId} />

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, ArrowDown } from "lucide-react";
 import { toast } from "sonner";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
-import { Field, Input, Textarea } from "@/components/ui/primitives";
+import { Field, Textarea } from "@/components/ui/primitives";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MoneyInput } from "@/components/expenses/expense-form-dialog";
 import { celebrate } from "@/components/shared/success-burst";
@@ -167,7 +168,7 @@ export function TransferDialog({
                 <MoneyInput id="tr-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
               </Field>
               <Field label="Date" htmlFor="tr-date" error={err.date?.message} required>
-                <Input id="tr-date" type="date" min={from} max={todayKey()} aria-invalid={!!err.date} {...form.register("date")} />
+                <Controller control={form.control} name="date" render={({ field }) => <DateField id="tr-date" min={from} max={todayKey()} invalid={!!err.date} value={String(field.value ?? "")} onChange={field.onChange} />} />
               </Field>
             </div>
 

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Switch, Textarea } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/overlays";
@@ -82,10 +83,10 @@ export function SavingsSection({ className }: { className?: string }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 px-4 pt-4 sm:grid-cols-2 sm:px-6">
-            <div className="rounded-xl bg-success/[0.08] px-3 py-2.5">
-              <p className="text-xs text-muted-foreground">In savings</p>
-              <p className="tabular truncate text-lg font-semibold text-success">{money(sum.total)}</p>
+          <div className="grid grid-cols-1 gap-3 px-4 pt-4 sm:px-6">
+            <div className="rounded-2xl bg-success/[0.08] px-3 py-5 text-center">
+              <p className="text-sm font-medium text-muted-foreground">In savings</p>
+              <p className="tabular mt-1 truncate text-3xl font-bold tracking-tight text-success sm:text-4xl">{money(sum.total)}</p>
             </div>
             <div className="rounded-xl bg-muted/50 px-3 py-2.5">
               <p className="text-xs text-muted-foreground">Saved in {monthLabel(monthOf(today))}</p>
@@ -411,7 +412,7 @@ function MoveDialog({ saving, saved, direction, onClose }: { saving: Saving; sav
               </div>
             </div>
             <Field label="Date" htmlFor="saving-date">
-              <Input id="saving-date" type="date" className="h-11" max={todayKey()} value={date} onChange={(e) => setDate(e.target.value)} />
+              <DateField id="saving-date" max={todayKey()} value={date} onChange={setDate} />
             </Field>
             <Field label="Description" htmlFor="saving-note" hint="Optional">
               <Textarea id="saving-note" rows={2} placeholder={into ? "e.g. From salary, monthly saving" : "e.g. Hospital bill, bought the bike"} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -518,7 +519,7 @@ export function SavingDialog({ open, saving, onClose }: { open: boolean; saving:
                 <Input id="saving-target" inputMode="decimal" type="number" step="0.01" min="0" className="tabular h-12 text-base" placeholder="e.g. 50000" value={target} onChange={(e) => setTarget(e.target.value)} />
               </Field>
               <Field label="By" htmlFor="saving-by" hint="Optional">
-                <Input id="saving-by" type="date" className="h-12" min={todayKey()} value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+                <DateField id="saving-by" min={todayKey()} value={targetDate} onChange={setTargetDate} clearable placeholder="Any time" />
               </Field>
             </div>
             <Field

@@ -5,8 +5,9 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { CalendarRange, Sparkles } from "lucide-react";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Switch, Textarea } from "@/components/ui/primitives";
+import { Field, Switch, Textarea } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { Segmented } from "@/components/ui/select";
 import { CategorySelect } from "@/components/shared/pickers";
@@ -140,7 +141,7 @@ export function BudgetDialog() {
               <MoneyInput id="budget-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
             </Field>
             <Field label="Starts on" htmlFor="budget-start" error={err.startDate?.message} required>
-              <Input id="budget-start" type="date" min={earliest} aria-invalid={!!err.startDate} {...form.register("startDate")} />
+              <Controller control={form.control} name="startDate" render={({ field }) => <DateField id="budget-start" min={earliest} invalid={!!err.startDate} value={String(field.value ?? "")} onChange={field.onChange} />} />
             </Field>
 
             {prorate && prorate.activeDays < prorate.totalDays && (

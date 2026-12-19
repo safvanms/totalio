@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { addDays, endOfMonth, startOfMonth } from "date-fns";
 import { toast } from "sonner";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { Field, Input, Textarea } from "@/components/ui/primitives";
@@ -156,10 +157,10 @@ export function CashDialog() {
             </div>
             <div className="grid grid-cols-2 gap-3 sm:col-span-2 [&>*]:min-w-0">
               <Field label="From" htmlFor="cash-start" error={err.startDate?.message} required>
-                <Input id="cash-start" type="date" min={retentionCutoffKey()} max={todayKey()} aria-invalid={!!err.startDate} {...form.register("startDate")} />
+                <Controller control={form.control} name="startDate" render={({ field }) => <DateField id="cash-start" min={retentionCutoffKey()} max={todayKey()} invalid={!!err.startDate} value={String(field.value ?? "")} onChange={field.onChange} />} />
               </Field>
               <Field label="Until" htmlFor="cash-end" error={err.endDate?.message} required>
-                <Input id="cash-end" type="date" min={startDate || retentionCutoffKey()} aria-invalid={!!err.endDate} {...form.register("endDate")} />
+                <Controller control={form.control} name="endDate" render={({ field }) => <DateField id="cash-end" min={startDate || retentionCutoffKey()} invalid={!!err.endDate} value={String(field.value ?? "")} onChange={field.onChange} />} />
               </Field>
             </div>
             <Field label="Note" htmlFor="cash-note" error={err.note?.message} className="sm:col-span-2">

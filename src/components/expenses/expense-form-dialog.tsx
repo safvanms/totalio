@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { Field, Input, Textarea } from "@/components/ui/primitives";
@@ -32,8 +33,8 @@ export function MoneyInput({ currencySymbol, ...props }: React.InputHTMLAttribut
 }
 
 /** The expense date picker, the same everywhere an expense is added: only dates that can be saved. */
-export function ExpenseDateInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "min" | "max">) {
-  return <Input type="date" min={retentionCutoffKey()} max={todayKey()} {...props} />;
+export function ExpenseDateInput(props: Omit<React.ComponentProps<typeof DateField>, "min" | "max">) {
+  return <DateField min={retentionCutoffKey()} max={todayKey()} {...props} />;
 }
 
 export function ExpenseFormDialog() {
@@ -197,7 +198,7 @@ export function ExpenseFormDialog() {
                 <MoneyInput id="exp-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
               </Field>
               <Field label="Date" htmlFor="exp-date" error={err.expenseDate?.message} required>
-                <ExpenseDateInput id="exp-date" aria-invalid={!!err.expenseDate} {...form.register("expenseDate")} />
+                <Controller control={form.control} name="expenseDate" render={({ field }) => <ExpenseDateInput id="exp-date" invalid={!!err.expenseDate} value={String(field.value ?? "")} onChange={field.onChange} />} />
               </Field>
               {showSource && (
                 <Field label="Paid from" htmlFor="exp-source" className="sm:col-span-2">

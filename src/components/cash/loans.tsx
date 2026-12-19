@@ -3,10 +3,11 @@
 import { SectionHeader } from "@/components/shared/common";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, HandCoins, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
 import {
@@ -357,10 +358,10 @@ function LoanDialog({
               <MoneyInput id="loan-repaid" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.repaid} {...form.register("repaid")} />
             </Field>
             <Field label="Date" htmlFor="loan-date" error={err.loanDate?.message} required>
-              <Input id="loan-date" type="date" max={todayKey()} aria-invalid={!!err.loanDate} {...form.register("loanDate")} />
+              <Controller control={form.control} name="loanDate" render={({ field }) => <DateField id="loan-date" max={todayKey()} invalid={!!err.loanDate} value={String(field.value ?? "")} onChange={field.onChange} />} />
             </Field>
             <Field label="Due date" htmlFor="loan-due" error={err.dueDate?.message}>
-              <Input id="loan-due" type="date" aria-invalid={!!err.dueDate} {...form.register("dueDate")} />
+              <Controller control={form.control} name="dueDate" render={({ field }) => <DateField id="loan-due" clearable placeholder="Optional" invalid={!!err.dueDate} value={String(field.value ?? "")} onChange={field.onChange} />} />
             </Field>
             <Field label="Note" htmlFor="loan-note" error={err.note?.message} className="sm:col-span-2">
               <Textarea id="loan-note" rows={2} placeholder="Optional" maxLength={500} {...form.register("note")} />

@@ -6,6 +6,7 @@ import { ChoosePlanAndPay, usePaidAccess, usePlan } from "@/components/billing/b
 import { exitDemo } from "@/components/layout/demo";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Check, Crown, FileSpreadsheet, FlaskConical, KeyRound, Landmark, Loader2, ShieldCheck, Upload, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { Checkbox, Field, Input } from "@/components/ui/primitives";
@@ -599,15 +600,7 @@ const Row = memo(function Row({
       </div>
       {/* Phones: date and category share the second line. Large screens: their own columns. */}
       <div className={cn("order-last col-span-2 col-start-2 grid gap-2 lg:contents", debit ? "grid-cols-2" : "grid-cols-1")}>
-        <Input
-          aria-label="Date"
-          type="date"
-          min={cutoff}
-          max={today}
-          value={r.date}
-          onChange={(e) => onChange(r.id, { date: e.target.value })}
-          className="min-w-0 lg:order-2"
-        />
+        <DateField aria-label="Date" min={cutoff} max={today} value={r.date} onChange={(v) => onChange(r.id, { date: v })} className="lg:order-2" />
         {debit ? (
           <div className="min-w-0 lg:order-4">
             <CategorySelect categories={categories} value={r.categoryId || defaultCat || null} onChange={(v) => onChange(r.id, { categoryId: v })} />

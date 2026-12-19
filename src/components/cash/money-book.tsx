@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowDownLeft, ArrowUpRight, BookOpen, Building2, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet } from "lucide-react";
+import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
 import {
@@ -802,7 +803,7 @@ function EntryDialog({ party, kind, onClose }: { party: Party; kind: PartyEntryK
               <Input id="entry-amount" autoFocus inputMode="decimal" type="number" step="0.01" min="0" className="tabular h-14 text-2xl font-bold" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </Field>
             <Field label="Date" htmlFor="entry-date">
-              <Input id="entry-date" type="date" className="h-11" max={todayKey()} value={date} onChange={(e) => setDate(e.target.value)} />
+              <DateField id="entry-date" max={todayKey()} value={date} onChange={setDate} />
             </Field>
             <Field label="Description" htmlFor="entry-note" hint="Optional">
               <Textarea
