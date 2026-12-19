@@ -52,15 +52,37 @@ describe("offline outbox", () => {
     fetchMock
       .mockReturnValueOnce(respond(200))
       .mockReturnValueOnce(respond(400, { error: "Date too old" }))
-      .mockReturnValueOnce(respond(503));
+      .mockReturnValue(respond(503));
     const sent = await flushOutbox();
     expect(sent).toBe(1);
-    expect(fetchMock.mock.calls.map((c) => new URL(c[0]).pathname)).toEqual(["/api/a", "/api/b", "/api/c"]);
+    // A 503 is tried 4 times (lib/api), always with the queued item's own key.
+    expect(fetchMock.mock.calls.map((c) => new URL(c[0]).pathname)).toEqual(["/api/a", "/api/b", "/api/c", "/api/c", "/api/c", "/api/c"]);
+    const cKeys = fetchMock.mock.calls.slice(2).map((c) => c[1].headers["Idempotency-Key"]);
+    expect(new Set(cKeys).size).toBe(1);
     const { items, failures } = useOutbox.getState();
     expect(items.map((i) => i.path)).toEqual(["/api/c"]);
     expect(items[0].attempts).toBe(1);
     expect(failures).toEqual([expect.objectContaining({ label: "B", error: "Date too old" })]);
-  });
+    expect(items[0].id).toBe(cKeys[0]);
+  }, 20_000);
+
+  it("retries a dropped connection with the same key, and queues the save if it never gets through", async () => {
+    mockOnline = true;
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed")).mockReturnValueOnce(respond(201, { id: "e1" }));
+    expect(await sendOrQueue({ method: "POST", path: "/api/expenses", json: {}, label: "Add" }, () => null)).toEqual({ id: "e1" });
+    const [k1, k2] = fetchMock.mock.calls.map((c) => c[1].headers["Idempotency-Key"]);
+    expect(k1).toBeTruthy();
+    expect(k2).toBe(k1);
+
+    fetchMock.mockReset();
+    fetchMock.mockRejectedValue(new TypeError("Network request failed"));
+    const r = await sendOrQueue({ method: "POST", path: "/api/expenses", json: { amount: 5 }, label: "Add" }, () => "local");
+    expect(r).toBe("local");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const items = useOutbox.getState().items;
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe(fetchMock.mock.calls[0][1].headers["Idempotency-Key"]); // re-sent later under the same key
+  }, 20_000);
 
   it("stops on 401 and keeps the queue for the next sign-in", async () => {
     enqueue({ method: "POST", path: "/api/a", label: "A" });

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BarChart3, BookOpen, Plus, Target, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowRight, BarChart3, BookOpen, CalendarDays, Crown, Hash, Layers, Plus, Receipt, Sigma, Target, Wallet, type LucideIcon } from "lucide-react";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { CategoryIcon } from "@/components/shared/common";
 import { CountUp } from "@/components/shared/count-up";
@@ -9,6 +9,8 @@ import { useAddExpenses } from "@/hooks/use-add-expenses";
 import { useFormat } from "@/hooks/use-settings";
 import { useTerms } from "@/hooks/use-terms";
 import type { Summary } from "@/lib/analytics";
+import type { CategorySlice } from "@/components/charts";
+import type { ExpensePoint } from "@/lib/types";
 import { cn, pluralize } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 
@@ -34,14 +36,14 @@ export function QuickActions({ className }: { className?: string }) {
       {actions.map((a, i) => {
         const inner = (
           <>
-            <span className={cn("flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-105 group-active:scale-95 sm:h-12 sm:w-12", a.tone)}>
+            <span className={cn("flex h-11 w-11 items-center justify-center rounded-full shadow-sm transition-transform duration-200 group-hover:scale-105 group-active:scale-95 sm:h-12 sm:w-12", a.tone)}>
               <a.icon className="h-5 w-5" aria-hidden />
             </span>
             <span className="w-full truncate text-center text-[11px] font-medium leading-tight text-foreground/80 sm:text-xs">{a.label}</span>
           </>
         );
         const cls =
-          "group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl border bg-card px-1 py-3 shadow-sm transition-all duration-200 animate-fade-in hover:-translate-y-0.5 hover:shadow-elevated-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+          "group flex min-w-0 flex-col items-center gap-1.5 rounded-[1.25rem] border bg-card px-1 py-3 shadow-[0_2px_6px_-1px_rgb(15_23_42/0.08),0_10px_24px_-10px_rgb(15_23_42/0.22)] transition-all duration-200 animate-fade-in hover:-translate-y-0.5 hover:shadow-elevated-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
         const style = { animationDelay: `${60 + i * 40}ms` };
         return a.href ? (
           <Link key={a.label} href={a.href} className={cls} style={style}>
@@ -57,16 +59,35 @@ export function QuickActions({ className }: { className?: string }) {
   );
 }
 
-/** Everything the six small cards used to say, in one card: total, the biggest category, and three small figures. */
-export function SpendingOverview({ summary, rangeLabel, loading, className }: { summary: Summary; rangeLabel: string; loading?: boolean; className?: string }) {
+/** Spending in the period: the total, where it went (highest first), and the figures behind it. */
+export function SpendingOverview({
+  summary,
+  rangeLabel,
+  loading,
+  slices,
+  points,
+  className,
+}: {
+  summary: Summary;
+  rangeLabel: string;
+  loading?: boolean;
+  slices: CategorySlice[];
+  points: ExpensePoint[];
+  className?: string;
+}) {
   const { money } = useFormat();
   const t = useTerms();
-  const top = summary.highest;
-  const topShare = top && summary.totalExpenses > 0 ? Math.round((top.total / summary.totalExpenses) * 100) : 0;
-  const figures = [
-    { label: "This month", value: <CountUp value={summary.currentMonthTotal} format={(n) => money(n)} /> },
-    { label: "Per day", value: <CountUp value={summary.averageDaily} format={(n) => money(n)} /> },
-    { label: t.Categories, value: <CountUp value={summary.totalCategories} />, title: `${summary.normalCategories} ${t.business ? "ledgers" : "normal"} · ${summary.calculatedCategories} ${t.business ? "groups" : "grouped"}` },
+  const top = [...slices].filter((s) => s.total > 0).sort((a, b) => b.total - a.total).slice(0, 3);
+  const used = slices.filter((s) => s.total > 0).length;
+  const biggest = points.reduce<ExpensePoint | null>((m, p) => (!m || p.amount > m.amount ? p : m), null);
+  const share = (n: number) => (summary.totalExpenses > 0 ? Math.round((n / summary.totalExpenses) * 100) : 0);
+
+  const figures: { label: string; icon: LucideIcon; value: React.ReactNode; sub?: string }[] = [
+    { label: "This month", icon: CalendarDays, value: <CountUp value={summary.currentMonthTotal} format={(n) => money(n)} /> },
+    { label: "Per day", icon: Sigma, value: <CountUp value={summary.averageDaily} format={(n) => money(n)} />, sub: summary.days ? `over ${pluralize(summary.days, "day")}` : undefined },
+    { label: "Biggest expense", icon: Receipt, value: biggest ? money(biggest.amount) : "—", sub: biggest?.particular },
+    { label: "Per entry", icon: Hash, value: <CountUp value={summary.averageExpense} format={(n) => money(n)} />, sub: pluralize(summary.entryCount, "entry", "entries") },
+    { label: t.Categories, icon: Layers, value: `${used} of ${summary.normalCategories}`, sub: "had spending" },
   ];
 
   return (
@@ -88,8 +109,8 @@ export function SpendingOverview({ summary, rangeLabel, loading, className }: { 
         <>
           <Skeleton className="mt-3 h-9 w-40" />
           <Skeleton className="mt-2 h-3 w-1/2" />
-          <Skeleton className="mt-4 h-14 w-full rounded-xl" />
-          <Skeleton className="mt-4 h-10 w-full" />
+          <Skeleton className="mt-4 h-24 w-full rounded-2xl" />
+          <Skeleton className="mt-4 h-28 w-full rounded-2xl" />
         </>
       ) : (
         <>
@@ -100,36 +121,52 @@ export function SpendingOverview({ summary, rangeLabel, loading, className }: { 
             {summary.entryCount ? `${pluralize(summary.entryCount, "entry", "entries")} · about ${money(summary.averageExpense)} each` : "No entries in this period"}
           </p>
 
-          {/* The biggest category and its share of the total */}
-          {top ? (
-            <Link
-              href={`/categories/${top.category.id}`}
-              className="mt-4 flex items-center gap-3 rounded-2xl bg-muted/50 p-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <CategoryIcon icon={top.category.icon} color={top.category.color} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-sm font-semibold">{top.category.name}</span>
-                  <span className="tabular shrink-0 text-sm font-semibold">{money(top.total)}</span>
-                </span>
-                <span className="mt-1.5 flex items-center gap-2">
-                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-background">
-                    <span className="block h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${topShare}%`, backgroundColor: top.category.color }} />
-                  </span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">Top · {topShare}%</span>
-                </span>
-              </span>
-            </Link>
-          ) : (
-            <p className="mt-4 rounded-2xl bg-muted/50 p-3 text-center text-xs text-muted-foreground">Your top {t.category} shows here once you spend.</p>
-          )}
+          {/* Where it went: the highest-spending categories, biggest first */}
+          <div className="mt-4 rounded-2xl bg-muted/50 p-3">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Where it went</p>
+            {top.length ? (
+              <ul className="space-y-2.5">
+                {top.map((s, i) => (
+                  <li key={s.id}>
+                    <Link href={`/categories/${s.id}`} className="flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <CategoryIcon icon={s.icon ?? "tag"} color={s.color} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-sm font-semibold">{s.name}</span>
+                            {i === 0 && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                                <Crown className="h-2.5 w-2.5" aria-hidden /> Highest
+                              </span>
+                            )}
+                          </span>
+                          <span className="tabular shrink-0 text-sm font-semibold">{money(s.total)}</span>
+                        </span>
+                        <span className="mt-1 flex items-center gap-2">
+                          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-background">
+                            <span className="block h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${share(s.total)}%`, backgroundColor: s.color }} />
+                          </span>
+                          <span className="w-9 shrink-0 text-right text-[11px] text-muted-foreground">{share(s.total)}%</span>
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="py-2 text-center text-xs text-muted-foreground">Your {t.categories} show here once you spend.</p>
+            )}
+          </div>
 
-          {/* Three small figures, side by side */}
-          <dl className="mt-auto grid grid-cols-3 divide-x pt-4">
-            {figures.map((f) => (
-              <div key={f.label} className="min-w-0 px-2 first:pl-0 last:pr-0" title={f.title}>
-                <dt className="truncate text-[11px] text-muted-foreground sm:text-xs">{f.label}</dt>
-                <dd className="tabular mt-0.5 truncate text-sm font-semibold sm:text-base">{f.value}</dd>
+          {/* The figures behind the total */}
+          <dl className="mt-3 grid grid-cols-2 gap-2">
+            {figures.map((f, i) => (
+              <div key={f.label} className={cn("min-w-0 rounded-2xl border bg-card px-3 py-2.5 shadow-sm", i === figures.length - 1 && figures.length % 2 === 1 && "col-span-2")}>
+                <dt className="flex items-center gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
+                  <f.icon className="h-3.5 w-3.5 shrink-0" aria-hidden /> <span className="truncate">{f.label}</span>
+                </dt>
+                <dd className="tabular mt-1 truncate text-sm font-semibold sm:text-base">{f.value}</dd>
+                {f.sub && <dd className="truncate text-[11px] text-muted-foreground" title={f.sub}>{f.sub}</dd>}
               </div>
             ))}
           </dl>

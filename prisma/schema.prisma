@@ -351,6 +351,21 @@ model PasswordReset {
   @@index([requestedIp, createdAt])
 }
 
+/// A save the app may send more than once (it retries when the network drops). The first
+/// request runs; a repeat with the same key gets the stored answer instead of saving twice.
+/// Kept for a day. No relation to User: rows are tiny and cleaned up by age.
+model IdempotencyKey {
+  /// userId + ":" + the key the app sent
+  id        String   @id
+  userId    String
+  /// null while the first request is still running
+  status    Int?
+  body      String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 /// Everything that happened in an account (who, what, when, from where), for /admin.
 /// Kept for the same 13 months as the data itself.
 model AuditLog {

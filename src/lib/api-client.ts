@@ -1,3 +1,5 @@
+import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retryStatus, wait } from "./retry-policy";
+
 /** Typed fetch wrapper for the app's own API. Throws ApiRequestError with the server's message. */
 export class ApiRequestError extends Error {
   status: number;
@@ -9,18 +11,36 @@ export class ApiRequestError extends Error {
   }
 }
 
-export async function api<T>(url: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const { json, headers, ...rest } = init;
+export async function api<T>(url: string, init: RequestInit & { json?: unknown; idempotencyKey?: string } = {}): Promise<T> {
+  const { json, headers, idempotencyKey, ...rest } = init;
+  // A dropped connection or a brief server outage is retried (see lib/retry-policy.ts);
+  // a save keeps one Idempotency-Key across its tries, so the server applies it once.
+  const write = isWriteMethod(rest.method);
+  const retry = !write || canRetryWrite(url);
+  const key = write && retry ? (idempotencyKey ?? newIdempotencyKey()) : undefined;
   let res: Response;
-  try {
-    res = await fetch(url, {
-      ...rest,
-      headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
-      body: json !== undefined ? JSON.stringify(json) : rest.body,
-      cache: "no-store",
-    });
-  } catch {
-    throw new ApiRequestError(0, "Network error. Check your connection and try again.");
+  for (let attempt = 0; ; attempt++) {
+    const more = retry && attempt < RETRY_DELAYS.length && !rest.signal?.aborted;
+    try {
+      res = await fetch(url, {
+        ...rest,
+        headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...(key ? { "Idempotency-Key": key } : {}), ...headers },
+        body: json !== undefined ? JSON.stringify(json) : rest.body,
+        cache: "no-store",
+      });
+    } catch {
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (more && !offline) {
+        await wait(RETRY_DELAYS[attempt]);
+        continue;
+      }
+      throw new ApiRequestError(0, offline ? "You're offline. Check your connection and try again." : "Network error. Check your connection and try again.");
+    }
+    if (more && retryStatus(res.status, write)) {
+      await wait(RETRY_DELAYS[attempt]);
+      continue;
+    }
+    break;
   }
   const text = await res.text();
   let data: unknown = null;

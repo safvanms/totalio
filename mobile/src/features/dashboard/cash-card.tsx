@@ -89,10 +89,14 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
                 { label: "SPENT", value: position.spent },
                 { label: "SAVED", value: position.saved },
               ].map((r) => (
-                <View key={r.label} className="min-w-0 flex-1 rounded-xl bg-white/10 px-2.5 py-1.5">
+                <View
+                  key={r.label}
+                  className="min-w-0 flex-1 rounded-2xl border border-white/15 bg-white/15 px-3 py-2"
+                  style={{ shadowColor: "#1e0a50", shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 3 }}
+                >
                   <Text className="text-[10px] font-medium tracking-wide text-white/65">{r.label}</Text>
                   <Text numberOfLines={1} adjustsFontSizeToFit className="text-[13px] font-semibold text-white">
-                    {money(r.value)}
+                    {money(r.value || 0)}
                   </Text>
                 </View>
               ))}

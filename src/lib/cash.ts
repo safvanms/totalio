@@ -95,7 +95,8 @@ export function cashPosition(entries: Entry[], points: Pick<ExpensePoint, "amoun
     return { state: "inactive", upcoming, lastEnded };
   }
   // Savings rows are kept apart so "Added" stays what was added; transfers between accounts add up to 0.
-  const savedMinor = -w.entries.filter((e) => e.savingId).reduce((s, e) => s + toMinor(e.amount), 0);
+  // `0 -` rather than a bare minus, so nothing saved is 0 and not -0 (shown as "-₹0").
+  const savedMinor = 0 - w.entries.filter((e) => e.savingId).reduce((s, e) => s + toMinor(e.amount), 0);
   const addedMinor = w.entries.filter((e) => !e.savingId).reduce((s, e) => s + toMinor(e.amount), 0);
   const spentMinor = points.filter((p) => p.expenseDate >= w.from && p.expenseDate <= w.to).reduce((s, p) => s + toMinor(p.amount), 0);
   const balanceMinor = addedMinor - savedMinor - spentMinor;

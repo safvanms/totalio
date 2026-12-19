@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { after } from "next/server";
 import { cache } from "react";
 import { prisma } from "./db";
 import { HttpError, route } from "./http";
@@ -191,11 +192,19 @@ export function authedRoute<C = unknown>(fn: (req: Request, ctx: C, user: Sessio
     if (user.emailPending && !user.viaAdmin && !new URL(req.url).pathname.startsWith("/api/auth/")) {
       throw new HttpError(403, "Please verify your email address first. We sent you a code.", { verify: "email" });
     }
-    // Deletes data older than 13 months (throttled; usually a no-op).
-    await (await import("./retention")).maybePurgeOldData();
+    // Deletes data older than 13 months (throttled; usually a no-op). It runs after the answer is sent,
+    // so the first request on a fresh server never waits for it.
+    const { maybePurgeOldData } = await import("./retention");
+    try {
+      after(() => maybePurgeOldData());
+    } catch {
+      void maybePurgeOldData(); // outside a request (tests)
+    }
     // Free plan over and not paid: only paying, account and data download work (402 otherwise).
     await (await import("./billing")).assertCanUse(user, req);
-    return fn(req, ctx, user);
+    // A save sent twice (the app retried it) is applied once; the repeat gets the first answer.
+    if (new URL(req.url).pathname.startsWith("/api/auth/")) return fn(req, ctx, user);
+    return (await import("./idempotency")).withIdempotency(req, user.id, () => fn(req, ctx, user));
   });
 }
 

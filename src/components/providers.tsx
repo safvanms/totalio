@@ -6,6 +6,7 @@ import { ThemeProvider, useTheme } from "next-themes";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/overlays";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
+import { ApiRequestError } from "@/lib/api-client";
 
 function ThemedToaster() {
   const { resolvedTheme } = useTheme();
@@ -25,7 +26,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 },
+          // lib/api-client already retries dropped connections and brief outages; this is one more try for anything else.
+          queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: (n, e) => n < 1 && !(e instanceof ApiRequestError && (e.status === 0 || e.status >= 400)) },
           mutations: { retry: 0 },
         },
       }),

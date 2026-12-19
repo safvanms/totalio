@@ -57,7 +57,8 @@ const save = (items: OutboxItem[]) => {
 export const isLocalId = (id: string | null | undefined) => !!id && id.startsWith("local_");
 export const newLocalId = () => `local_${Crypto.randomUUID().replace(/-/g, "")}`;
 
-export function enqueue(item: Omit<OutboxItem, "id" | "createdAt" | "attempts">) {
+/** `id` doubles as the Idempotency-Key the item is sent with: pass the key of a save that was already tried. */
+export function enqueue(item: Omit<OutboxItem, "id" | "createdAt" | "attempts">, id: string = Crypto.randomUUID()) {
   const items = useOutbox.getState().items;
   // Edits/deletes of a row that isn't on the server yet act on its queued create.
   const target = item.path.match(/\/(local_[a-z0-9]+)$/)?.[1];
@@ -68,7 +69,7 @@ export function enqueue(item: Omit<OutboxItem, "id" | "createdAt" | "attempts">)
       return save(items.map((i) => (i === create ? { ...i, json: { ...(i.json as object), ...(item.json as object) } } : i)));
     }
   }
-  save([...items, { ...item, id: Crypto.randomUUID(), createdAt: new Date().toISOString(), attempts: 0 }]);
+  save([...items, { ...item, id, createdAt: new Date().toISOString(), attempts: 0 }]);
 }
 
 /** Bulk delete of expenses: local ids are dropped from the queue, the rest are sent. */
@@ -87,12 +88,32 @@ export async function sendOrQueue<T>(
   req: { method: OutboxItem["method"]; path: string; json?: unknown; label: string; localId?: string },
   offline: () => T,
 ): Promise<T> {
+  queuedAfterFailure = false;
   const target = req.path.match(/\/(local_[a-z0-9]+)$/)?.[1];
   if (!isOnline() || target) {
     enqueue(req);
     return offline();
   }
-  return api<T>(req.path, { method: req.method, json: req.json });
+  // Online: send now (lib/api retries a dropped connection). If it still can't get through,
+  // keep it in the queue under the same key, so a try that did arrive is never applied twice.
+  const key = Crypto.randomUUID();
+  try {
+    return await api<T>(req.path, { method: req.method, json: req.json, idempotencyKey: key });
+  } catch (e) {
+    if (!(e instanceof ApiRequestError && e.status === 0) || e.message === "Cancelled.") throw e;
+    enqueue(req, key);
+    queuedAfterFailure = true;
+    setTimeout(() => void flushOutbox(), 5_000); // the connection usually comes back within seconds
+    return offline();
+  }
+}
+
+/** Set when the last sendOrQueue saved to the queue because the connection failed (read once by offlineNote). */
+let queuedAfterFailure = false;
+export function takeQueuedAfterFailure(): boolean {
+  const v = queuedAfterFailure;
+  queuedAfterFailure = false;
+  return v;
 }
 
 let flushing: Promise<number> | null = null;
@@ -106,7 +127,7 @@ export function flushOutbox(): Promise<number> {
       while (useOutbox.getState().items.length) {
         const [item, ...rest] = useOutbox.getState().items;
         try {
-          await api(item.path, { method: item.method, json: item.json });
+          await api(item.path, { method: item.method, json: item.json, idempotencyKey: item.id });
           sent++;
           save(rest);
         } catch (e) {

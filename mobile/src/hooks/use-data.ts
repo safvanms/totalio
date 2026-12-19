@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, errorMessage, qs } from "~/lib/api";
 import { toast } from "~/components/ui/toast";
-import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue } from "~/lib/outbox";
+import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue, takeQueuedAfterFailure } from "~/lib/outbox";
 import { isOnline } from "~/lib/query-client";
 import { useUiStore } from "~/stores/ui-store";
 import { emiInputSchema, partyInputSchema } from "@/lib/validation";
@@ -220,7 +220,8 @@ function useInvalidateAll() {
       : Promise.resolve([]);
 }
 
-const offlineNote = () => (isOnline() ? undefined : "Saved on this phone. It will sync when you're back online.");
+// Offline, or online but the save couldn't get through (it's queued and sent again shortly).
+const offlineNote = () => (takeQueuedAfterFailure() || !isOnline() ? "Saved on this phone. It will sync when you're back online." : undefined);
 
 export function useCreateCategory() {
   const invalidate = useInvalidateAll();

@@ -1,5 +1,6 @@
 import { API_URL, CLIENT_ID } from "./config";
 import { emit } from "./events";
+import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retryStatus, wait } from "@/lib/retry-policy";
 
 /*
  * Typed fetch for the Totalio API, the same contract as the website's
@@ -35,32 +36,63 @@ export interface ApiInit extends Omit<RequestInit, "body"> {
   /** Don't treat 401 as an expired session (sign-in endpoints) */
   quiet401?: boolean;
   timeoutMs?: number;
+  /** One save's key for all its tries (the outbox passes its own, so a re-sent item is applied once). */
+  idempotencyKey?: string;
 }
 
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
-  const { json, headers, quiet401, timeoutMs, ...rest } = init;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs ?? TIMEOUT_MS);
+  const { json, headers, quiet401, timeoutMs, idempotencyKey, ...rest } = init;
   const outer = rest.signal;
-  outer?.addEventListener?.("abort", () => ctrl.abort());
+  // A dropped connection (common right after the app comes back from the background), a
+  // timeout or a brief server outage is retried (see @/lib/retry-policy); a save keeps one
+  // Idempotency-Key across its tries, so the server applies it once.
+  const write = isWriteMethod(rest.method);
+  const retry = !write || canRetryWrite(path);
+  const key = write && retry ? (idempotencyKey ?? newIdempotencyKey()) : undefined;
+  let timeouts = 0;
   let res: Response;
-  try {
-    res = await fetch(path.startsWith("http") ? path : `${API_URL}${path}`, {
-      ...rest,
-      signal: ctrl.signal,
-      headers: {
-        Accept: "application/json",
-        "X-Totalio-Client": CLIENT_ID,
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(headers as Record<string, string> | undefined),
-      },
-      body: json !== undefined ? JSON.stringify(json) : rest.body,
-    });
-  } catch {
-    throw new ApiRequestError(0, outer?.aborted ? "Cancelled." : "Network error. Check your connection and try again.");
-  } finally {
-    clearTimeout(timer);
+  for (let attempt = 0; ; attempt++) {
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, timeoutMs ?? TIMEOUT_MS);
+    const onAbort = () => ctrl.abort();
+    outer?.addEventListener?.("abort", onAbort);
+    // A slow server is waited for twice at most; quick failures get every retry.
+    const more = retry && attempt < RETRY_DELAYS.length && !outer?.aborted;
+    try {
+      res = await fetch(path.startsWith("http") ? path : `${API_URL}${path}`, {
+        ...rest,
+        signal: ctrl.signal,
+        headers: {
+          Accept: "application/json",
+          "X-Totalio-Client": CLIENT_ID,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(key ? { "Idempotency-Key": key } : {}),
+          ...(headers as Record<string, string> | undefined),
+        },
+        body: json !== undefined ? JSON.stringify(json) : rest.body,
+      });
+    } catch {
+      if (outer?.aborted) throw new ApiRequestError(0, "Cancelled.");
+      if (timedOut) timeouts++;
+      if (more && timeouts < 2) {
+        await wait(RETRY_DELAYS[attempt]);
+        continue;
+      }
+      throw new ApiRequestError(0, "Network error. Check your connection and try again.");
+    } finally {
+      clearTimeout(timer);
+      outer?.removeEventListener?.("abort", onAbort);
+    }
+    if (more && retryStatus(res.status, write)) {
+      await wait(RETRY_DELAYS[attempt]);
+      continue;
+    }
+    break;
   }
   const text = await res.text();
   let data: unknown = null;

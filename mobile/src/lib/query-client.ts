@@ -30,7 +30,8 @@ export const queryClient = new QueryClient({
       staleTime: 30_000,
       gcTime: 7 * 24 * 3_600_000, // keep for the saved cache
       networkMode: "offlineFirst",
-      retry: (count, e) => !(e instanceof ApiRequestError && e.status >= 400 && e.status < 500) && count < 2,
+      // lib/api already retries dropped connections and brief outages several times.
+      retry: (count, e) => !(e instanceof ApiRequestError && e.status >= 400 && e.status < 500) && count < 1,
     },
     mutations: { networkMode: "always", retry: false },
   },

@@ -5,9 +5,10 @@ import { useEffect } from "react";
 
 /**
  * Shown instead of Next's bare "Application error: a client-side exception…" page.
- * The usual cause is a stale page after an update (the browser asks for app files that
- * were replaced), so a reload fixes it. That case reloads once on its own; anything
- * else waits for the user's "OK, got it".
+ * The usual causes are a stale page after an update (the browser asks for app files that
+ * were replaced) and a brief server hiccup while loading the page (it has a `digest`), e.g.
+ * the database waking up. A reload fixes both, so those reload once on their own (the server
+ * one after a short pause); anything else waits for the user's "OK, got it".
  */
 
 const RELOAD_KEY = "totalio:auto-reloaded";
@@ -24,16 +25,20 @@ export function reloadApp() {
 export function AppErrorFallback({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {
     console.error("App error caught by the fallback screen", error);
-    if (!isStaleBuild(error)) return;
+    const stale = isStaleBuild(error);
+    if (!stale && !error.digest) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       // Reload by itself, but at most once a minute, so a real problem can never loop.
       const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
       if (Date.now() - last < 60_000) return;
       sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-      reloadApp();
+      if (stale) reloadApp();
+      else timer = setTimeout(reloadApp, 1500);
     } catch {
       /* storage blocked: leave it to the button */
     }
+    return () => clearTimeout(timer);
   }, [error]);
 
   return (
