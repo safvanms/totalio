@@ -164,6 +164,17 @@ export function MoneyBookSection({ className }: { className?: string }) {
       {/* Who is keeping this book: shown in reminders and on invoices */}
       <CompanyDetails className="px-3 pt-3 sm:px-4 sm:pt-4" />
 
+      {isLoading ? (
+        // Tabs and the add button wait for the data, so no ₹0 totals flash first
+        <div className="space-y-3 p-3 sm:p-4" aria-hidden>
+          <div className="grid grid-cols-2 gap-2">
+            <Skeleton className="h-[104px] rounded-2xl" />
+            <Skeleton className="h-[104px] rounded-2xl" />
+          </div>
+          <Skeleton className="h-12 rounded-xl" />
+        </div>
+      ) : (
+        <>
       {/* Two big tabs */}
       <div className="grid grid-cols-2 gap-2 p-3 sm:p-4" role="tablist" aria-label="Customers or suppliers">
         {(["IN", "OUT"] as const).map((b) => {
@@ -212,6 +223,8 @@ export function MoneyBookSection({ className }: { className?: string }) {
           </div>
         )}
       </div>
+        </>
+      )}
 
       {inBook.length > 0 && (
         <div role="tablist" aria-label="Show" className="mx-3 mb-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:mx-4">

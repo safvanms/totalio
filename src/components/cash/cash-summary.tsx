@@ -232,7 +232,7 @@ export function CashInHandCard({
                 { label: "Spent", value: position.spent },
                 { label: "Saved", value: position.saved },
               ].map((r) => (
-                <div key={r.label} className="min-w-0 rounded-2xl bg-white/15 px-3 py-2 ring-1 ring-white/15 backdrop-blur-sm">
+                <div key={r.label} className="min-w-0 rounded-2xl bg-white/15 px-3 py-2 shadow-[0_4px_10px_-3px_rgba(30,10,80,0.35)] ring-1 ring-white/15 backdrop-blur-sm">
                   <dt className="text-[10px] font-medium uppercase tracking-wide text-white/65">{r.label}</dt>
                   <dd className="tabular truncate text-[13px] font-semibold sm:text-sm">{money(r.value || 0)}</dd>
                 </div>

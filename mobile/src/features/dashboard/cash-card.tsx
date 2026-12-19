@@ -92,6 +92,13 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
                 <View
                   key={r.label}
                   className="min-w-0 flex-1 rounded-2xl border border-white/15 bg-white/15 px-3 py-2"
+                  style={{
+                    shadowColor: "#1e0a50",
+                    shadowOpacity: 0.3,
+                    shadowRadius: 6,
+                    shadowOffset: { width: 0, height: 3 },
+                    elevation: 2,
+                  }}
                 >
                   <Text className="text-[10px] font-medium tracking-wide text-white/65">{r.label}</Text>
                   <Text numberOfLines={1} adjustsFontSizeToFit className="text-[13px] font-semibold text-white">

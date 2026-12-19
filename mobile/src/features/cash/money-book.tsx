@@ -151,6 +151,17 @@ export function MoneyBookSection({ className }: { className?: string }) {
       {/* Who is keeping this book: shown in reminders and on invoices */}
       <CompanyDetails className="px-3 pt-3" />
 
+      {isLoading ? (
+        // Tabs and the add button wait for the data, so no ₹0 totals flash first
+        <View className="gap-3 p-3" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View className="flex-row gap-2">
+            <Skeleton className="h-[104px] flex-1 rounded-2xl" />
+            <Skeleton className="h-[104px] flex-1 rounded-2xl" />
+          </View>
+          <Skeleton className="h-14 rounded-xl" />
+        </View>
+      ) : (
+        <>
       {/* Two big tabs */}
       <View accessibilityRole="tablist" accessibilityLabel="Customers or suppliers" className="flex-row gap-2 p-3">
         {(["IN", "OUT"] as const).map((b) => {
@@ -227,6 +238,8 @@ export function MoneyBookSection({ className }: { className?: string }) {
           </View>
         )}
       </View>
+        </>
+      )}
 
       {error ? (
         <Text className="px-4 pb-6 text-sm text-destructive">{errorMessage(error)}</Text>

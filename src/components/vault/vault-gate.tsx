@@ -98,10 +98,15 @@ export function VaultGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * The animated logo while the vault opens. The SVG has a 32-unit margin around
+ * its 512 tile, so 40.5px shows the tile at 36px: the header logo's size (h-9).
+ */
 function Busy({ label }: { label: string }) {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sm text-muted-foreground" role="status">
-      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      {/* eslint-disable-next-line @next/next/no-img-element -- a static animated SVG; <img> keeps its own CSS animation */}
+      <img src="/brand/loader.svg" width={576} height={576} alt="" aria-hidden draggable={false} className="h-[40.5px] w-[40.5px] select-none" />
       {label}
     </div>
   );
