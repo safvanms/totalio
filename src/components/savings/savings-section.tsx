@@ -83,19 +83,16 @@ export function SavingsSection({ className }: { className?: string }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 px-4 pt-4 sm:px-6">
+          <div className="px-4 pt-4 sm:px-6">
             <div className="rounded-2xl bg-success/[0.08] px-3 py-5 text-center">
               <p className="text-sm font-medium text-muted-foreground">In savings</p>
               <p className="tabular mt-1 truncate text-3xl font-bold tracking-tight text-success sm:text-4xl">{money(sum.total)}</p>
-            </div>
-            <div className="rounded-xl bg-muted/50 px-3 py-2.5">
-              <p className="text-xs text-muted-foreground">Saved in {monthLabel(monthOf(today))}</p>
-              <p className="tabular truncate text-lg font-semibold">
-                {money(sum.monthSaved)}
-                {sum.monthGoal > 0 && <span className="text-sm font-normal text-muted-foreground"> of {money(sum.monthGoal)}</span>}
+              <p className="tabular mt-1.5 truncate text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">{money(sum.monthSaved)}</span>
+                {sum.monthGoal > 0 && <> of {money(sum.monthGoal)}</>} saved in {monthLabel(monthOf(today))}
               </p>
               {sum.monthGoal > 0 && (
-                <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                <span className="mx-auto mt-2 block h-1.5 max-w-[12rem] overflow-hidden rounded-full bg-success/15" aria-hidden>
                   <span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, (sum.monthSaved / sum.monthGoal) * 100)}%` }} />
                 </span>
               )}

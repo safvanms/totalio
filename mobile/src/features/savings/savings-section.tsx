@@ -80,20 +80,17 @@ export function SavingsSection({ className }: { className?: string }) {
         </View>
       ) : (
         <>
-          <View className="gap-3 px-4 pt-4">
+          <View className="px-4 pt-4">
             <View className="items-center rounded-2xl bg-success/10 px-3 py-5">
               <Text className="text-sm font-medium text-muted-foreground">In savings</Text>
               <Text numberOfLines={1} adjustsFontSizeToFit className="mt-1 text-3xl font-bold tracking-tight text-success">
                 {money(sum.total)}
               </Text>
-            </View>
-            <View className="rounded-xl bg-muted/50 px-3 py-2.5">
-              <Text className="text-xs text-muted-foreground">Saved in {monthLabel(monthOf(today))}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit className="text-lg font-semibold">
-                {money(sum.monthSaved)}
-                {sum.monthGoal > 0 ? <Text className="text-sm text-muted-foreground"> of {money(sum.monthGoal)}</Text> : null}
+              <Text numberOfLines={1} className="mt-1.5 text-xs text-muted-foreground">
+                <Text className="text-xs font-semibold text-foreground">{money(sum.monthSaved)}</Text>
+                {sum.monthGoal > 0 ? ` of ${money(sum.monthGoal)}` : ""} saved in {monthLabel(monthOf(today))}
               </Text>
-              {sum.monthGoal > 0 && <Meter pct={Math.min(100, (sum.monthSaved / sum.monthGoal) * 100)} fillClassName="bg-success" className="mt-1.5" label="Saved this month" />}
+              {sum.monthGoal > 0 && <Meter pct={Math.min(100, (sum.monthSaved / sum.monthGoal) * 100)} fillClassName="bg-success" className="mt-2 w-48" label="Saved this month" />}
             </View>
           </View>
           {sum.monthGoal > 0 && (
