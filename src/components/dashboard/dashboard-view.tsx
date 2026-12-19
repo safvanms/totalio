@@ -105,11 +105,11 @@ export function DashboardView() {
   /** Never added an expense (only the starter categories): point them at the demo and the guide. */
   const brandNew = !user.isDemo && !user.viaAdmin && categories.every((c) => c.expenseCount === 0);
   const stats =useMemo(() => categoryStats(categories, points), [categories, points]);
-  const slices: CategorySlice[] = useMemo(
+  const slices: (CategorySlice & { count: number })[] = useMemo(
     () =>
       stats
         .filter((s) => s.category.type === "NORMAL")
-        .map((s) => ({ id: s.category.id, name: s.category.name, color: s.category.color, icon: s.category.icon, total: s.total })),
+        .map((s) => ({ id: s.category.id, name: s.category.name, color: s.category.color, icon: s.category.icon, total: s.total, count: s.count })),
     [stats],
   );
   // The top-5 bar chart needs at least 5 categories (and spending in 2+ of them, so it's never one 100% bar).

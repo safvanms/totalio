@@ -82,7 +82,7 @@ export function SpendingOverview({
   summary: Summary;
   rangeLabel: string;
   loading?: boolean;
-  slices: CategorySlice[];
+  slices: (CategorySlice & { count?: number })[];
   className?: string;
 }) {
   const { money } = useFormat();
@@ -92,10 +92,12 @@ export function SpendingOverview({
   const spent = [...slices].filter((s) => s.total > 0).sort((a, b) => b.total - a.total);
   const highest = spent[0];
   const lowest = spent.length > 1 ? spent[spent.length - 1] : undefined;
+  // Most entries wins; a tie goes to the bigger spend.
+  const frequent = [...spent].sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || b.total - a.total)[0];
   const pct = (n: number) => (total > 0 ? Math.max(1, Math.round((n / total) * 100)) : 0);
 
   const figures = [
-    { label: "This month", value: money(summary.currentMonthTotal) },
+    { label: "Frequent expense", value: frequent && (frequent.count ?? 0) > 0 ? frequent.name : "—" },
     { label: "Daily average", value: money(Math.round(summary.averageDaily)) },
     { label: "Entries", value: String(summary.entryCount) },
   ];

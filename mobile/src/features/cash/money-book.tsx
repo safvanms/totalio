@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { ArrowDownLeft, ArrowUpRight, BookOpen, Building2, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Building2, Crown, Download, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Dialog, Field, Icon, Input, Skeleton, Text, Textarea, confirm, toast } from "~/components/ui";
 import { useAddPartyEntry, useBusinessProfile, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveBusinessProfile, useSaveParty } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
@@ -14,10 +14,12 @@ import { cn, pluralize } from "~/lib/utils";
 import { useUser } from "~/stores/auth-store";
 import { CategorySelect, ExpenseDateInput } from "~/features/expenses/parts";
 import { ActionSheet, FormAlert, cleanAmount, useOpenSession } from "./kit";
+import { shareInvoice } from "./invoice";
 import { SourceIcon } from "./source-fields";
 import { useMoneySources } from "./source-style";
 import { todayKey } from "@/lib/dates";
-import { BOOK_WORDS, bookTotals, duplicateMessage, duplicateParty, partyBalance, phoneDigits, reminderText, sortParties } from "@/lib/party";
+import { BOOK_WORDS, bookTotals, duplicateMessage, duplicateParty, partyBalance, phoneDigits, sortParties } from "@/lib/party";
+import { partyInvoice } from "@/lib/party-invoice";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
 import type { BusinessProfile, Party, PartyBook, PartyEntry, PartyEntryKind } from "@/lib/types";
 
@@ -74,7 +76,7 @@ export function MoneyBookLocked({ className }: { className?: string }) {
         </View>
         <CardTitle className="text-center">Credit Book</CardTitle>
         <CardDescription className="text-center">
-          Write down who buys from you on credit and which suppliers you owe. See at a glance how much you have to collect and how much you have to pay, and send a reminder on WhatsApp.
+          Write down who buys from you on credit and which suppliers you owe. See at a glance how much you have to collect and how much you have to pay, and send an invoice on WhatsApp.
         </CardDescription>
         {user.isDemo ? (
           <Text className="mt-1 text-xs font-medium text-muted-foreground">Available on Totalio Business.</Text>
@@ -392,6 +394,20 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
   const W = BOOK_WORDS[p.book];
   const digits = phoneDigits(p.phone);
   const entries = [...p.entries].reverse();
+  const invoice = partyInvoice(p, company, date);
+  const [making, setMaking] = React.useState<"send" | "save" | null>(null);
+  // The PDF goes through the share sheet: pick WhatsApp, then this person, and it is attached.
+  const makeInvoice = async (how: "send" | "save") => {
+    if (making) return;
+    setMaking(how);
+    try {
+      await shareInvoice(invoice, money, date, how === "send" ? `Send to ${p.name}` : `Save ${invoice.kind.toLowerCase()}`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setMaking(null);
+    }
+  };
   const waiting = isLocalId(p.id);
 
   // The "Undo" line after saving stays for a few seconds (toasts would sit behind this sheet).
@@ -481,15 +497,15 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
           <Button variant="outline" icon={Phone} className="h-12 flex-1 rounded-xl" onPress={() => open_(`tel:+${digits}`)}>
             Call
           </Button>
-          <Button
-            variant="outline"
-            icon={MessageCircle}
-            className="h-12 flex-1 rounded-xl"
-            onPress={() => open_(`https://wa.me/${digits}?text=${encodeURIComponent(reminderText(p, Math.max(0, b.balance), money, company?.name))}`)}
-          >
-            {b.balance > 0 && p.book === "IN" ? "Send reminder" : "WhatsApp"}
+          <Button variant="outline" icon={MessageCircle} className="h-12 flex-1 rounded-xl" loading={making === "send"} onPress={() => void makeInvoice("send")}>
+            {`Send ${invoice.kind.toLowerCase()}`}
           </Button>
         </View>
+      ) : null}
+      {p.entries.length ? (
+        <Button variant="ghost" size="sm" icon={Download} className="-mt-2" loading={making === "save"} onPress={() => void makeInvoice("save")}>
+          {`Download ${invoice.kind.toLowerCase()} (PDF)`}
+        </Button>
       ) : null}
 
       <View accessibilityRole="summary" className={cn("items-center rounded-2xl px-5 py-4", b.balance > 0 ? TONE[p.book].bg : "bg-muted/60")}>
@@ -706,7 +722,7 @@ function CompanyDetails({ className }: { className?: string }) {
           </View>
           <View className="min-w-0 flex-1">
             <Text className="font-semibold leading-tight">Add company details</Text>
-            <Text className="text-xs text-muted-foreground">Your shop name, biller and phone, for reminders and invoices</Text>
+            <Text className="text-xs text-muted-foreground">Your shop name, biller and phone, for invoices</Text>
           </View>
           <Icon as={Plus} size={20} className="text-primary" />
         </Pressable>

@@ -107,8 +107,8 @@ export function DashboardScreen() {
   /** Never added an expense (only the starter categories): point them at the demo and the guide. */
   const brandNew = !user.isDemo && !user.viaAdmin && categories.every((c) => c.expenseCount === 0);
   const stats = React.useMemo(() => categoryStats(categories, points), [categories, points]);
-  const slices: CategorySlice[] = React.useMemo(
-    () => stats.filter((s) => s.category.type === "NORMAL").map((s) => ({ id: s.category.id, name: s.category.name, color: s.category.color, icon: s.category.icon, total: s.total })),
+  const slices: (CategorySlice & { count: number })[] = React.useMemo(
+    () => stats.filter((s) => s.category.type === "NORMAL").map((s) => ({ id: s.category.id, name: s.category.name, color: s.category.color, icon: s.category.icon, total: s.total, count: s.count })),
     [stats],
   );
   // The top-5 bar chart needs at least 5 categories (and spending in 2+ of them).

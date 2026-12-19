@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowDownLeft, ArrowUpRight, BookOpen, Building2, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Building2, Crown, Download, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet } from "lucide-react";
 import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
@@ -33,7 +33,8 @@ import { useTerms } from "@/hooks/use-terms";
 import { useUser } from "@/components/auth/user-context";
 import { errorMessage } from "@/lib/api-client";
 import { todayKey } from "@/lib/dates";
-import { BOOK_WORDS, bookTotals, duplicateMessage, duplicateParty, partyBalance, phoneDigits, reminderText, sortParties } from "@/lib/party";
+import { BOOK_WORDS, bookTotals, duplicateMessage, duplicateParty, partyBalance, phoneDigits, sortParties } from "@/lib/party";
+import { invoiceMessage, invoiceWhatsAppUrl, partyInvoice } from "@/lib/party-invoice";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
 import type { BusinessProfile, Party, PartyBook, PartyEntryKind } from "@/lib/types";
 import { cn, pluralize } from "@/lib/utils";
@@ -106,7 +107,7 @@ export function MoneyBookLocked({ className }: { className?: string }) {
         </span>
         <CardTitle className="text-base">Credit Book</CardTitle>
         <CardDescription className="max-w-md">
-          Write down who buys from you on credit and which suppliers you owe. See at a glance how much you have to collect and how much you have to pay, and send a reminder on WhatsApp.
+          Write down who buys from you on credit and which suppliers you owe. See at a glance how much you have to collect and how much you have to pay, and send an invoice on WhatsApp.
         </CardDescription>
         {user.isDemo ? (
           <p className="text-xs font-medium text-muted-foreground">Available on Totalio Business.</p>
@@ -362,6 +363,7 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<Party["entries"][number] | null>(null);
+  const [making, setMaking] = useState(false);
   const delParty = useDeleteParty();
   const delEntry = useDeletePartyEntry();
   // Keep showing the last person while the sheet slides away.
@@ -374,6 +376,21 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
   const W = BOOK_WORDS[p.book];
   const digits = phoneDigits(p.phone);
   const entries = [...p.entries].reverse();
+  const invoice = partyInvoice(p, company, date);
+  const waUrl = invoiceWhatsAppUrl(p, invoiceMessage(p, invoice, money));
+  const makeInvoice = async () => {
+    if (making) return;
+    setMaking(true);
+    try {
+      const { invoicePdf, downloadBlob } = await import("@/lib/party-invoice-pdf");
+      downloadBlob(await invoicePdf(invoice, money, date), `${invoice.fileName}.pdf`);
+      toast.success(`${invoice.kind} downloaded`, { description: digits ? "Attach it in the WhatsApp chat." : undefined });
+    } catch {
+      toast.error(`Couldn't make the ${invoice.kind.toLowerCase()}. Try again.`);
+    } finally {
+      setMaking(false);
+    }
+  };
 
   return (
     <Sheet open={!!party} onOpenChange={(o) => !o && onClose()}>
@@ -403,20 +420,28 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
               </DropdownMenu>
             </div>
 
-            {digits && (
-              <div className="grid grid-cols-2 gap-2">
-                <Button asChild variant="outline" className="h-11 rounded-xl">
-                  <a href={`tel:+${digits}`}>
-                    <Phone /> Call
-                  </a>
+            <div className="space-y-2">
+              {digits && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button asChild variant="outline" className="h-11 rounded-xl">
+                    <a href={`tel:+${digits}`}>
+                      <Phone /> Call
+                    </a>
+                  </Button>
+                  <Button asChild variant="outline" className="h-11 rounded-xl">
+                    {/* Opens the chat straight away; the PDF downloads alongside, ready to attach. */}
+                    <a href={waUrl ?? undefined} target="_blank" rel="noreferrer" onClick={() => void makeInvoice()}>
+                      <MessageCircle /> Send {invoice.kind.toLowerCase()}
+                    </a>
+                  </Button>
+                </div>
+              )}
+              {!!p.entries.length && (
+                <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => void makeInvoice()} loading={making}>
+                  {!making && <Download />} Download {invoice.kind.toLowerCase()} (PDF)
                 </Button>
-                <Button asChild variant="outline" className="h-11 rounded-xl">
-                  <a href={`https://wa.me/${digits}?text=${encodeURIComponent(reminderText(p, Math.max(0, b.balance), money, company?.name))}`} target="_blank" rel="noreferrer">
-                    <MessageCircle /> {b.balance > 0 && p.book === "IN" ? "Send reminder" : "WhatsApp"}
-                  </a>
-                </Button>
-              </div>
-            )}
+              )}
+            </div>
 
             <div className={cn("rounded-2xl px-5 py-4 text-center", b.balance > 0 ? TONE[p.book].bg : "bg-muted/60")} role="status">
               {w.amount ? (
@@ -560,7 +585,7 @@ function CompanyDetails({ className }: { className?: string }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold leading-tight">Add company details</span>
-            <span className="block text-xs text-muted-foreground">Your shop name, biller and phone, for reminders and invoices</span>
+            <span className="block text-xs text-muted-foreground">Your shop name, biller and phone, for invoices</span>
           </span>
           <Plus className="h-5 w-5 shrink-0 text-primary" aria-hidden />
         </button>
