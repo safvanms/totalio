@@ -14,7 +14,7 @@ import { dateKeySchema, partyEntryInputSchema, partyInputSchema } from "@/lib/va
 import { dateKeyToUTC, utcToDateKey } from "@/lib/dates";
 import { roundMoney } from "@/lib/money";
 import { periodEndFor } from "@/lib/cash";
-import { BOOK_WORDS } from "@/lib/party";
+import { BOOK_WORDS, duplicateMessage, duplicateParty } from "@/lib/party";
 import type { Party, PartyEntry } from "@/lib/types";
 
 /*
@@ -83,13 +83,16 @@ async function partyData(userId: string, input: unknown) {
     return { id: v.id, enc: v.enc, book: v.book, ...WIPED_PARTY };
   }
   const v = partyInputSchema.parse(input);
-  const dup = await prisma.party.findFirst({ where: { userId, book: v.book, name: v.name }, select: { id: true } });
-  return { book: v.book, name: v.name, phone: v.phone ?? null, note: v.note ?? null, dup: dup?.id ?? null };
+  // The phone number is the person's id within a book (encrypted accounts check this on the device).
+  const id = input && typeof input === "object" && "id" in input ? String((input as { id?: unknown }).id ?? "") : null;
+  const sameBook = await prisma.party.findMany({ where: { userId, book: v.book }, select: { id: true, book: true, name: true, phone: true } });
+  const found = duplicateParty(sameBook as Pick<Party, "id" | "book" | "name" | "phone">[], { id, book: v.book, name: v.name, phone: v.phone });
+  return { book: v.book, name: v.name, phone: v.phone ?? null, note: v.note ?? null, dup: found ? duplicateMessage(found, v.book) : null };
 }
 
 export async function createParty(userId: string, input: unknown): Promise<Party> {
   const { dup, ...data } = { dup: null as string | null, ...(await partyData(userId, input)) };
-  if (dup) throw badRequest("Someone with this name is already in the list. Add a surname or place to tell them apart.");
+  if (dup) throw badRequest(dup);
   const p = toPartyDto(await prisma.party.create({ data: { ...data, userId }, include: withEntries }));
   const sealed = await isEncrypted(userId);
   await audit({ userId, action: "party.create", entityId: p.id, summary: sealed ? sealedSummary("party.create") : `Added ${BOOK_WORDS[p.book].role} ${quote(p.name)} to the Credit Book` });
@@ -99,7 +102,7 @@ export async function createParty(userId: string, input: unknown): Promise<Party
 export async function updateParty(userId: string, id: string, input: unknown): Promise<Party> {
   const before = await ownedParty(userId, id);
   const { dup, id: _ignored, ...data } = { dup: null as string | null, id: undefined as string | undefined, ...(await partyData(userId, { ...(input as object), id })) };
-  if (dup && dup !== id) throw badRequest("Someone with this name is already in the list.");
+  if (dup) throw badRequest(dup);
   if (data.book !== before.book) throw badRequest("A customer can't be changed into a supplier, or a supplier into a customer.");
   const p = toPartyDto(await prisma.party.update({ where: { id }, data, include: withEntries }));
   const sealed = await isEncrypted(userId);

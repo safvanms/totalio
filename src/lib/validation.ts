@@ -363,20 +363,36 @@ export type EmiPayInput = z.input<typeof emiPaySchema>;
 
 /* Credit Book --------------------------------------------------- */
 
+const optionalPhoneSchema = z
+  .string()
+  .trim()
+  .max(20, "That number is too long")
+  .regex(/^[+\d][\d\s-]*$/, "Use digits only, e.g. 98470 12345")
+  .optional()
+  .nullable()
+  .or(z.literal(""))
+  .transform((v) => (v ? v : null));
+
 export const partyInputSchema = z.object({
   book: z.enum(["IN", "OUT"]),
   name: z.string().trim().min(1, "Enter a name").max(60, "Keep it under 60 characters"),
-  phone: z
-    .string()
-    .trim()
-    .max(20, "That number is too long")
-    .regex(/^[+\d][\d\s-]*$/, "Use digits only, e.g. 98470 12345")
-    .optional()
-    .nullable()
-    .or(z.literal(""))
-    .transform((v) => (v ? v : null)),
+  phone: optionalPhoneSchema,
   note: optionalText(300),
 });
+
+/** Credit Book company details: shown on the page, in reminders and on invoices. */
+export const businessProfileSchema = z.object({
+  name: z.string().trim().min(1, "Enter your shop or company name").max(80, "Keep it under 80 characters"),
+  biller: z
+    .string()
+    .trim()
+    .max(60, "Keep it under 60 characters")
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null)),
+  phone: optionalPhoneSchema,
+});
+export type BusinessProfileInput = z.input<typeof businessProfileSchema>;
 export type PartyInput = z.input<typeof partyInputSchema>;
 
 /**

@@ -183,6 +183,8 @@ model Setting {
   dateFormat String   @default("dd MMM yyyy")
   /// JSON-encoded DashboardPreferences
   dashboard  String   @default("{}")
+  /// JSON-encoded BusinessProfile (Credit Book company details: shop name, biller, phone)
+  business   String   @default("{}")
   updatedAt  DateTime @updatedAt
 }
 

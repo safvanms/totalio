@@ -1,9 +1,9 @@
 import * as React from "react";
 import { Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { ArrowDownLeft, ArrowUpRight, BookOpen, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react-native";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Building2, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Dialog, Field, Icon, Input, Skeleton, Text, Textarea, confirm, toast } from "~/components/ui";
-import { useAddPartyEntry, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveParty } from "~/hooks/use-data";
+import { useAddPartyEntry, useBusinessProfile, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveBusinessProfile, useSaveParty } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { errorMessage } from "~/lib/api";
@@ -17,9 +17,9 @@ import { ActionSheet, FormAlert, cleanAmount, useOpenSession } from "./kit";
 import { SourceIcon } from "./source-fields";
 import { useMoneySources } from "./source-style";
 import { todayKey } from "@/lib/dates";
-import { BOOK_WORDS, bookTotals, partyBalance, phoneDigits, reminderText, sortParties } from "@/lib/party";
+import { BOOK_WORDS, bookTotals, duplicateMessage, duplicateParty, partyBalance, phoneDigits, reminderText, sortParties } from "@/lib/party";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
-import type { Party, PartyBook, PartyEntry, PartyEntryKind } from "@/lib/types";
+import type { BusinessProfile, Party, PartyBook, PartyEntry, PartyEntryKind } from "@/lib/types";
 
 /*
  * Credit Book (Totalio Business), on the Account tab, as on the
@@ -154,6 +154,9 @@ export function MoneyBookSection({ className }: { className?: string }) {
           <CardDescription className="mt-0.5">Who owes you, and who you owe</CardDescription>
         </View>
       </View>
+
+      {/* Who is keeping this book: shown in reminders and on invoices */}
+      <CompanyDetails className="px-3 pt-3" />
 
       {/* Two big tabs */}
       <View accessibilityRole="tablist" accessibilityLabel="Customers or suppliers" className="flex-row gap-2 p-3">
@@ -386,6 +389,7 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
 
 function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose: () => void }) {
   const { money, date } = useFormat();
+  const { data: company } = useBusinessProfile();
   const words = useBalanceWords();
   const [entry, setEntry] = React.useState<PartyEntryKind | null>(null);
   const [editing, setEditing] = React.useState(false);
@@ -491,7 +495,7 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
             variant="outline"
             icon={MessageCircle}
             className="h-12 flex-1 rounded-xl"
-            onPress={() => open_(`https://wa.me/${digits}?text=${encodeURIComponent(reminderText(p, Math.max(0, b.balance), money))}`)}
+            onPress={() => open_(`https://wa.me/${digits}?text=${encodeURIComponent(reminderText(p, Math.max(0, b.balance), money, company?.name))}`)}
           >
             {b.balance > 0 && p.book === "IN" ? "Send reminder" : "WhatsApp"}
           </Button>
@@ -608,6 +612,7 @@ function PartyDialog(props: { open: boolean; book: PartyBook; party: Party | nul
 function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: boolean; book: PartyBook; party: Party | null; onClose: () => void; onCreated?: (p: Party) => void }) {
   const save = useSaveParty();
   const add = useAddPartyEntry();
+  const { data: parties } = useParties();
   const [name, setName] = React.useState(party?.name ?? "");
   const [phone, setPhone] = React.useState(party?.phone ?? "");
   const [note, setNote] = React.useState(party?.note ?? "");
@@ -617,6 +622,9 @@ function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: bool
 
   const submit = async () => {
     if (!name.trim()) return setError("Enter a name.");
+    // A phone number is one person: never twice in the same book (it may be in both).
+    const dup = duplicateParty(parties ?? [], { id: party?.id, book, name, phone });
+    if (dup) return setError(duplicateMessage(dup, book));
     const n = Number(opening);
     if (!party && n > 0 && !isOnline()) return setError("You are offline. Leave the old balance empty for now, or connect to the internet.");
     setError(null);
@@ -655,7 +663,7 @@ function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: bool
       <Field label="Name" required>
         <Input className="h-12 text-base" placeholder="e.g. Ramesh, Kumar Traders" maxLength={60} autoComplete="off" autoCapitalize="words" value={name} onChangeText={setName} />
       </Field>
-      <Field label="Phone number" hint="Optional. Lets you call or send a WhatsApp reminder.">
+      <Field label="Phone number" hint="Lets you call or send a WhatsApp reminder. A number can be added only once in each list.">
         <Input className="h-12 text-base" keyboardType="phone-pad" inputMode="tel" autoComplete="tel" placeholder="98470 12345" maxLength={20} value={phone} onChangeText={setPhone} />
       </Field>
       {!party && (
@@ -665,6 +673,110 @@ function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: bool
       )}
       <Field label="Note">
         <Textarea placeholder="Optional, e.g. place or shop" maxLength={300} value={note} onChangeText={setNote} />
+      </Field>
+      <FormAlert message={error} />
+    </Dialog>
+  );
+}
+
+/* Company details ------------------------------------------------------------------------ */
+
+/** The shop or company keeping this book, with its biller and phone. A button until it is filled in. */
+function CompanyDetails({ className }: { className?: string }) {
+  const { data: profile, isLoading } = useBusinessProfile();
+  const [editing, setEditing] = React.useState(false);
+  if (isLoading)
+    return (
+      <View className={className}>
+        <Skeleton className="h-14 rounded-2xl" />
+      </View>
+    );
+  return (
+    <View className={className}>
+      {profile ? (
+        <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-muted/30 px-3 py-2.5">
+          <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+            <Icon as={Building2} size={20} className="text-primary" />
+          </View>
+          <View className="min-w-0 flex-1">
+            <Text numberOfLines={1} className="font-semibold leading-tight">
+              {profile.name}
+            </Text>
+            <Text numberOfLines={1} className="text-xs text-muted-foreground">
+              {[profile.biller, profile.phone].filter(Boolean).join(" · ") || "Company details"}
+            </Text>
+          </View>
+          <Pressable onPress={() => setEditing(true)} accessibilityRole="button" accessibilityLabel="Edit company details" hitSlop={8} className="h-9 w-9 items-center justify-center rounded-full active:bg-muted">
+            <Icon as={Pencil} size={18} className="text-muted-foreground" />
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable onPress={() => setEditing(true)} accessibilityRole="button" className="flex-row items-center gap-3 rounded-2xl border border-dashed border-border px-3 py-2.5 active:opacity-80">
+          <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+            <Icon as={Building2} size={20} className="text-primary" />
+          </View>
+          <View className="min-w-0 flex-1">
+            <Text className="font-semibold leading-tight">Add company details</Text>
+            <Text className="text-xs text-muted-foreground">Your shop name, biller and phone, for reminders and invoices</Text>
+          </View>
+          <Icon as={Plus} size={20} className="text-primary" />
+        </Pressable>
+      )}
+      <CompanyDialog open={editing} profile={profile ?? null} onClose={() => setEditing(false)} />
+    </View>
+  );
+}
+
+function CompanyDialog(props: { open: boolean; profile: BusinessProfile | null; onClose: () => void }) {
+  const session = useOpenSession(props.open);
+  return <CompanyDialogBody key={session} {...props} />;
+}
+
+function CompanyDialogBody({ open, profile, onClose }: { open: boolean; profile: BusinessProfile | null; onClose: () => void }) {
+  const save = useSaveBusinessProfile();
+  const [name, setName] = React.useState(profile?.name ?? "");
+  const [biller, setBiller] = React.useState(profile?.biller ?? "");
+  const [phone, setPhone] = React.useState(profile?.phone ?? "");
+  const [error, setError] = React.useState<string | null>(null);
+
+  const submit = async () => {
+    if (!name.trim()) return setError("Enter your shop or company name.");
+    setError(null);
+    try {
+      await save.mutateAsync({ name, biller, phone });
+      toast.success("Company details saved");
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      popup
+      title="Company details"
+      description="Shown in your reminders and on invoices."
+      footer={
+        <>
+          <Button variant="outline" size="lg" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button size="lg" loading={save.isPending} onPress={() => void submit()}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <Field label="Concern / company / shop name" required>
+        <Input className="h-12 text-base" placeholder="e.g. Kumar Traders" maxLength={80} autoCapitalize="words" value={name} onChangeText={setName} />
+      </Field>
+      <Field label="Biller name">
+        <Input className="h-12 text-base" placeholder="e.g. Ramesh Kumar" maxLength={60} autoCapitalize="words" autoComplete="name" value={biller} onChangeText={setBiller} />
+      </Field>
+      <Field label="Phone">
+        <Input className="h-12 text-base" keyboardType="phone-pad" inputMode="tel" autoComplete="tel" placeholder="98470 12345" maxLength={20} value={phone} onChangeText={setPhone} />
       </Field>
       <FormAlert message={error} />
     </Dialog>
@@ -760,14 +872,17 @@ function EntryDialogBody({ open, party, kind, onClose, onSaved }: { open: boolea
       <Field label="Amount" required>
         <Input autoFocus className="h-14 text-2xl font-bold" keyboardType="decimal-pad" inputMode="decimal" placeholder="0" value={amount} onChangeText={(x) => setAmount(cleanAmount(x))} />
       </Field>
-      <View className="flex-row gap-3">
-        <Field label="Date" className="flex-1">
-          <ExpenseDateInput value={date} onChange={setDate} />
-        </Field>
-        <Field label="Note" className="flex-1">
-          <Input placeholder="Optional" maxLength={300} value={note} onChangeText={setNote} />
-        </Field>
-      </View>
+      <Field label="Date">
+        <ExpenseDateInput value={date} onChange={setDate} />
+      </Field>
+      <Field label="Description" hint="Optional">
+        <Textarea
+          placeholder={payment ? "e.g. Paid by GPay, part payment" : party.book === "IN" ? "What did they take? e.g. 5 kg rice, 2 bags cement" : "What did you take? e.g. 10 boxes of tea"}
+          maxLength={300}
+          value={note}
+          onChangeText={setNote}
+        />
+      </Field>
 
       {payment && (
         <View className="gap-2.5 rounded-2xl border border-border p-3">

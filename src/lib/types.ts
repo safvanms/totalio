@@ -213,6 +213,15 @@ export interface PartyEntry {
   updatedAt: string;
 }
 
+/** Credit Book company details (who is sending reminders and invoices). */
+export interface BusinessProfile {
+  /** Concern, company or shop name */
+  name: string;
+  /** Who bills: the person whose name goes on invoices */
+  biller: string | null;
+  phone: string | null;
+}
+
 export interface Party {
   id: string;
   book: PartyBook;

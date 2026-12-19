@@ -327,8 +327,8 @@ function AddFab() {
     const id = window.setTimeout(() => setExpanded(false), 2000);
     return () => window.clearTimeout(id);
   }, [expanded, loading]);
-  // The formula builder has its own sticky save bar in this spot.
-  if (pathname.startsWith("/formula-builder")) return null;
+  // The formula builder has its own sticky save bar there; the Credit Book has its own add buttons.
+  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book")) return null;
   const action = pathname.startsWith("/cash")
     ? { label: "Add Money", run: () => openCash() }
     : pathname === "/categories"

@@ -88,7 +88,44 @@ export function sortParties<T extends { entries: EntryLike[]; name: string }>(pa
 /** WhatsApp/SMS reminder text. */
 export function reminderText(p: Pick<Party, "name" | "book">, balance: number, money: (n: number) => string, shop?: string): string {
   if (p.book === "IN") return `Hello ${p.name}, a balance of ${money(balance)} is pending${shop ? ` at ${shop}` : ""}. Please pay when you can. Thank you.`;
-  return `Hello ${p.name}, I will pay the balance of ${money(balance)} soon. Thank you.`;
+  return `Hello ${p.name}, I will pay the balance of ${money(balance)} soon. Thank you.${shop ? ` – ${shop}` : ""}`;
+}
+
+/**
+ * A phone number as one person's id in a book: its last 10 digits, so
+ * "+91 98470 12345", "098470 12345" and "9847012345" are the same person.
+ */
+export function phoneKey(phone: string | null | undefined): string | null {
+  const d = (phone ?? "").replace(/\D/g, "");
+  return d ? d.slice(-10) : null;
+}
+
+/**
+ * Someone already in this book (To collect or To pay) with the same phone
+ * number, or with the same name when no number is given. The same number may
+ * be in both books (a customer who is also a supplier), never twice in one.
+ */
+export function duplicateParty(
+  parties: Pick<Party, "id" | "book" | "name" | "phone">[],
+  p: { id?: string | null; book: Party["book"]; name: string; phone?: string | null },
+): { party: Pick<Party, "id" | "name">; by: "phone" | "name" } | null {
+  const others = parties.filter((o) => o.book === p.book && o.id !== p.id);
+  const key = phoneKey(p.phone);
+  if (key) {
+    const hit = others.find((o) => phoneKey(o.phone) === key);
+    return hit ? { party: hit, by: "phone" } : null;
+  }
+  const name = p.name.trim().toLowerCase();
+  const hit = others.find((o) => o.name.trim().toLowerCase() === name);
+  return hit ? { party: hit, by: "name" } : null;
+}
+
+/** The message shown when duplicateParty finds someone. */
+export function duplicateMessage(d: NonNullable<ReturnType<typeof duplicateParty>>, book: Party["book"]): string {
+  const where = BOOK_WORDS[book].title;
+  return d.by === "phone"
+    ? `This number is already saved for ${d.party.name} in ${where}. One number can be added only once here.`
+    : `${d.party.name} is already in ${where}. Add their phone number, or a surname or place, to tell them apart.`;
 }
 
 /** Phone number as digits for tel:/wa.me links (Indian 10-digit numbers get +91). */

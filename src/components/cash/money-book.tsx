@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowDownLeft, ArrowUpRight, BookOpen, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Building2, Crown, History, Lock, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Search, Trash2, UserPlus, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
 import {
@@ -26,15 +26,15 @@ import {
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CategorySelect } from "@/components/shared/pickers";
 import { SourceIcon, useMoneySources } from "@/components/cash/source-fields";
-import { useAddPartyEntry, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveParty } from "@/hooks/use-data";
+import { useAddPartyEntry, useBusinessProfile, useCategories, useDeleteParty, useDeletePartyEntry, useParties, useSaveBusinessProfile, useSaveParty } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { useTerms } from "@/hooks/use-terms";
 import { useUser } from "@/components/auth/user-context";
 import { errorMessage } from "@/lib/api-client";
 import { todayKey } from "@/lib/dates";
-import { BOOK_WORDS, bookTotals, partyBalance, phoneDigits, reminderText, sortParties } from "@/lib/party";
+import { BOOK_WORDS, bookTotals, duplicateMessage, duplicateParty, partyBalance, phoneDigits, reminderText, sortParties } from "@/lib/party";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
-import type { Party, PartyBook, PartyEntryKind } from "@/lib/types";
+import type { BusinessProfile, Party, PartyBook, PartyEntryKind } from "@/lib/types";
 import { cn, pluralize } from "@/lib/utils";
 
 /*
@@ -169,6 +169,9 @@ export function MoneyBookSection({ className }: { className?: string }) {
           </div>
         </div>
       </div>
+
+      {/* Who is keeping this book: shown in reminders and on invoices */}
+      <CompanyDetails className="px-3 pt-3 sm:px-4 sm:pt-4" />
 
       {/* Two big tabs */}
       <div className="grid grid-cols-2 gap-2 p-3 sm:p-4" role="tablist" aria-label="Customers or suppliers">
@@ -364,6 +367,7 @@ function HistoryList({
 
 function PartySheet({ party, onClose }: { party: Party | null; onClose: () => void }) {
   const { money, date } = useFormat();
+  const { data: company } = useBusinessProfile();
   const words = useBalanceWords();
   const [entry, setEntry] = useState<PartyEntryKind | null>(null);
   const [editing, setEditing] = useState(false);
@@ -418,7 +422,7 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
                   </a>
                 </Button>
                 <Button asChild variant="outline" className="h-11 rounded-xl">
-                  <a href={`https://wa.me/${digits}?text=${encodeURIComponent(reminderText(p, Math.max(0, b.balance), money))}`} target="_blank" rel="noreferrer">
+                  <a href={`https://wa.me/${digits}?text=${encodeURIComponent(reminderText(p, Math.max(0, b.balance), money, company?.name))}`} target="_blank" rel="noreferrer">
                     <MessageCircle /> {b.balance > 0 && p.book === "IN" ? "Send reminder" : "WhatsApp"}
                   </a>
                 </Button>
@@ -534,11 +538,120 @@ function PartySheet({ party, onClose }: { party: Party | null; onClose: () => vo
   );
 }
 
+/* Company details ------------------------------------------------------------------------ */
+
+/** The shop or company keeping this book, with its biller and phone. A button until it is filled in. */
+function CompanyDetails({ className }: { className?: string }) {
+  const { data: profile, isLoading } = useBusinessProfile();
+  const [editing, setEditing] = useState(false);
+  if (isLoading) return <div className={className}><Skeleton className="h-14 rounded-2xl" /></div>;
+  return (
+    <div className={className}>
+      {profile ? (
+        <div className="flex items-center gap-3 rounded-2xl border bg-muted/30 px-3 py-2.5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Building2 className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold leading-tight">{profile.name}</p>
+            <p className="truncate text-xs text-muted-foreground">{[profile.biller, profile.phone].filter(Boolean).join(" · ") || "Company details"}</p>
+          </div>
+          <Button variant="ghost" size="icon-sm" onClick={() => setEditing(true)} aria-label="Edit company details" title="Edit company details">
+            <Pencil />
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="flex w-full items-center gap-3 rounded-2xl border border-dashed px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Building2 className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold leading-tight">Add company details</span>
+            <span className="block text-xs text-muted-foreground">Your shop name, biller and phone, for reminders and invoices</span>
+          </span>
+          <Plus className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+        </button>
+      )}
+      <CompanyDialog open={editing} profile={profile ?? null} onClose={() => setEditing(false)} />
+    </div>
+  );
+}
+
+function CompanyDialog({ open, profile, onClose }: { open: boolean; profile: BusinessProfile | null; onClose: () => void }) {
+  const save = useSaveBusinessProfile();
+  const [name, setName] = useState("");
+  const [biller, setBiller] = useState("");
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(profile?.name ?? "");
+    setBiller(profile?.biller ?? "");
+    setPhone(profile?.phone ?? "");
+    setError(null);
+  }, [open, profile]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return setError("Enter your shop or company name.");
+    try {
+      await save.mutateAsync({ name, biller, phone });
+      toast.success("Company details saved");
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="sm" popup>
+        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader>
+            <DialogTitle>Company details</DialogTitle>
+            <DialogDescription>Shown in your reminders and on invoices.</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4 pb-5">
+            <Field label="Concern / company / shop name" htmlFor="company-name" required>
+              <Input id="company-name" className="h-12 text-base" placeholder="e.g. Kumar Traders" maxLength={80} autoComplete="organization" value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Biller name" htmlFor="company-biller">
+              <Input id="company-biller" className="h-12 text-base" placeholder="e.g. Ramesh Kumar" maxLength={60} autoComplete="name" value={biller} onChange={(e) => setBiller(e.target.value)} />
+            </Field>
+            <Field label="Phone" htmlFor="company-phone">
+              <Input id="company-phone" className="h-12 text-base" type="tel" inputMode="tel" placeholder="98470 12345" maxLength={20} autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </Field>
+            {error && (
+              <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="lg" loading={save.isPending}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /* Add / edit a person ------------------------------------------------------------------ */
 
 function PartyDialog({ open, book, party, onClose, onCreated }: { open: boolean; book: PartyBook; party: Party | null; onClose: () => void; onCreated?: (p: Party) => void }) {
   const save = useSaveParty();
   const add = useAddPartyEntry();
+  const { data: parties } = useParties();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
@@ -557,6 +670,9 @@ function PartyDialog({ open, book, party, onClose, onCreated }: { open: boolean;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return setError("Enter a name.");
+    // A phone number is one person: never twice in the same book (it may be in both).
+    const dup = duplicateParty(parties ?? [], { id: party?.id, book, name, phone });
+    if (dup) return setError(duplicateMessage(dup, book));
     try {
       const saved = await save.mutateAsync({ id: party?.id, book, name, phone, note });
       const n = Number(opening);
@@ -581,7 +697,7 @@ function PartyDialog({ open, book, party, onClose, onCreated }: { open: boolean;
             <Field label="Name" htmlFor="party-name" required>
               <Input id="party-name" className="h-12 text-base" placeholder="e.g. Ramesh, Kumar Traders" maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
-            <Field label="Phone number" htmlFor="party-phone" hint="Optional. Lets you call or send a WhatsApp reminder.">
+            <Field label="Phone number" htmlFor="party-phone" hint="Lets you call or send a WhatsApp reminder. A number can be added only once in each list.">
               <Input id="party-phone" className="h-12 text-base" type="tel" inputMode="tel" placeholder="98470 12345" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
             </Field>
             {!party && (
@@ -697,14 +813,19 @@ function EntryDialog({ party, kind, onClose }: { party: Party; kind: PartyEntryK
             <Field label="Amount" htmlFor="entry-amount" required>
               <Input id="entry-amount" autoFocus inputMode="decimal" type="number" step="0.01" min="0" className="tabular h-14 text-2xl font-bold" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </Field>
-            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-              <Field label="Date" htmlFor="entry-date">
-                <Input id="entry-date" type="date" className="h-11" max={todayKey()} value={date} onChange={(e) => setDate(e.target.value)} />
-              </Field>
-              <Field label="Note" htmlFor="entry-note">
-                <Input id="entry-note" className="h-11" placeholder="Optional" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
-              </Field>
-            </div>
+            <Field label="Date" htmlFor="entry-date">
+              <Input id="entry-date" type="date" className="h-11" max={todayKey()} value={date} onChange={(e) => setDate(e.target.value)} />
+            </Field>
+            <Field label="Description" htmlFor="entry-note" hint="Optional">
+              <Textarea
+                id="entry-note"
+                rows={2}
+                placeholder={payment ? "e.g. Paid by GPay, part payment" : party.book === "IN" ? "What did they take? e.g. 5 kg rice, 2 bags cement" : "What did you take? e.g. 10 boxes of tea"}
+                maxLength={300}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </Field>
 
             {payment && (
               <fieldset className="space-y-2.5 rounded-2xl border p-3">

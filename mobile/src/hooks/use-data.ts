@@ -5,8 +5,8 @@ import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue } from "~/lib/
 import { isOnline } from "~/lib/query-client";
 import { useUiStore } from "~/stores/ui-store";
 import { emiInputSchema, partyInputSchema } from "@/lib/validation";
-import type { BankChangeInput, BudgetInput, CashInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput, Backup } from "@/lib/validation";
-import type { Budget, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Settings } from "@/lib/types";
+import type { BankChangeInput, BusinessProfileInput, BudgetInput, CashInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput, Backup } from "@/lib/validation";
+import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Settings } from "@/lib/types";
 import { normalizeSource } from "@/lib/sources";
 import { roundMoney } from "@/lib/money";
 
@@ -126,6 +126,7 @@ export const keys = {
   budgets: ["budgets"] as const,
   emis: ["emis"] as const,
   parties: ["parties"] as const,
+  businessProfile: ["business-profile"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -631,6 +632,19 @@ export function useUnpayEmi() {
 }
 
 /* Credit Book (Totalio Business) --------------------------------------------- */
+
+/** Credit Book company details (shop name, biller, phone); null until saved. */
+export function useBusinessProfile(opts: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: keys.businessProfile, queryFn: () => api<BusinessProfile | null>("/api/business-profile"), enabled: opts.enabled ?? true, staleTime: 5 * 60_000 });
+}
+
+export function useSaveBusinessProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: BusinessProfileInput) => api<BusinessProfile>("/api/business-profile", { method: "PUT", json: input }),
+    onSuccess: (saved) => qc.setQueryData(keys.businessProfile, saved),
+  });
+}
 
 /** Only fetch for Business accounts (the server refuses the others). */
 export function useParties(opts: { enabled?: boolean } = {}) {

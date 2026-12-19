@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiRequestError, errorMessage, qs } from "@/lib/api-client";
-import type { BankChangeInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput } from "@/lib/validation";
-import type { Budget, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Settings } from "@/lib/types";
+import type { BankChangeInput, BusinessProfileInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput } from "@/lib/validation";
+import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Settings } from "@/lib/types";
 import { useUiStore } from "@/stores/ui-store";
 import { requireKey, vaultOn } from "@/stores/vault-store";
 import { loadPlainData, VAULT_DATA_KEY } from "@/lib/vault/client";
@@ -111,6 +111,7 @@ export const keys = {
   budgets: ["budgets"] as const,
   emis: ["emis"] as const,
   parties: ["parties"] as const,
+  businessProfile: ["business-profile"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -590,6 +591,19 @@ export function useUnpayEmi() {
 }
 
 /* Credit Book (Totalio Business) ---------------------------- */
+
+/** Credit Book company details (shop name, biller, phone); null until saved. */
+export function useBusinessProfile(opts: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: keys.businessProfile, queryFn: () => api<BusinessProfile | null>("/api/business-profile"), enabled: opts.enabled ?? true, staleTime: 5 * 60_000 });
+}
+
+export function useSaveBusinessProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: BusinessProfileInput) => api<BusinessProfile>("/api/business-profile", { method: "PUT", json: input }),
+    onSuccess: (saved) => qc.setQueryData(keys.businessProfile, saved),
+  });
+}
 
 export function useParties(opts: { enabled?: boolean } = {}) {
   const qc = useQueryClient();
