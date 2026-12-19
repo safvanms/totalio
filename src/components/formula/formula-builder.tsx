@@ -437,7 +437,7 @@ export function FormulaBuilder({ initialId }: { initialId: string | null }) {
                   </Field>
                   <Field label="Icon">
                     <div className="max-h-48 overflow-y-auto pr-1 scrollbar-thin">
-                      <IconPicker value={meta.icon} color={meta.color} onChange={(icon) => setMeta((m) => ({ ...m, icon }))} />
+                      <IconPicker value={meta.icon} color={meta.color} name={meta.name} onChange={(icon) => setMeta((m) => ({ ...m, icon }))} />
                     </div>
                   </Field>
                 </PopoverContent>

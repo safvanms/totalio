@@ -300,6 +300,7 @@ export function CategoryFormDialog() {
                     value={field.value}
                     onChange={field.onChange}
                     color={values.color}
+                    name={values.name}
                   />
                 )}
               />

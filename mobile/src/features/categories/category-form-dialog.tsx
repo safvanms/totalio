@@ -152,7 +152,7 @@ export function CategoryFormDialog() {
         <ColorPicker value={v.color} onChange={(c) => form.set("color", c)} />
       </Field>
       <Field label="Icon" error={form.errors.icon}>
-        <IconPicker value={v.icon} color={v.color} onChange={(i) => form.set("icon", i)} />
+        <IconPicker value={v.icon} color={v.color} name={v.name} onChange={(i) => form.set("icon", i)} />
       </Field>
 
       {form.errors.root ? (

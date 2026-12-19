@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { CATEGORY_COLORS, CATEGORY_ICONS, ICON_NAMES } from "@/lib/constants";
+import { suggestIcons } from "@/lib/icon-match";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectSeparator } from "@/components/ui/select";
 import { CategoryIcon } from "./common";
@@ -43,31 +44,48 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (c: 
   );
 }
 
-export function IconPicker({ value, onChange, color }: { value: string; onChange: (i: string) => void; color: string }) {
+/**
+ * Every category icon. With `name` (the category's name as typed), the icons that fit it come first
+ * under "Suggested", and the rest follow under "All icons".
+ */
+export function IconPicker({ value, onChange, color, name = "" }: { value: string; onChange: (i: string) => void; color: string; name?: string }) {
+  const suggested = suggestIcons(name, ICON_NAMES);
+  const rest = suggested.length ? ICON_NAMES.filter((n) => !suggested.includes(n)) : ICON_NAMES;
+  const tile = (icon: string) => {
+    const Icon = CATEGORY_ICONS[icon];
+    const active = value === icon;
+    return (
+      <button
+        key={icon}
+        type="button"
+        role="radio"
+        aria-checked={active}
+        aria-label={icon}
+        title={icon}
+        onClick={() => onChange(icon)}
+        className={cn(
+          "flex h-11 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10",
+          active && "border-current",
+        )}
+        style={active ? { color, backgroundColor: `${color}1a` } : undefined}
+      >
+        <Icon className="h-[18px] w-[18px]" />
+      </button>
+    );
+  };
+  const grid = "grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5";
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5" role="radiogroup" aria-label="Icon">
-      {ICON_NAMES.map((name) => {
-        const Icon = CATEGORY_ICONS[name];
-        const active = value === name;
-        return (
-          <button
-            key={name}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            aria-label={name}
-            title={name}
-            onClick={() => onChange(name)}
-            className={cn(
-              "flex h-11 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10",
-              active && "border-current",
-            )}
-            style={active ? { color, backgroundColor: `${color}1a` } : undefined}
-          >
-            <Icon className="h-[18px] w-[18px]" />
-          </button>
-        );
-      })}
+    <div role="radiogroup" aria-label="Icon" className="space-y-3">
+      {suggested.length > 0 && (
+        <div className="rounded-xl bg-muted/50 p-2">
+          <p className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">Suggested</p>
+          <div className={grid}>{suggested.map(tile)}</div>
+        </div>
+      )}
+      <div>
+        {suggested.length > 0 && <p className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">All icons</p>}
+        <div className={grid}>{rest.map(tile)}</div>
+      </div>
     </div>
   );
 }

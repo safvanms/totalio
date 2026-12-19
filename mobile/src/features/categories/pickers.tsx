@@ -2,6 +2,7 @@ import * as React from "react";
 import { Pressable, View } from "react-native";
 import { Check, type LucideIcon } from "lucide-react-native";
 import { CATEGORY_COLORS, CATEGORY_ICONS, ICON_NAMES } from "@/lib/constants";
+import { suggestIcons } from "@/lib/icon-match";
 import { Icon, Input, Text } from "~/components/ui";
 import { cn } from "~/lib/utils";
 
@@ -68,27 +69,43 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (c: 
   );
 }
 
-/** The website's IconPicker: a grid of every category icon. */
-export function IconPicker({ value, onChange, color }: { value: string; onChange: (i: string) => void; color: string }) {
+/**
+ * Every category icon, as on the website. With `name` (the category's name as typed), the icons that fit
+ * it come first under "Suggested", and the rest follow under "All icons".
+ */
+export function IconPicker({ value, onChange, color, name = "" }: { value: string; onChange: (i: string) => void; color: string; name?: string }) {
+  const suggested = suggestIcons(name, ICON_NAMES);
+  const rest = suggested.length ? ICON_NAMES.filter((n) => !suggested.includes(n)) : ICON_NAMES;
+  const tile = (icon: string) => {
+    const I = CATEGORY_ICONS[icon] as unknown as LucideIcon;
+    const active = value === icon;
+    return (
+      <Pressable
+        key={icon}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: active }}
+        accessibilityLabel={icon}
+        onPress={() => onChange(icon)}
+        className={cn("h-11 w-11 items-center justify-center rounded-lg border border-transparent active:bg-accent")}
+        style={active ? { borderColor: color, backgroundColor: `${color}1a` } : undefined}
+      >
+        {active ? <I color={color} size={18} /> : <Icon as={I} size={18} className="text-muted-foreground" />}
+      </Pressable>
+    );
+  };
   return (
-    <View className="flex-row flex-wrap gap-1.5" accessibilityRole="radiogroup" accessibilityLabel="Icon">
-      {ICON_NAMES.map((name) => {
-        const I = CATEGORY_ICONS[name] as unknown as LucideIcon;
-        const active = value === name;
-        return (
-          <Pressable
-            key={name}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: active }}
-            accessibilityLabel={name}
-            onPress={() => onChange(name)}
-            className={cn("h-11 w-11 items-center justify-center rounded-lg border border-transparent active:bg-accent")}
-            style={active ? { borderColor: color, backgroundColor: `${color}1a` } : undefined}
-          >
-            {active ? <I color={color} size={18} /> : <Icon as={I} size={18} className="text-muted-foreground" />}
-          </Pressable>
-        );
-      })}
+    <View className="gap-3" accessibilityRole="radiogroup" accessibilityLabel="Icon">
+      {suggested.length > 0 && (
+        <View className="rounded-xl bg-muted/50 p-2">
+          <Text className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">Suggested</Text>
+          <View className="flex-row flex-wrap gap-1.5">{suggested.map(tile)}</View>
+        </View>
+      )}
+      <View>
+        {suggested.length > 0 && <Text className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">All icons</Text>}
+        <View className="flex-row flex-wrap gap-1.5">{rest.map(tile)}</View>
+      </View>
     </View>
   );
 }
+

@@ -458,7 +458,7 @@ export function FormulaBuilderScreen() {
           <ColorPicker value={meta.color} onChange={(color) => setMeta((m) => ({ ...m, color }))} />
         </Field>
         <Field label="Icon">
-          <IconPicker value={meta.icon} color={meta.color} onChange={(icon) => setMeta((m) => ({ ...m, icon }))} />
+          <IconPicker value={meta.icon} color={meta.color} name={meta.name} onChange={(icon) => setMeta((m) => ({ ...m, icon }))} />
         </Field>
       </Dialog>
 
