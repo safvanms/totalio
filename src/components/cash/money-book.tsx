@@ -602,7 +602,7 @@ function CompanyDialog({ open, profile, onClose }: { open: boolean; profile: Bus
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>Company details</DialogTitle>
-            <DialogDescription>Shown in your reminders and on invoices.</DialogDescription>
+            <DialogDescription className="sr-only">Shown in your reminders and on invoices.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4 pb-5">
             <Field label="Concern / company / shop name" htmlFor="company-name" required>
@@ -679,17 +679,17 @@ function PartyDialog({ open, book, party, onClose, onCreated }: { open: boolean;
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>{party ? `Edit ${party.name}` : book === "IN" ? "Add a customer" : "Add a supplier"}</DialogTitle>
-            <DialogDescription>{BOOK_WORDS[book].who}</DialogDescription>
+            <DialogDescription className="sr-only">{BOOK_WORDS[book].who}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4 pb-5">
             <Field label="Name" htmlFor="party-name" required>
               <Input id="party-name" className="h-12 text-base" placeholder="e.g. Ramesh, Kumar Traders" maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
-            <Field label="Phone number" htmlFor="party-phone" hint="Lets you call or send a WhatsApp reminder. A number can be added only once in each list.">
+            <Field label="Phone number" htmlFor="party-phone">
               <Input id="party-phone" className="h-12 text-base" type="tel" inputMode="tel" placeholder="98470 12345" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
             </Field>
             {!party && (
-              <Field label={book === "IN" ? "They already owe you (optional)" : "You already owe them (optional)"} htmlFor="party-open" hint="From your old notebook">
+              <Field label={book === "IN" ? "They already owe you (optional)" : "You already owe them (optional)"} htmlFor="party-open">
                 <Input id="party-open" inputMode="decimal" type="number" step="0.01" min="0" className="tabular h-12 text-base" placeholder="0" value={opening} onChange={(e) => setOpening(e.target.value)} />
               </Field>
             )}

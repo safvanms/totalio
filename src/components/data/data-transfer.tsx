@@ -356,7 +356,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>Import data</DialogTitle>
-          <DialogDescription>Restore a Totalio export (CSV, Excel or JSON), or add expenses from a spreadsheet. You&apos;ll see a preview before anything changes.</DialogDescription>
+          <DialogDescription className="sr-only">Restore a Totalio export (CSV, Excel or JSON), or add expenses from a spreadsheet. You&apos;ll see a preview before anything changes.</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4 pb-5">
           {!result && (

@@ -53,8 +53,8 @@ type RowErrors = Partial<Record<"particular" | "amount" | "expenseDate", string>
 
 const blank = (date = todayKey()): Row => ({ key: uid("r"), particular: "", amount: "", expenseDate: date });
 /** Phones start with 2 rows (less scrolling in the sheet), bigger screens with 3. */
-/** Rows shown when the dialog opens; Enter or "Add item" adds more. */
-const START_ROWS = 2;
+/** One row when the dialog opens; Enter or "Add item" adds more. */
+const START_ROWS = 1;
 
 /**
  * Spreadsheet-like multi-row entry: type a particular, Tab to amount, Enter
@@ -444,7 +444,7 @@ export function QuickAddDialog() {
                         </label>
                         <Input
                           id={`qa-${r.key}-particular`}
-                          placeholder={`Add expense name ${idx + 1}`}
+                          placeholder={rows.length > 1 ? `Expense name ${idx + 1}` : "Expense name"}
                           value={r.particular}
                           maxLength={120}
                           aria-invalid={!!e.particular}

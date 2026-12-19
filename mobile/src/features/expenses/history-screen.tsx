@@ -64,7 +64,7 @@ function ExportButton({ getTables, filename, heading, disabled }: { getTables: (
       <Button variant="outline" size="sm" icon={Download} className="flex-1" disabled={disabled} onPress={() => setOpen(true)}>
         Export
       </Button>
-      <Dialog open={open} onOpenChange={(o) => !busy && setOpen(o)} size="sm" title="Export" description="Share or save the filtered expenses." bodyClassName="gap-0 pb-6">
+      <Dialog open={open} onOpenChange={(o) => !busy && setOpen(o)} size="sm" title="Export" bodyClassName="gap-0 pb-6">
         {opt("csv", Table2, "CSV", "Opens in any spreadsheet app")}
         {opt("xlsx", FileSpreadsheet, "Excel", "A formatted .xlsx workbook")}
         {opt("pdf", FileText, "PDF", "A printable report")}

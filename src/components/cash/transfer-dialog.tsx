@@ -93,7 +93,7 @@ export function TransferDialog({
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>Transfer between accounts</DialogTitle>
-            <DialogDescription>Move money from one account to another, e.g. withdraw cash from a bank. Your total stays the same.</DialogDescription>
+            <DialogDescription className="sr-only">Move money from one account to another, e.g. withdraw cash from a bank. Your total stays the same.</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid grid-cols-1 gap-4 pb-5 [&>*]:min-w-0">
             <Field label="From" htmlFor="tr-from" required>

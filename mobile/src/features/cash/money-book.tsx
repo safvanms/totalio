@@ -638,7 +638,6 @@ function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: bool
       onOpenChange={(o) => !o && onClose()}
       popup
       title={party ? `Edit ${party.name}` : book === "IN" ? "Add a customer" : "Add a supplier"}
-      description={BOOK_WORDS[book].who}
       footer={
         <>
           <Button variant="outline" size="lg" onPress={onClose}>
@@ -653,11 +652,11 @@ function PartyDialogBody({ open, book, party, onClose, onCreated }: { open: bool
       <Field label="Name" required>
         <Input className="h-12 text-base" placeholder="e.g. Ramesh, Kumar Traders" maxLength={60} autoComplete="off" autoCapitalize="words" value={name} onChangeText={setName} />
       </Field>
-      <Field label="Phone number" hint="Lets you call or send a WhatsApp reminder. A number can be added only once in each list.">
+      <Field label="Phone number">
         <Input className="h-12 text-base" keyboardType="phone-pad" inputMode="tel" autoComplete="tel" placeholder="98470 12345" maxLength={20} value={phone} onChangeText={setPhone} />
       </Field>
       {!party && (
-        <Field label={book === "IN" ? "They already owe you (optional)" : "You already owe them (optional)"} hint="From your old notebook">
+        <Field label={book === "IN" ? "They already owe you (optional)" : "You already owe them (optional)"}>
           <Input className="h-12 text-base" keyboardType="decimal-pad" inputMode="decimal" placeholder="0" value={opening} onChangeText={(x) => setOpening(cleanAmount(x))} />
         </Field>
       )}
@@ -747,7 +746,6 @@ function CompanyDialogBody({ open, profile, onClose }: { open: boolean; profile:
       onOpenChange={(o) => !o && onClose()}
       popup
       title="Company details"
-      description="Shown in your reminders and on invoices."
       footer={
         <>
           <Button variant="outline" size="lg" onPress={onClose}>

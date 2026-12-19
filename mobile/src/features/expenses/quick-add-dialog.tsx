@@ -46,8 +46,8 @@ interface Row {
 type RowErrors = Partial<Record<"particular" | "amount" | "expenseDate", string>>;
 
 const blank = (date = todayKey()): Row => ({ key: uid("r"), particular: "", amount: "", expenseDate: date });
-/** Rows shown when the sheet opens; "next" on the keyboard or "Add item" adds more. */
-const START_ROWS = 2;
+/** One row when the sheet opens; "next" on the keyboard or "Add item" adds more. */
+const START_ROWS = 1;
 
 type InputRef = React.ComponentRef<typeof TextInput>;
 
@@ -436,7 +436,7 @@ export function QuickAddDialog() {
                           refs.current.set(`${r.key}-particular`, el);
                         }}
                         accessibilityLabel={`Particular ${idx + 1}`}
-                        placeholder={`Add expense name ${idx + 1}`}
+                        placeholder={rows.length > 1 ? `Expense name ${idx + 1}` : "Expense name"}
                         value={r.particular}
                         maxLength={120}
                         invalid={!!e.particular}

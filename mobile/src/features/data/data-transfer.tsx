@@ -419,7 +419,6 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       }}
       size="lg"
       title="Import data"
-      description="Restore a Totalio export (CSV, Excel or JSON), or add expenses from a spreadsheet. You'll see a preview before anything changes."
       footer={
         <>
           <Button variant="outline" onPress={() => onOpenChange(false)}>

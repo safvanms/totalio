@@ -9,7 +9,7 @@ export function CreditBookView() {
   const business = useIsBusiness();
   return (
     <>
-      <PageHeader title="Credit Book" description="Who owes you, and who you owe. Keep each customer's and supplier's credit and payments in one place." />
+      <PageHeader title="Credit Book" description="Who owes you, and who you owe" />
       {business ? <MoneyBookSection /> : <MoneyBookLocked />}
     </>
   );

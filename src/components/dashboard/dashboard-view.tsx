@@ -201,7 +201,7 @@ export function DashboardView() {
           <CashInHandCard position={cashPos} loading={cash.loading} className="animate-fade-in" asOf={cash.asOf} series={cash.series} compact />
           <QuickActions />
         </div>
-        <SpendingOverview summary={summary} rangeLabel={rangeLabel} loading={loading} slices={slices} points={points} />
+        <SpendingOverview summary={summary} rangeLabel={rangeLabel} loading={loading} slices={slices} />
         <OverspentCard position={cashPos} className="lg:col-span-2" />
       </section>
 

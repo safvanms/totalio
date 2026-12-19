@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { addDays, endOfMonth, format, startOfMonth } from "date-fns";
+import { addDays, endOfMonth, startOfMonth } from "date-fns";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
@@ -12,9 +12,9 @@ import { MoneyInput } from "@/components/expenses/expense-form-dialog";
 import { useSaveCash } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
-import { daysInRange, toDateKey, todayKey, retentionCutoffKey } from "@/lib/dates";
+import { toDateKey, todayKey, retentionCutoffKey } from "@/lib/dates";
 import { cashInputSchema, type CashInput, type CashValues } from "@/lib/validation";
-import { cn, pluralize } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import { SourcePicker } from "./source-fields";
 import { sourceLabel } from "@/lib/sources";
@@ -37,7 +37,7 @@ export function CashDialog() {
   const { cash: state, closeCash } = useDialogs();
   const editing = state.entry ?? null;
   const save = useSaveCash();
-  const { currency, money, date } = useFormat();
+  const { currency, money } = useFormat();
 
   const form = useForm<CashInput, unknown, CashValues>({
     resolver: zodResolver(cashInputSchema),
@@ -65,8 +65,6 @@ export function CashDialog() {
   }, [state.open, editing]);
 
   const [title, startDate, endDate, amount, sourceType, bankName] = form.watch(["title", "startDate", "endDate", "amount", "sourceType", "bankName"]);
-  const validRange = !!startDate && !!endDate && endDate >= startDate;
-  const days = validRange ? daysInRange(startDate, endDate) : 0;
 
   const onSubmit = form.handleSubmit(async (v) => {
     try {
@@ -85,7 +83,7 @@ export function CashDialog() {
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit money added" : "Add money"}</DialogTitle>
-            <DialogDescription>Expenses dated within this period are deducted from it on your dashboard.</DialogDescription>
+            <DialogDescription className="sr-only">Expenses dated within this period are deducted from it on your dashboard.</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-2 [&>*]:min-w-0">
             <Field label="Name" htmlFor="cash-title" error={err.title?.message} required className="sm:col-span-2">
@@ -164,14 +162,6 @@ export function CashDialog() {
                 <Input id="cash-end" type="date" min={startDate || retentionCutoffKey()} aria-invalid={!!err.endDate} {...form.register("endDate")} />
               </Field>
             </div>
-            {validRange && (
-              <p className="-mt-1 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground sm:col-span-2" aria-live="polite">
-                {Number(amount) > 0 ? <span className="font-medium text-foreground">{money(Number(amount))}</span> : "This money"} covers{" "}
-                {date(startDate)}
-                {startDate !== endDate && <> – {date(endDate)}</>} ({pluralize(days, "day")}). Nothing carries over after{" "}
-                {format(new Date(`${endDate}T00:00:00`), "d MMM")}.
-              </p>
-            )}
             <Field label="Note" htmlFor="cash-note" error={err.note?.message} className="sm:col-span-2">
               <Textarea id="cash-note" rows={2} placeholder="Optional" maxLength={500} {...form.register("note")} />
             </Field>

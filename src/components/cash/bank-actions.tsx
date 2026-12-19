@@ -130,7 +130,7 @@ function RenameBankDialog({
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>Rename {label}</DialogTitle>
-            <DialogDescription>Every money entry, transfer and expense that uses {label} will use the new name.</DialogDescription>
+            <DialogDescription className="sr-only">Every money entry, transfer and expense that uses {label} will use the new name.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-3 pb-5">
             <Field label="Bank name" htmlFor="bank-rename" error={error ?? undefined} required>

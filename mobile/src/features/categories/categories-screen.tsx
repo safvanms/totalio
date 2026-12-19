@@ -222,7 +222,6 @@ export function CategoriesScreen() {
         open={sheet}
         onOpenChange={setSheet}
         title="Sort & period"
-        description="Choose the order and which period's totals to show."
         bodyClassName="gap-5 pb-5"
         footer={
           <>

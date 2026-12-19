@@ -92,7 +92,7 @@ export function BudgetDialog() {
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit budget" : "Set a monthly budget"}</DialogTitle>
-            <DialogDescription>Choose a {t.category} and how much you want to spend on it each month.</DialogDescription>
+            <DialogDescription className="sr-only">Choose a {t.category} and how much you want to spend on it each month.</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-2 [&>*]:min-w-0">
             <Field label={t.Category} htmlFor="budget-cat" error={err.categoryId?.message} required className="sm:col-span-2">
@@ -127,7 +127,6 @@ export function BudgetDialog() {
                     <Button type="button" size="sm" variant="outline" onClick={() => form.setValue("amount", hint.suggested!, { shouldValidate: true, shouldDirty: true })}>
                       Use {money(hint.suggested)}
                     </Button>
-                    <span className="text-xs text-muted-foreground">Your usual spend plus 5% headroom, rounded.</span>
                   </div>
                 </>
               ) : (
@@ -157,7 +156,7 @@ export function BudgetDialog() {
               </p>
             )}
 
-            <Field label="Warn me when used" hint="You'll see a warning once this share of the month's budget is spent." className="sm:col-span-2">
+            <Field label="Warn me when used" className="sm:col-span-2">
               <Controller
                 control={form.control}
                 name="alertAt"

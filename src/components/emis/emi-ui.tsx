@@ -501,7 +501,7 @@ export function EmiDialog({ open, emi, onClose }: { open: boolean; emi: Emi | nu
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>{emi ? `Edit ${emi.name}` : "Add an EMI or bill"}</DialogTitle>
-            <DialogDescription>It shows every month in your budget and reminds you before the due date.</DialogDescription>
+            <DialogDescription className="sr-only">It shows every month in your budget and reminds you before the due date.</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-2 [&>*]:min-w-0">
             <div className="grid grid-cols-2 gap-2 sm:col-span-2" role="radiogroup" aria-label="Type">

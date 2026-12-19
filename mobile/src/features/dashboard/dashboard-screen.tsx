@@ -198,7 +198,7 @@ export function DashboardScreen() {
         </FadeIn>
         <QuickActions />
         <OverspentCard position={cashPos} />
-        <SpendingOverview summary={summary} rangeLabel={rangeLabel} loading={loading} slices={slices} points={points} />
+        <SpendingOverview summary={summary} rangeLabel={rangeLabel} loading={loading} slices={slices} />
       </View>
 
       {/* EMIs & bills due soon (✕ hides one until tomorrow) */}

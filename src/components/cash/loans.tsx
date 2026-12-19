@@ -324,7 +324,7 @@ function LoanDialog({
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>{loan ? "Edit entry" : "Add borrowing or lending"}</DialogTitle>
-            <DialogDescription>Keep track of who owes whom. This doesn&apos;t change your balance.</DialogDescription>
+            <DialogDescription className="sr-only">Keep track of who owes whom. This doesn&apos;t change your balance.</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-2 [&>*]:min-w-0">
             <div className="grid grid-cols-2 gap-2 sm:col-span-2" role="radiogroup" aria-label="Type">

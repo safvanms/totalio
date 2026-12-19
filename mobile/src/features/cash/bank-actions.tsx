@@ -97,7 +97,6 @@ function RenameBankDialog({ open, onOpenChange, bank, others }: { open: boolean;
       onOpenChange={onOpenChange}
       size="sm"
       title={`Rename ${label}`}
-      description={`Every money entry, transfer and expense that uses ${label} will use the new name.`}
       footer={
         <>
           <Button variant="outline" disabled={change.isPending} onPress={() => onOpenChange(false)}>

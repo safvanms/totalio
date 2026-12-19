@@ -98,7 +98,6 @@ function BudgetDialogBody() {
       onOpenChange={(o) => !o && closeBudget()}
       size="lg"
       title={editing ? "Edit budget" : "Set a monthly budget"}
-      description={`Choose a ${t.category} and how much you want to spend on it each month.`}
       footer={
         <>
           <Button variant="outline" onPress={closeBudget}>
@@ -136,7 +135,6 @@ function BudgetDialogBody() {
               <Button size="sm" variant="outline" onPress={() => form.set("amount", String(hint.suggested) as unknown as number)}>
                 {`Use ${money(hint.suggested)}`}
               </Button>
-              <Text className="flex-1 text-xs text-muted-foreground">Your usual spend plus 5% headroom, rounded.</Text>
             </View>
           </>
         ) : (
@@ -168,7 +166,7 @@ function BudgetDialogBody() {
         </View>
       ) : null}
 
-      <Field label="Warn me when used" hint="You'll see a warning once this share of the month's budget is spent." error={e.alertAt}>
+      <Field label="Warn me when used" error={e.alertAt}>
         <Segmented
           size="sm"
           value={String(form.values.alertAt ?? 80) as (typeof ALERTS)[number]}

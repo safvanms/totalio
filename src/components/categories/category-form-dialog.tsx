@@ -139,7 +139,7 @@ export function CategoryFormDialog() {
             <DialogTitle>
               {editing ? `Edit ${t.category}` : `New ${t.category}`}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="sr-only">
               {editing
                 ? `${editing.code} · Update how this ${t.category} looks and behaves.`
                 : t.business

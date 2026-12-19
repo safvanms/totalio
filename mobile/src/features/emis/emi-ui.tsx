@@ -453,7 +453,6 @@ function EmiDialogBody({ open, emi, onClose }: { open: boolean; emi: Emi | null;
       onOpenChange={(o) => !o && onClose()}
       size="lg"
       title={emi ? `Edit ${emi.name}` : "Add an EMI or bill"}
-      description="It shows every month in your budget and reminds you before the due date."
       footer={
         <>
           <Button variant="outline" onPress={onClose}>

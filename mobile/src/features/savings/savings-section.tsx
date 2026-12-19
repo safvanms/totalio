@@ -357,7 +357,7 @@ function MoveDialogBody({ open, saving, saved, direction, onClose }: { open: boo
       onOpenChange={(o) => !o && onClose()}
       popup
       title={`${into ? "Add money" : "Take out"} · ${saving.name}`}
-      description={into ? "Moves money from your account into this savings. It isn't an expense." : `${money(saved)} is in it now.`}
+      description={into ? undefined : `${money(saved)} is in it now.`}
       footer={
         <>
           <Button variant="outline" onPress={onClose}>
@@ -446,7 +446,6 @@ function SavingDialogBody({ open, saving, onClose }: { open: boolean; saving: Sa
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title={saving ? `Edit ${saving.name}` : "New savings"}
-      description="What are you saving for?"
       footer={
         <>
           <Button variant="outline" onPress={onClose}>
@@ -481,7 +480,7 @@ function SavingDialogBody({ open, saving, onClose }: { open: boolean; saving: Sa
           <DateField value={targetDate} onChange={setTargetDate} min={todayKey()} clearable placeholder="Any time" title="Reach it by" />
         </Field>
       </View>
-      <Field label="Put in every month" hint={months && !(m > 0) ? `Leave empty to save about ${money(Math.ceil(t / months))} a month and reach it on time.` : "Optional. Counted in this month's savings."}>
+      <Field label="Put in every month" hint={months && !(m > 0) ? `About ${money(Math.ceil(t / months))} a month reaches it on time` : "Optional"}>
         <Input className="h-12 text-base" keyboardType="decimal-pad" inputMode="decimal" placeholder={months ? String(Math.ceil(t / months)) : "e.g. 2000"} value={monthly} onChangeText={(x) => setMonthly(cleanAmount(x))} />
       </Field>
       <Field label="Note" hint="Optional">

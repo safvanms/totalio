@@ -94,9 +94,7 @@ export function InlineAddRow({ categoryId }: { categoryId: string }) {
         <p role="alert" className="mt-2 text-xs text-destructive">
           {error}
         </p>
-      ) : (
-        <p className="mt-2 hidden text-xs text-muted-foreground md:block">Press Enter to add. The form stays open for the next entry.</p>
-      )}
+      ) : null}
     </form>
   );
 }

@@ -87,13 +87,6 @@ export function CategoryFormDialog() {
       onOpenChange={(o) => !o && closeCategory()}
       size="lg"
       title={editing ? `Edit ${t.category}` : `New ${t.category}`}
-      description={
-        editing
-          ? `${editing.code} · Update how this ${t.category} looks and behaves.`
-          : t.business
-            ? "A ledger records one kind of income or expense; a group adds ledgers together with a formula."
-            : "Group related expenses, or combine categories with a formula."
-      }
       bodyClassName="gap-5 pb-5"
       footer={
         <>

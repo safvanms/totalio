@@ -1,17 +1,20 @@
 import * as React from "react";
 import { Animated, Easing, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { router } from "expo-router";
-import { ArrowRight, BarChart3, BookOpen, CalendarDays, Crown, Hash, Layers, Plus, Receipt, Sigma, Target, Wallet, type LucideIcon } from "lucide-react-native";
+import { ArrowRight, BarChart3, BookOpen, PiggyBank, Plus, Target, TrendingDown, TrendingUp, Wallet, type LucideIcon } from "lucide-react-native";
 import { Card, Icon, Skeleton, Text } from "~/components/ui";
 import { CategoryIcon } from "~/components/shared/common";
 import { CountUp, type CategorySlice } from "~/components/charts";
+import { useCash, useSavings } from "~/hooks/use-data";
 import { useAddExpenses } from "~/hooks/use-add-expenses";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
-import { cn, pluralize } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { useDialogs } from "~/stores/dialog-store";
 import type { Summary } from "@/lib/analytics";
-import type { ExpensePoint } from "@/lib/types";
+import { todayKey } from "@/lib/dates";
+import { savingsSummary } from "@/lib/savings";
+import type { CashEntry } from "@/lib/types";
 
 /* The website's src/components/dashboard/overview.tsx: quick actions and one calm spending summary. */
 
@@ -61,133 +64,119 @@ export function QuickActions({ className }: { className?: string }) {
   );
 }
 
-/** Spending in the period: the total, where it went (highest first), and the figures behind it. */
+/** All money in Savings right now (Budgets › Savings). */
+function useTotalSavings(): number {
+  const { data: savings } = useSavings();
+  const { data: cash } = useCash();
+  return React.useMemo(() => (savings?.length ? savingsSummary(savings, (cash ?? []) as CashEntry[], todayKey()).total : 0), [savings, cash]);
+}
+
+/** Spending in the period, at a glance: the total next to savings, the highest and lowest category, and three plain figures. */
 export function SpendingOverview({
   summary,
   rangeLabel,
   loading,
   slices,
-  points,
   className,
 }: {
   summary: Summary;
   rangeLabel: string;
   loading?: boolean;
   slices: CategorySlice[];
-  points: ExpensePoint[];
   className?: string;
 }) {
   const { money } = useFormat();
   const t = useTerms();
-  const top = [...slices].filter((s) => s.total > 0).sort((a, b) => b.total - a.total).slice(0, 3);
-  const used = slices.filter((s) => s.total > 0).length;
-  const biggest = points.reduce<ExpensePoint | null>((m, p) => (!m || p.amount > m.amount ? p : m), null);
-  const share = (n: number) => (summary.totalExpenses > 0 ? Math.round((n / summary.totalExpenses) * 100) : 0);
+  const saved = useTotalSavings();
+  const total = summary.totalExpenses;
+  const spent = [...slices].filter((s) => s.total > 0).sort((a, b) => b.total - a.total);
+  const highest = spent[0];
+  const lowest = spent.length > 1 ? spent[spent.length - 1] : undefined;
+  const pct = (n: number) => (total > 0 ? Math.max(1, Math.round((n / total) * 100)) : 0);
 
-  const figures: { label: string; icon: LucideIcon; value: React.ReactNode; sub?: string }[] = [
-    { label: "This month", icon: CalendarDays, value: <CountUp value={summary.currentMonthTotal} format={(n) => money(n)} className={FIGURE} /> },
-    { label: "Per day", icon: Sigma, value: <CountUp value={summary.averageDaily} format={(n) => money(n)} className={FIGURE} />, sub: summary.days ? `over ${pluralize(summary.days, "day")}` : undefined },
-    { label: "Biggest expense", icon: Receipt, value: biggest ? money(biggest.amount) : "—", sub: biggest?.particular },
-    { label: "Per entry", icon: Hash, value: <CountUp value={summary.averageExpense} format={(n) => money(n)} className={FIGURE} />, sub: pluralize(summary.entryCount, "entry", "entries") },
-    { label: t.Categories, icon: Layers, value: `${used} of ${summary.normalCategories}`, sub: "had spending" },
+  const figures = [
+    { label: "This month", value: money(summary.currentMonthTotal) },
+    { label: "Daily average", value: money(Math.round(summary.averageDaily)) },
+    { label: "Entries", value: String(summary.entryCount) },
   ];
-  const rows: (typeof figures)[] = [];
-  for (let i = 0; i < figures.length; i += 2) rows.push(figures.slice(i, i + 2));
 
   return (
     <FadeIn delay={80}>
-      <Card className={cn("rounded-3xl p-4", className)}>
-        <View className="flex-row items-start justify-between gap-3">
-          <View className="min-w-0 flex-1">
-            <Text className="text-[13px] font-medium text-muted-foreground">Total spent</Text>
-            <Text numberOfLines={1} className="text-xs text-muted-foreground/80">
-              {rangeLabel}
-            </Text>
-          </View>
-          <Pressable onPress={() => router.push("/expenses/history")} accessibilityRole="link" className="flex-row items-center gap-1 rounded-full bg-muted px-2.5 py-1 active:opacity-70">
-            <Text className="text-xs font-medium text-foreground/80">History</Text>
-            <Icon as={ArrowRight} size={12} className="text-foreground/80" />
-          </Pressable>
-        </View>
-
+      <Card className={cn("gap-3 rounded-3xl p-4", className)}>
         {loading ? (
           <>
-            <Skeleton className="mt-3 h-9 w-40" />
-            <Skeleton className="mt-2 h-3 w-1/2" />
-            <Skeleton className="mt-4 h-24 w-full rounded-2xl" />
-            <Skeleton className="mt-4 h-28 w-full rounded-2xl" />
+            <View className="flex-row gap-3">
+              <Skeleton className="h-[88px] flex-1 rounded-2xl" />
+              <Skeleton className="h-[88px] flex-1 rounded-2xl" />
+            </View>
+            <View className="flex-row gap-3">
+              <Skeleton className="h-[84px] flex-1 rounded-2xl" />
+              <Skeleton className="h-[84px] flex-1 rounded-2xl" />
+            </View>
+            <Skeleton className="h-14 w-full rounded-2xl" />
           </>
         ) : (
           <>
-            <CountUp value={summary.totalExpenses} format={(n) => money(n)} className="mt-2 text-[28px] font-bold leading-[34px] tracking-tight" />
-            <Text className="text-xs text-muted-foreground">
-              {summary.entryCount ? `${pluralize(summary.entryCount, "entry", "entries")} · about ${money(summary.averageExpense)} each` : "No entries in this period"}
-            </Text>
-
-            {/* Where it went: the highest-spending categories, biggest first */}
-            <View className="mt-4 rounded-2xl bg-muted/50 p-3">
-              <Text className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground">WHERE IT WENT</Text>
-              {top.length ? (
-                <View className="gap-2.5">
-                  {top.map((s, i) => (
-                    <Pressable key={s.id} onPress={() => router.push(`/categories/${s.id}`)} accessibilityRole="button" className="flex-row items-center gap-3 active:opacity-70">
-                      <CategoryIcon icon={s.icon ?? "tag"} color={s.color} size="sm" />
-                      <View className="min-w-0 flex-1">
-                        <View className="flex-row items-center justify-between gap-2">
-                          <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
-                            <Text numberOfLines={1} className="shrink text-sm font-semibold">
-                              {s.name}
-                            </Text>
-                            {i === 0 ? (
-                              <View className="flex-row items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5">
-                                <Icon as={Crown} size={10} className="text-amber-700 dark:text-amber-400" />
-                                <Text className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">Highest</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          <Text className="text-sm font-semibold tabular-nums">{money(s.total)}</Text>
-                        </View>
-                        <View className="mt-1 flex-row items-center gap-2">
-                          <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-background">
-                            <View className="h-full rounded-full" style={{ width: `${share(s.total)}%`, backgroundColor: s.color }} />
-                          </View>
-                          <Text className="w-9 text-right text-[11px] text-muted-foreground">{share(s.total)}%</Text>
-                        </View>
-                      </View>
-                    </Pressable>
-                  ))}
+            {/* What went out, and what was kept: side by side */}
+            <View className="flex-row gap-3">
+              <View className="min-w-0 flex-1 py-1">
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text numberOfLines={1} className="shrink text-sm font-medium text-muted-foreground">
+                    Total expense
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push("/expenses/history")}
+                    accessibilityRole="link"
+                    accessibilityLabel="Expense history"
+                    hitSlop={8}
+                    className="h-6 w-6 items-center justify-center rounded-full bg-muted active:opacity-70"
+                  >
+                    <Icon as={ArrowRight} size={14} className="text-foreground/70" />
+                  </Pressable>
                 </View>
-              ) : (
-                <Text className="py-2 text-center text-xs text-muted-foreground">Your {t.categories} show here once you spend.</Text>
-              )}
+                <CountUp value={total} format={(n) => money(n)} className="mt-1 text-[24px] font-bold leading-[30px] tracking-tight" />
+                <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
+                  {rangeLabel}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => router.push("/budgets")}
+                accessibilityRole="link"
+                className="min-w-0 flex-1 rounded-2xl bg-emerald-600 p-3 active:opacity-80"
+                style={{ shadowColor: "#10b981", shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 4 }}
+              >
+                <View className="flex-row items-center gap-1.5">
+                  <Icon as={PiggyBank} size={16} className="text-white" />
+                  <Text numberOfLines={1} className="shrink text-sm font-medium text-white/90">
+                    Total savings
+                  </Text>
+                </View>
+                <CountUp value={saved} format={(n) => money(n)} className="mt-1 text-[24px] font-bold leading-[30px] tracking-tight text-white" />
+                <Text numberOfLines={1} className="text-[11px] text-white/80">
+                  {saved > 0 ? "Kept aside so far" : "Start saving in Budgets"}
+                </Text>
+              </Pressable>
             </View>
 
-            {/* The figures behind the total */}
-            <View className="mt-3 gap-2">
-              {rows.map((r, ri) => (
-                <View key={ri} className="flex-row gap-2">
-                  {r.map((f) => (
-                    <Card key={f.label} className="min-w-0 flex-1 rounded-2xl px-3 py-2.5">
-                      <View className="flex-row items-center gap-1.5">
-                        <Icon as={f.icon} size={13} className="text-muted-foreground" />
-                        <Text numberOfLines={1} className="shrink text-[11px] text-muted-foreground">
-                          {f.label}
-                        </Text>
-                      </View>
-                      {typeof f.value === "string" ? (
-                        <Text numberOfLines={1} className={FIGURE}>
-                          {f.value}
-                        </Text>
-                      ) : (
-                        f.value
-                      )}
-                      {f.sub ? (
-                        <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
-                          {f.sub}
-                        </Text>
-                      ) : null}
-                    </Card>
-                  ))}
+            {/* Highest and lowest category */}
+            {highest ? (
+              <View className="flex-row gap-3">
+                <CategoryTile kind="high" slice={highest} percent={pct(highest.total)} money={money} />
+                {lowest ? <CategoryTile kind="low" slice={lowest} percent={pct(lowest.total)} money={money} /> : null}
+              </View>
+            ) : (
+              <Text className="rounded-2xl bg-muted/50 py-4 text-center text-xs text-muted-foreground">Nothing spent yet. Your {t.categories} show here once you spend.</Text>
+            )}
+
+            <View className="flex-row rounded-2xl bg-muted/50">
+              {figures.map((f, i) => (
+                <View key={f.label} className={cn("min-w-0 flex-1 items-center px-2 py-2.5", i > 0 && "border-l border-border")}>
+                  <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
+                    {f.label}
+                  </Text>
+                  <Text numberOfLines={1} className="mt-0.5 text-sm font-semibold tabular-nums">
+                    {f.value}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -198,4 +187,33 @@ export function SpendingOverview({
   );
 }
 
-const FIGURE = "mt-1 text-[15px] font-semibold tabular-nums";
+/** "Highest expense" / "Lowest expense": the category's icon and name, what was spent and its share. */
+function CategoryTile({ kind, slice, percent, money }: { kind: "high" | "low"; slice: CategorySlice; percent: number; money: (n: number) => string }) {
+  const high = kind === "high";
+  const tone = high ? "text-rose-600 dark:text-rose-400" : "text-sky-600 dark:text-sky-400";
+  return (
+    <Pressable
+      onPress={() => router.push(`/categories/${slice.id}`)}
+      accessibilityRole="button"
+      className={cn("min-w-0 flex-1 rounded-2xl border p-3 active:opacity-70", high ? "border-rose-500/15 bg-rose-500/[0.06]" : "border-sky-500/15 bg-sky-500/[0.06]")}
+    >
+      <View className="flex-row items-center gap-1">
+        <Icon as={high ? TrendingUp : TrendingDown} size={13} className={tone} />
+        <Text numberOfLines={1} className={cn("shrink text-[11px] font-semibold", tone)}>
+          {high ? "Highest expense" : "Lowest expense"}
+        </Text>
+      </View>
+      <View className="mt-2 min-w-0 flex-row items-center gap-2">
+        <CategoryIcon icon={slice.icon ?? "tag"} color={slice.color} size="sm" />
+        <View className="min-w-0 flex-1">
+          <Text numberOfLines={1} className="text-sm font-semibold">
+            {slice.name}
+          </Text>
+          <Text numberOfLines={1} className="text-xs text-muted-foreground">
+            <Text className="text-xs font-semibold text-foreground">{money(slice.total)}</Text> · {percent}%
+          </Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}

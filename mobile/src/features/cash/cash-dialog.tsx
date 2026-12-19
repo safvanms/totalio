@@ -1,15 +1,14 @@
 import * as React from "react";
 import { View } from "react-native";
-import { addDays, endOfMonth, format, startOfMonth } from "date-fns";
+import { addDays, endOfMonth, startOfMonth } from "date-fns";
 import { Button, Dialog, Field, Input, Text, Textarea, toast } from "~/components/ui";
 import { DateField } from "~/components/shared/date-field";
 import { useSaveCash } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { useZodForm } from "~/hooks/use-form";
 import { errorMessage } from "~/lib/api";
-import { pluralize } from "~/lib/utils";
 import { useDialogs } from "~/stores/dialog-store";
-import { daysInRange, retentionCutoffKey, toDateKey, todayKey } from "@/lib/dates";
+import { retentionCutoffKey, toDateKey, todayKey } from "@/lib/dates";
 import { sourceLabel } from "@/lib/sources";
 import { cashInputSchema } from "@/lib/validation";
 import { Chip, FormAlert, MoneyInput, cleanAmount, useOpenSession } from "./kit";
@@ -39,7 +38,7 @@ function CashDialogBody() {
   const { cash: state, closeCash } = useDialogs();
   const editing = state.entry ?? null;
   const save = useSaveCash();
-  const { currency, money, date } = useFormat();
+  const { currency, money } = useFormat();
   const month = periods()[0];
   const form = useZodForm(
     cashInputSchema,
@@ -57,8 +56,6 @@ function CashDialogBody() {
   );
   const e = form.errors;
   const { title, startDate, endDate, amount, sourceType, bankName } = form.values;
-  const validRange = !!startDate && !!endDate && endDate >= startDate;
-  const days = validRange ? daysInRange(startDate, endDate) : 0;
 
   const onSubmit = form.handleSubmit(async (v) => {
     try {
@@ -75,7 +72,6 @@ function CashDialogBody() {
       open={state.open}
       onOpenChange={(o) => !o && closeCash()}
       title={editing ? "Edit money added" : "Add money"}
-      description="Expenses dated within this period are deducted from it on your dashboard."
       footer={
         <>
           <Button variant="outline" onPress={closeCash}>
@@ -133,14 +129,6 @@ function CashDialogBody() {
           <DateField value={endDate} onChange={(d) => d && form.set("endDate", d)} min={startDate || retentionCutoffKey()} invalid={!!e.endDate} />
         </Field>
       </View>
-      {validRange ? (
-        <View className="-mt-1 rounded-lg bg-muted/60 px-3 py-2" accessibilityLiveRegion="polite">
-          <Text className="text-xs text-muted-foreground">
-            {Number(amount) > 0 ? <Text className="text-xs font-medium text-foreground">{money(Number(amount))}</Text> : "This money"} covers {date(startDate)}
-            {startDate !== endDate ? ` – ${date(endDate)}` : ""} ({pluralize(days, "day")}). Nothing carries over after {format(new Date(`${endDate}T00:00:00`), "d MMM")}.
-          </Text>
-        </View>
-      ) : null}
       <Field label="Note" error={e.note}>
         <Textarea value={(form.values.note as string | null | undefined) ?? ""} onChangeText={(t) => form.set("note", t)} placeholder="Optional" maxLength={500} />
       </Field>

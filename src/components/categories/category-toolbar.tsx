@@ -171,7 +171,7 @@ export function CategoryToolbar(props: ToolbarProps) {
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>Sort &amp; period</DialogTitle>
-            <DialogDescription>Choose the order and which period&apos;s totals to show.</DialogDescription>
+            <DialogDescription className="sr-only">Choose the order and which period&apos;s totals to show.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-5 pb-5">
             <div className="space-y-2">

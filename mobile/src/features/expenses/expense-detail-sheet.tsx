@@ -51,7 +51,6 @@ export function ExpenseDetailSheet() {
       onOpenChange={(o) => !o && close()}
       size="lg"
       title="Expense details"
-      description="View, edit or delete this entry."
       bodyClassName="py-4"
       footer={
         expense ? (

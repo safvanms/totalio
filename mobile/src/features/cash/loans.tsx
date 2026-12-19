@@ -279,7 +279,6 @@ function LoanDialogBody({ open, loan, type, onClose, onSaved }: { open: boolean;
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title={loan ? "Edit entry" : "Add borrowing or lending"}
-      description="Keep track of who owes whom. This doesn't change your balance."
       footer={
         <>
           <Button variant="outline" onPress={onClose}>

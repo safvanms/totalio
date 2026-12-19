@@ -75,7 +75,7 @@ export function BudgetView() {
   const header = (
     <PageHeader
       title="Budgets"
-      description="How much you have left this month, which budgets need attention, and what to do about it."
+      description="What you have left to spend this month"
       actions={
         <>
           <MonthNav month={month} min={minMonth} max={currentMonth} onChange={(m) => setPicked(m === currentMonth ? null : m)} />

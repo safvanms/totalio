@@ -381,7 +381,7 @@ function MoveDialog({ saving, saved, direction, onClose }: { saving: Saving; sav
             <DialogTitle>
               {into ? "Add money" : "Take out"} · {saving.name}
             </DialogTitle>
-            <DialogDescription>{into ? "Moves money from your account into this savings. It isn't an expense." : `${money(saved)} is in it now.`}</DialogDescription>
+            <DialogDescription className={into ? "sr-only" : undefined}>{into ? "Moves money from your account into this savings. It isn't an expense." : `${money(saved)} is in it now.`}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4 pb-5">
             <Field label="Amount" htmlFor="saving-amount" required>
@@ -488,7 +488,7 @@ export function SavingDialog({ open, saving, onClose }: { open: boolean; saving:
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>{saving ? `Edit ${saving.name}` : "New savings"}</DialogTitle>
-            <DialogDescription>What are you saving for?</DialogDescription>
+            <DialogDescription className="sr-only">What are you saving for?</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4 pb-5">
             <Field label="Name" htmlFor="saving-name" required>
@@ -524,7 +524,7 @@ export function SavingDialog({ open, saving, onClose }: { open: boolean; saving:
             <Field
               label="Put in every month"
               htmlFor="saving-monthly"
-              hint={months && !(m > 0) ? `Leave empty to save about ${money(Math.ceil(t / months))} a month and reach it on time.` : "Optional. Counted in this month's savings."}
+              hint={months && !(m > 0) ? `About ${money(Math.ceil(t / months))} a month reaches it on time` : "Optional"}
             >
               <Input id="saving-monthly" inputMode="decimal" type="number" step="0.01" min="0" className="tabular h-12 text-base" placeholder={months ? String(Math.ceil(t / months)) : "e.g. 2000"} value={monthly} onChange={(e) => setMonthly(e.target.value)} />
             </Field>
