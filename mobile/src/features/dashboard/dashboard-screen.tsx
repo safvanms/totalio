@@ -3,9 +3,9 @@ import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, CalendarClock, Crown, FlaskConical, Hash, Layers, Plus, Receipt, Shapes, TrendingUp, Wallet } from "lucide-react-native";
+import { ArrowRight, BookOpen, FlaskConical, Plus, Receipt, Shapes } from "lucide-react-native";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Segmented, Skeleton, Text } from "~/components/ui";
-import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader, StatCard } from "~/components/shared/common";
+import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader } from "~/components/shared/common";
 import { DateRangeFilter } from "~/components/shared/date-range-filter";
 import { Screen } from "~/components/layout/screen";
 import {
@@ -25,7 +25,7 @@ import { useAddExpenses } from "~/hooks/use-add-expenses";
 import { useTerms } from "~/hooks/use-terms";
 import { api } from "~/lib/api";
 import { API_URL } from "~/lib/config";
-import { cn, pluralize } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { useUser } from "~/stores/auth-store";
 import { useDialogs } from "~/stores/dialog-store";
 import { autoInterval, categoryStats, effectiveBounds, summarize, timeSeries, type Interval } from "@/lib/analytics";
@@ -37,6 +37,8 @@ import { CashInHandCard, OverspentCard, useCashPosition } from "./cash-card";
 import { EarlierEntriesHint } from "./earlier-entries";
 import { LoanSummaryCards } from "./loan-cards";
 import { EmiReminders } from "~/features/emis/emi-ui";
+import { greeting } from "@/lib/greeting";
+import { FadeIn, QuickActions, SpendingOverview } from "./overview";
 
 /* The website's src/components/dashboard/dashboard-view.tsx, laid out as on a phone. */
 
@@ -127,7 +129,14 @@ export function DashboardScreen() {
   const rangeLabel = describeRange(range, dateFormat);
 
   const header = (
-    <PageHeader title="Dashboard" description={`Your spending at a glance · ${rangeLabel}`}>
+    <PageHeader
+      title={
+        <Text accessibilityRole="header" className="text-2xl font-semibold tracking-tight">
+          {greeting(user.name)} 👋
+        </Text>
+      }
+      description={`Here's where your money stands · ${rangeLabel}`}
+    >
       <DateRangeFilter state={state} range={range} onChange={setState} />
     </PageHeader>
   );
@@ -178,62 +187,22 @@ export function DashboardScreen() {
     );
   }
 
-  const valueText = "mt-1 text-xl font-semibold tracking-tight";
-
   return (
     <Screen>
       {header}
 
-      {/* EMIs & bills due soon (✕ hides one until tomorrow) */}
-      <EmiReminders className="mb-4" />
-
-      {/* Summary */}
+      {/* The first thing people see: the balance and shortcuts, then one calm spending summary */}
       <View className="gap-3" accessibilityLabel="Summary">
-        <CashInHandCard position={cashPos} loading={cash.loading} asOf={cash.asOf} series={cash.series} />
+        <FadeIn>
+          <CashInHandCard position={cashPos} loading={cash.loading} asOf={cash.asOf} series={cash.series} />
+        </FadeIn>
+        <QuickActions />
         <OverspentCard position={cashPos} />
-        <Pairs>
-          {[
-            <StatCard key="total" label="Total Expenses" icon={Wallet} tone="primary" loading={loading} value={<CountUp value={summary.totalExpenses} format={(n) => money(n)} className={valueText} />} sub={rangeLabel} />,
-            <StatCard
-              key="cats"
-              label={`Total ${t.Categories}`}
-              icon={Layers}
-              tone="violet"
-              loading={loading}
-              value={<CountUp value={summary.totalCategories} className={valueText} />}
-              sub={t.business ? `${summary.normalCategories} ledgers · ${summary.calculatedCategories} groups` : `${summary.normalCategories} normal · ${summary.calculatedCategories} calculated`}
-            />,
-            <StatCard
-              key="entries"
-              label="Expense Entries"
-              icon={Hash}
-              tone="sky"
-              loading={loading}
-              value={<CountUp value={summary.entryCount} className={valueText} />}
-              sub={summary.days ? `over ${pluralize(summary.days, "day")}` : "No entries in range"}
-            />,
-            <StatCard
-              key="highest"
-              label="Highest Spending"
-              icon={Crown}
-              tone="amber"
-              loading={loading}
-              value={summary.highest ? summary.highest.category.name : "—"}
-              sub={summary.highest ? <CountUp value={summary.highest.total} format={(n) => money(n)} className="mt-0.5 text-[11px] text-muted-foreground" /> : "No spending yet"}
-            />,
-            <StatCard key="avg" label="Average Expense" icon={TrendingUp} tone="success" loading={loading} value={<CountUp value={summary.averageExpense} format={(n) => money(n)} className={valueText} />} sub="per entry" />,
-            <StatCard
-              key="month"
-              label="Current Month"
-              icon={CalendarClock}
-              tone="rose"
-              loading={loading}
-              value={<CountUp value={summary.currentMonthTotal} format={(n) => money(n)} className={valueText} />}
-              sub="this month, within the selected range"
-            />,
-          ]}
-        </Pairs>
+        <SpendingOverview summary={summary} rangeLabel={rangeLabel} loading={loading} />
       </View>
+
+      {/* EMIs & bills due soon (✕ hides one until tomorrow) */}
+      <EmiReminders className="mt-4" />
 
       {/* One card per calculated category: its total for the period and the formula behind it. */}
       {settings.dashboard.showCalculatedOnDashboard && !loading && calculated.length > 0 && (

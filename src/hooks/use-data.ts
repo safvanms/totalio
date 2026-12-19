@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiRequestError, errorMessage, qs } from "@/lib/api-client";
-import type { BankChangeInput, BusinessProfileInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput } from "@/lib/validation";
-import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Settings } from "@/lib/types";
+import type { BankChangeInput, BusinessProfileInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput, SavingInput, SavingMoveInput } from "@/lib/validation";
+import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Saving, Settings } from "@/lib/types";
 import { useUiStore } from "@/stores/ui-store";
 import { requireKey, vaultOn } from "@/stores/vault-store";
 import { loadPlainData, VAULT_DATA_KEY } from "@/lib/vault/client";
@@ -112,6 +112,7 @@ export const keys = {
   emis: ["emis"] as const,
   parties: ["parties"] as const,
   businessProfile: ["business-profile"] as const,
+  savings: ["savings"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -679,5 +680,75 @@ export function useDeletePartyEntry() {
       void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.parties }), invalidate()]);
     },
     onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/* Savings (every plan) ------------------------------------------------- */
+
+export function useSavings() {
+  const qc = useQueryClient();
+  return hydrationSafe(
+    useQuery({
+      queryKey: keys.savings,
+      queryFn: async () => (vaultOn() ? (await plainData(qc)).savings : api<Saving[]>("/api/savings")),
+    }),
+  );
+}
+
+export function useSaveSaving() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: SavingInput & { id?: string }) =>
+      vaultOn()
+        ? sealed.saveSaving({ id, ...input })
+        : id
+          ? api<Saving>(`/api/savings/${id}`, { method: "PATCH", json: input })
+          : api<Saving>("/api/savings", { method: "POST", json: input }),
+    onSuccess: (saved) => {
+      qc.setQueryData<Saving[]>(keys.savings, (list) => (list ? [...list.filter((s) => s.id !== saved.id), saved] : list));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.savings })]);
+    },
+  });
+}
+
+/** Deleting a Savings also removes its money rows, so the money is back in its accounts. */
+export function useDeleteSaving() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/savings/${id}`, { method: "DELETE" }).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<Saving[]>(keys.savings, (list) => list?.filter((s) => s.id !== id));
+      qc.setQueryData<CashEntry[]>(keys.cash, (list) => list?.filter((c) => c.savingId !== id));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.savings }), qc.invalidateQueries({ queryKey: keys.cash })]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/** Put money into a Savings, or take it out (one money row). */
+export function useMoveSaving() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ saving, input }: { saving: Saving; input: SavingMoveInput }) =>
+      vaultOn()
+        ? sealed.moveSaving(await plainData(qc), saving, input, qc.getQueryData<Settings>(keys.settings)?.currency ?? "INR")
+        : api<CashEntry>(`/api/savings/${saving.id}/move`, { method: "POST", json: input }),
+    onSuccess: (row) => {
+      qc.setQueryData<CashEntry[]>(keys.cash, (list) => (list ? [row, ...list.filter((c) => c.id !== row.id)] : list));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash })]);
+    },
+  });
+}
+
+/** The old "Savings" category: its expenses become money put into this Savings, and the category is deleted. */
+export function useImportSavingsCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ saving, categoryId }: { saving: Saving; categoryId: string }) =>
+      vaultOn()
+        ? sealed.importSavingsCategory(await plainData(qc), saving, categoryId)
+        : api<{ moved: number }>(`/api/savings/${saving.id}/import`, { method: "POST", json: { categoryId } }),
+    // Expenses, categories, budgets and money all change.
+    onSuccess: () => void Promise.all([staleVault(qc), qc.invalidateQueries()]),
   });
 }

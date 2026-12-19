@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowLeftRight, Banknote, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeftRight, Banknote, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
@@ -156,6 +157,47 @@ export function CashView() {
                   </CardHeader>
                   <ul className="divide-y border-t">
                     {withTransfersPaired(grouped[g.status], entries).map(({ entry: e, from }) => {
+                      if (e.savingId) {
+                        const into = e.amount < 0;
+                        return (
+                          <li key={e.id} className={cn("flex items-center gap-3 px-4 py-3 sm:px-6", g.status === "ended" && "opacity-75")}>
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success">
+                              <PiggyBank className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                                <span className="truncate">{e.title}</span>
+                                <Badge variant="secondary">Savings</Badge>
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {into ? "From" : "Into"} {sourceLabel(e)} · {date(e.startDate)}
+                                {e.note ? ` · ${e.note}` : ""}
+                              </p>
+                            </div>
+                            <span className={cn("shrink-0 text-sm font-semibold tabular", !into && "text-success")}>
+                              {into ? "−" : "+"}
+                              {money(Math.abs(e.amount))}
+                            </span>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon-sm" aria-label="Actions for this savings entry" className="-mr-2">
+                                  <MoreHorizontal />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem asChild>
+                                  <Link href="/budgets#savings">
+                                    <PiggyBank /> Open Savings
+                                  </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setDeleting(e)} className="text-destructive focus:text-destructive">
+                                  <Trash2 /> Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </li>
+                        );
+                      }
                       if (e.transferId) {
                         const src = from ? sourceLabel(from) : e.amount < 0 ? sourceLabel(e) : "Another account";
                         const dst = from || e.amount > 0 ? sourceLabel(e) : "another account";
@@ -240,11 +282,15 @@ export function CashView() {
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title={deleting?.transferId ? "Delete this transfer?" : `Delete "${deleting?.title ?? ""}"?`}
+        title={deleting?.savingId ? "Delete this savings entry?" : deleting?.transferId ? "Delete this transfer?" : `Delete "${deleting?.title ?? ""}"?`}
         description={
           !deleting
             ? ""
-            : deleting.transferId
+            : deleting.savingId
+              ? deleting.amount < 0
+                ? `${money(-deleting.amount)} goes back to ${sourceLabel(deleting)} and out of Savings.`
+                : `${money(deleting.amount)} goes back into Savings and out of ${sourceLabel(deleting)}.`
+              : deleting.transferId
               ? `The ${money(Math.abs(deleting.amount))} goes back to the account it came from. Your total balance doesn't change.`
               : `${money(deleting.amount)} will no longer count towards your balance (${sourceLabel(deleting)}). Your expenses are not affected.`
         }

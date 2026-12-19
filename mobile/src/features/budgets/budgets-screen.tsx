@@ -18,6 +18,7 @@ import { TodayCard, todayItems } from "./budget-today";
 import { BudgetIconTile, HealthGauge, StayOnTrack } from "./budget-visuals";
 import { BudgetDetailSheet, InsightRow } from "./budget-detail";
 import { EmiSection } from "~/features/emis/emi-ui";
+import { SavingsSection } from "~/features/savings/savings-section";
 
 type Filter = "all" | "attention" | BudgetStatus;
 type Sort = "attention" | "used" | "left" | "amount" | "name";
@@ -52,26 +53,27 @@ export function BudgetsScreen() {
     if (linked && handled === linked) router.setParams({ budget: undefined });
   }, [linked, handled]);
 
-  // Arriving from the menu's "EMIs & bills" (/budgets?section=emis): scroll to that section.
+  // Arriving from the menu's "EMIs & bills" or "Savings" (/budgets?section=emis|savings): scroll to that section.
   const { section } = useLocalSearchParams<{ section?: string }>();
   const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const bodyY = React.useRef(0);
-  /** Where the section sits in its parent, and whether that parent is the budgets column (offset by bodyY). */
-  const emiAt = React.useRef<{ y: number; nested: boolean } | null>(null);
-  const scrollToEmis = React.useCallback(() => {
-    const at = emiAt.current;
+  /** Where each section sits in its parent, and whether that parent is the budgets column (offset by bodyY). */
+  const sectionAt = React.useRef<Record<string, { y: number; nested: boolean }>>({});
+  const scrollToSection = React.useCallback((name: string) => {
+    const at = sectionAt.current[name];
     if (!at) return;
     const y = at.y + (at.nested ? bodyY.current : 0);
     scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
     router.setParams({ section: undefined });
   }, []);
   React.useEffect(() => {
-    if (section === "emis") scrollToEmis();
-  }, [section, scrollToEmis]);
-  const onEmiLayout = (y: number, nested: boolean) => {
-    emiAt.current = { y, nested };
-    if (section === "emis") setTimeout(scrollToEmis, 150);
+    if (section) scrollToSection(section);
+  }, [section, scrollToSection]);
+  const onSectionLayout = (name: string, y: number, nested: boolean) => {
+    sectionAt.current[name] = { y, nested };
+    if (section === name) setTimeout(() => scrollToSection(name), 150);
   };
+  const onEmiLayout = (y: number, nested: boolean) => onSectionLayout("emis", y, nested);
 
   const remove = async (a: BudgetAnalysis) => {
     const ok = await confirm({
@@ -120,6 +122,11 @@ export function BudgetsScreen() {
         </Card>
         {overview.suggestions.length > 0 && <SuggestionsCard overview={overview} className="mt-5" />}
         {isCurrent && (
+          <View className="mt-5" onLayout={(e) => onSectionLayout("savings", e.nativeEvent.layout.y, false)}>
+            <SavingsSection />
+          </View>
+        )}
+        {isCurrent && (
           <View className="mt-5" onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, false)}>
             <EmiSection />
           </View>
@@ -134,6 +141,12 @@ export function BudgetsScreen() {
         <StatusPanel overview={overview} filter={filter} onFilter={setFilter} />
         {/* Today: what each budget allows today */}
         {isCurrent && <TodayCard overview={overview} onOpen={setDetailId} />}
+        {/* Savings: money set aside (never counted as spending) */}
+        {isCurrent && (
+          <View onLayout={(e) => onSectionLayout("savings", e.nativeEvent.layout.y, true)}>
+            <SavingsSection />
+          </View>
+        )}
         {/* EMIs & bills: fixed monthly payments, with reminders */}
         {isCurrent && (
           <View onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, true)}>

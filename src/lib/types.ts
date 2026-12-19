@@ -73,6 +73,8 @@ export interface DashboardPreferences {
     /** Day-by-day dots for the last 22 weeks */
     heatmap: boolean;
   };
+  /** Keep what is still to be saved this month out of what can be spent each day */
+  holdSavings: boolean;
 }
 
 export interface Settings {
@@ -107,6 +109,29 @@ export interface CashEntry {
    * The half the money leaves has a negative amount; the pair adds up to 0.
    */
   transferId?: string | null;
+  /** Money put into (negative) or taken out of (positive) this Savings */
+  savingId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Money set aside, not spent (e.g. Emergency fund). What is in it comes from
+ * its money rows (CashEntry.savingId), so it moves out of an account without
+ * ever counting as an expense.
+ */
+export interface Saving {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  /** Amount to reach; null = no target */
+  target: number | null;
+  /** YYYY-MM-DD to reach the target by; null = no date */
+  targetDate: string | null;
+  /** Put this much in every month; null = worked out from the target and date */
+  monthly: number | null;
+  note: string | null;
   createdAt: string;
   updatedAt: string;
 }

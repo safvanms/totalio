@@ -5,8 +5,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
 import { AlertTriangle, ArrowDown, ArrowUp, Banknote, CalendarClock, Plus, Wallet } from "lucide-react-native";
 import { Button, Card, Icon, Skeleton, Text } from "~/components/ui";
-import { useCash, useExpensePoints } from "~/hooks/use-data";
-import { useFormat } from "~/hooks/use-settings";
+import { useCash, useExpensePoints, useSavings } from "~/hooks/use-data";
+import { useFormat, useSettings } from "~/hooks/use-settings";
+import { perDayAfterSavings, savingsSummary } from "@/lib/savings";
 import { useDialogs } from "~/stores/dialog-store";
 import { cn, pluralize } from "~/lib/utils";
 import { activeCashWindow, cashBalanceSeries, cashPosition, type CashPosition, type CashSeriesPoint } from "@/lib/cash";
@@ -209,6 +210,7 @@ export function CashInHandCard({
         <Text className={cn("text-2xl font-semibold tracking-tight", p.cashInHand === 0 && "text-muted-foreground")}>{money(p.cashInHand)}</Text>
         <Text className="text-xs text-muted-foreground">
           left of {money(p.added)} · {money(p.spent)} spent
+          {p.saved > 0 ? ` · ${money(p.saved)} saved` : ""}
         </Text>
       </View>
       <Meter className="mt-3" label="Share of cash spent" pct={Math.max(2, p.spentShare * 100)} fillClassName={toneOf(p)} />
@@ -288,6 +290,12 @@ export function CashAmountCard({ position, loading, className }: { position: Cas
             <View className="mt-2 flex-row justify-between gap-3">
               <Text className="text-xs text-muted-foreground">
                 <Text className="text-xs font-medium text-foreground">{money(p.spent)}</Text> spent
+                {p.saved > 0 ? (
+                  <>
+                    {" · "}
+                    <Text className="text-xs font-medium text-success">{money(p.saved)}</Text> saved
+                  </>
+                ) : null}
               </Text>
               <Text className="text-xs text-muted-foreground">
                 {Math.round(p.spentShare * 100)}% of {money(p.added)}
@@ -306,7 +314,8 @@ export function CashPeriodCard({ position, loading, className }: { position: Cas
   const p = position.state === "active" ? position : null;
   const upcoming = position.state === "inactive" ? position.upcoming : null;
   const lastEnded = position.state === "inactive" ? position.lastEnded : null;
-  const perDay = p && p.daysLeft > 0 ? p.cashInHand / p.daysLeft : 0;
+  const hold = useSavingsHold();
+  const perDay = p && p.daysLeft > 0 ? perDayAfterSavings(p.cashInHand, p.daysLeft, hold) : 0;
   return (
     <Card className={cn("p-4", className)}>
       <View className="flex-row items-start justify-between gap-3">
@@ -361,9 +370,26 @@ export function CashPeriodCard({ position, loading, className }: { position: Cas
                 </View>
               ))}
             </View>
+            {p.saved > 0 || hold > 0 ? (
+              <Text className="mt-2 text-xs text-muted-foreground">
+                {p.saved > 0 ? `${money(p.saved)} put into Savings this period. ` : ""}
+                {hold > 0 ? `${money(hold)} still to save this month is kept out of the daily amount.` : ""}
+              </Text>
+            ) : null}
           </>
         )}
       </View>
     </Card>
   );
+}
+
+/** Still to put into Savings this month, when that is kept out of daily spending (Budgets › Savings); else 0. */
+export function useSavingsHold(): number {
+  const { data: savings } = useSavings();
+  const { data: cash } = useCash();
+  const settings = useSettings();
+  return React.useMemo(() => {
+    if (!settings.dashboard.holdSavings || !savings?.length) return 0;
+    return savingsSummary(savings, cash ?? [], todayKey()).monthLeft;
+  }, [savings, cash, settings.dashboard.holdSavings]);
 }

@@ -16,7 +16,7 @@ import { distinctSources, toOption, type MoneySource, type SourceOption } from "
  * nothing carries over to the next period.
  */
 
-type Entry = Pick<CashEntry, "id" | "title" | "amount" | "startDate" | "endDate"> & Partial<Pick<CashEntry, "sourceType" | "bankName" | "transferId">>;
+type Entry = Pick<CashEntry, "id" | "title" | "amount" | "startDate" | "endDate"> & Partial<Pick<CashEntry, "sourceType" | "bankName" | "transferId" | "savingId">>;
 
 /**
  * Transfers between accounts (contra entries) are two linked rows: a negative
@@ -71,6 +71,8 @@ export type CashPosition =
       to: string;
       entries: Entry[];
       added: number;
+      /** Put into Savings in the period, less what was taken out (it left the accounts, but isn't spending) */
+      saved: number;
       spent: number;
       /** added − spent; can be negative */
       balance: number;
@@ -92,21 +94,25 @@ export function cashPosition(entries: Entry[], points: Pick<ExpensePoint, "amoun
     const lastEnded = additions.filter((e) => e.endDate < today).sort((a, b) => (a.endDate > b.endDate ? -1 : 1))[0] ?? null;
     return { state: "inactive", upcoming, lastEnded };
   }
-  const addedMinor = w.entries.reduce((s, e) => s + toMinor(e.amount), 0);
+  // Savings rows are kept apart so "Added" stays what was added; transfers between accounts add up to 0.
+  const savedMinor = -w.entries.filter((e) => e.savingId).reduce((s, e) => s + toMinor(e.amount), 0);
+  const addedMinor = w.entries.filter((e) => !e.savingId).reduce((s, e) => s + toMinor(e.amount), 0);
   const spentMinor = points.filter((p) => p.expenseDate >= w.from && p.expenseDate <= w.to).reduce((s, p) => s + toMinor(p.amount), 0);
-  const balanceMinor = addedMinor - spentMinor;
+  const balanceMinor = addedMinor - savedMinor - spentMinor;
   return {
     state: "active",
     from: w.from,
     to: w.to,
     entries: w.entries,
     added: fromMinor(addedMinor),
+    saved: fromMinor(savedMinor),
     spent: fromMinor(spentMinor),
     balance: fromMinor(balanceMinor),
     cashInHand: fromMinor(Math.max(0, balanceMinor)),
     overspent: fromMinor(Math.max(0, -balanceMinor)),
     daysLeft: daysInRange(today, w.to),
-    spentShare: addedMinor ? Math.min(1, spentMinor / addedMinor) : 1,
+    // Used up: spent, plus what went into Savings.
+    spentShare: addedMinor ? Math.min(1, Math.max(0, spentMinor + savedMinor) / addedMinor) : 1,
   };
 }
 

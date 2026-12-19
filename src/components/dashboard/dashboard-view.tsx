@@ -5,21 +5,15 @@ import Link from "next/link";
 import {
   ArrowRight,
   BookOpen,
-  CalendarClock,
-  Crown,
   FlaskConical,
-  Hash,
-  Layers,
   Plus,
   Receipt,
   Shapes,
-  TrendingUp,
-  Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/select";
-import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader, StatCard } from "@/components/shared/common";
+import { CardSkeleton, CategoryIcon, EmptyState, ErrorState, PageHeader } from "@/components/shared/common";
 import { EarlierEntriesHint } from "@/components/shared/earlier-entries";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import {
@@ -37,7 +31,7 @@ import { useFormat, useSettings } from "@/hooks/use-settings";
 import { autoInterval, categoryStats, effectiveBounds, summarize, timeSeries, type Interval } from "@/lib/analytics";
 import { daysInRange, describeRange } from "@/lib/dates";
 import { formulaToString } from "@/lib/formula";
-import { cn, pluralize } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useDialogs } from "@/stores/dialog-store";
 import { useAddExpenses } from "@/hooks/use-add-expenses";
 import { CountUp } from "@/components/shared/count-up";
@@ -49,6 +43,8 @@ import { SpendingHeatmap } from "./spending-heatmap";
 import { useTerms } from "@/hooks/use-terms";
 import { useUserGuide } from "@/hooks/use-user-guide";
 import { useUser } from "@/components/auth/user-context";
+import { greeting } from "@/lib/greeting";
+import { QuickActions, SpendingOverview } from "./overview";
 
 /** Settings, with the "Try the demo" box highlighted. */
 const DEMO_HIGHLIGHT_URL = "/settings?highlight=demo#demo";
@@ -137,9 +133,13 @@ export function DashboardView() {
 
   const header = (
     <PageHeader
-      title="Dashboard"
-      description={`Your spending at a glance · ${rangeLabel}`}
-      // "Add expenses" is in the header (larger screens) and the floating button (phones).
+      title={
+        <>
+          {greeting(user.name)} <span className="inline-block origin-[70%_70%] animate-wave" aria-hidden>👋</span>
+        </>
+      }
+      description={`Here's where your money stands · ${rangeLabel}`}
+      // "Add expenses" is in the header (larger screens), the quick actions and the floating button (phones).
     >
       <DateRangeFilter state={state} range={range} onChange={setState} />
     </PageHeader>
@@ -195,61 +195,18 @@ export function DashboardView() {
     <>
       {header}
 
-      {/* EMIs & bills due soon (✕ hides one until tomorrow) */}
-      <EmiReminders className="mb-4 sm:mb-5" />
-
-      <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        <CashInHandCard position={cashPos} loading={cash.loading} className="col-span-2" asOf={cash.asOf} series={cash.series} compact />
-        <OverspentCard position={cashPos} className="col-span-2" />
-        <StatCard
-          label="Total Expenses"
-          icon={Wallet}
-          tone="primary"
-          loading={loading}
-          value={<CountUp value={summary.totalExpenses} format={(n) => money(n)} />}
-          sub={rangeLabel}
-        />
-        <StatCard
-          label={`Total ${t.Categories}`}
-          icon={Layers}
-          tone="violet"
-          loading={loading}
-          value={<CountUp value={summary.totalCategories} />}
-          sub={t.business ? `${summary.normalCategories} ledgers · ${summary.calculatedCategories} groups` : `${summary.normalCategories} normal · ${summary.calculatedCategories} calculated`}
-        />
-        <StatCard
-          label="Expense Entries"
-          icon={Hash}
-          tone="sky"
-          loading={loading}
-          value={<CountUp value={summary.entryCount} />}
-          sub={summary.days ? `over ${pluralize(summary.days, "day")}` : "No entries in range"}
-        />
-        <StatCard
-          label="Highest Spending"
-          icon={Crown}
-          tone="amber"
-          loading={loading}
-          value={summary.highest ? summary.highest.category.name : "—"}
-          sub={summary.highest ? <CountUp value={summary.highest.total} format={(n) => money(n)} /> : "No spending yet"}
-        />
-        <StatCard
-          label="Average Expense"
-          icon={TrendingUp}
-          tone="success"
-          loading={loading}
-          value={<CountUp value={summary.averageExpense} format={(n) => money(n)} />}
-          sub="per entry"
-        />
-        <StatCard
-          label="Current Month"
-          icon={CalendarClock}
-          tone="rose"
-          loading={loading}
-          value={<CountUp value={summary.currentMonthTotal} format={(n) => money(n)} />}
-          sub="this month, within the selected range"
-        />
+      {/* The first thing people see: the balance and shortcuts, then one calm spending summary */}
+      <section aria-label="Summary" className="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
+          <CashInHandCard position={cashPos} loading={cash.loading} className="animate-fade-in" asOf={cash.asOf} series={cash.series} compact />
+          <QuickActions />
+        </div>
+        <SpendingOverview summary={summary} rangeLabel={rangeLabel} loading={loading} />
+        <OverspentCard position={cashPos} className="lg:col-span-2" />
       </section>
+
+      {/* EMIs & bills due soon (✕ hides one until tomorrow) */}
+      <EmiReminders className="mt-4 sm:mt-5" />
 
       {/* One card per calculated category: its name, its total for the period, and the formula behind it. */}
       {settings.dashboard.showCalculatedOnDashboard && !loading && calculated.length > 0 && (

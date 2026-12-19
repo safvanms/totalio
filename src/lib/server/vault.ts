@@ -14,6 +14,7 @@ import { toLoanDto } from "./loans";
 import { toBudgetDto } from "./budgets";
 import { toEmiDto } from "./emis";
 import { toEntryDto, toPartyDto } from "./parties";
+import { toSavingDto } from "./savings";
 import {
   rowIdSchema,
   sealedSchema,
@@ -27,6 +28,7 @@ import {
   WIPED_EMI,
   WIPED_PARTY,
   WIPED_PARTY_ENTRY,
+  WIPED_SAVING,
 } from "./vault-mode";
 import { buildGraph, findCycleFrom, parseFormula, parseStoredFormula, referencedCategoryIds } from "@/lib/formula";
 import { formulaSchema, type FormulaToken } from "@/lib/formula/tokens";
@@ -74,6 +76,7 @@ async function plainRows(userId: string) {
     prisma.emi.count({ where: { userId, enc: null } }),
     prisma.party.count({ where: { userId, enc: null } }),
     prisma.partyEntry.count({ where: { userId, enc: null } }),
+    prisma.saving.count({ where: { userId, enc: null } }),
   ]);
   return counts.reduce((a, b) => a + b, 0);
 }
@@ -199,7 +202,7 @@ export async function resetVault(user: SessionUser, input: unknown) {
 
 /** Every row of the account, sealed values as they are. The browser decrypts and does the maths. */
 export async function vaultData(userId: string) {
-  const [categories, expenses, cash, loans, budgets, emis, parties] = await Promise.all([
+  const [categories, expenses, cash, loans, budgets, emis, parties, savings] = await Promise.all([
     prisma.category.findMany({ where: { userId }, include: { dependents: { select: { categoryId: true } } }, orderBy: { createdAt: "asc" } }),
     prisma.expense.findMany({ where: { userId }, orderBy: [{ expenseDate: "asc" }, { createdAt: "asc" }] }),
     prisma.cashEntry.findMany({ where: { userId }, orderBy: [{ startDate: "desc" }, { createdAt: "desc" }] }),
@@ -207,6 +210,7 @@ export async function vaultData(userId: string) {
     prisma.budget.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
     prisma.emi.findMany({ where: { userId }, include: { payments: true }, orderBy: { createdAt: "asc" } }),
     prisma.party.findMany({ where: { userId }, include: { entries: true }, orderBy: { createdAt: "asc" } }),
+    prisma.saving.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
   ]);
   return {
     categories: categories.map((c) => ({ ...serializeCategory(c), enc: c.enc })),
@@ -216,6 +220,7 @@ export async function vaultData(userId: string) {
     budgets: budgets.map((b) => ({ ...toBudgetDto(b), enc: b.enc })),
     emis: emis.map((e) => ({ ...toEmiDto(e), enc: e.enc })),
     parties: parties.map((p) => ({ ...toPartyDto(p), enc: p.enc, entries: p.entries.map((e) => ({ ...toEntryDto(e), enc: e.enc })) })),
+    savings: savings.map((s) => ({ ...toSavingDto(s), enc: s.enc })),
   };
 }
 
@@ -232,9 +237,10 @@ const migrateSchema = z
     emis: z.array(migrateItem).max(1000).default([]),
     parties: z.array(migrateItem).max(1000).default([]),
     partyEntries: z.array(migrateItem).max(1000).default([]),
+    savings: z.array(migrateItem).max(1000).default([]),
   })
   .refine(
-    (v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length + v.emis.length + v.parties.length + v.partyEntries.length <= 1000,
+    (v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length + v.emis.length + v.parties.length + v.partyEntries.length + v.savings.length <= 1000,
     "Send at most 1000 rows at a time",
   );
 
@@ -273,6 +279,7 @@ export async function migrateRows(user: SessionUser, input: unknown) {
       ...v.partyEntries.map((r) =>
         prisma.partyEntry.updateMany({ where: { id: r.id, userId, enc: null, updatedAt: at(r.updatedAt) }, data: { enc: r.enc, ...WIPED_PARTY_ENTRY } }),
       ),
+      ...v.savings.map((r) => prisma.saving.updateMany({ where: { id: r.id, userId, enc: null, updatedAt: at(r.updatedAt) }, data: { enc: r.enc, ...WIPED_SAVING } })),
     ],
   );
   const encrypted = results.reduce((n, r) => n + r.count, 0);
@@ -300,6 +307,7 @@ async function sealedRows(userId: string) {
     prisma.emi.count({ where: { userId, enc: { not: null } } }),
     prisma.party.count({ where: { userId, enc: { not: null } } }),
     prisma.partyEntry.count({ where: { userId, enc: { not: null } } }),
+    prisma.saving.count({ where: { userId, enc: { not: null } } }),
   ]);
   return counts.reduce((a, b) => a + b, 0);
 }
@@ -323,9 +331,10 @@ const decryptSchema = z
     emis: z.array(z.object({ ...was, name: text(500), amount: money, note: optText(5000), ...source })).max(1000).default([]),
     parties: z.array(z.object({ ...was, name: text(500), phone: optText(100), note: optText(5000) })).max(1000).default([]),
     partyEntries: z.array(z.object({ ...was, amount: money, note: optText(5000) })).max(1000).default([]),
+    savings: z.array(z.object({ ...was, name: text(500), target: money.nullable(), monthly: money.nullable(), note: optText(5000) })).max(1000).default([]),
   })
   .refine(
-    (v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length + v.emis.length + v.parties.length + v.partyEntries.length <= 1000,
+    (v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length + v.emis.length + v.parties.length + v.partyEntries.length + v.savings.length <= 1000,
     "Send at most 1000 rows at a time",
   );
 
@@ -350,6 +359,9 @@ export async function decryptRows(user: SessionUser, input: unknown) {
     ...v.emis.map(({ id, enc, ...d }) => prisma.emi.updateMany({ where: { id, userId, enc }, data: { ...d, amount: roundMoney(d.amount), enc: null } })),
     ...v.parties.map(({ id, enc, ...d }) => prisma.party.updateMany({ where: { id, userId, enc }, data: { ...d, enc: null } })),
     ...v.partyEntries.map(({ id, enc, ...d }) => prisma.partyEntry.updateMany({ where: { id, userId, enc }, data: { ...d, amount: roundMoney(d.amount), enc: null } })),
+    ...v.savings.map(({ id, enc, ...d }) =>
+      prisma.saving.updateMany({ where: { id, userId, enc }, data: { ...d, target: d.target === null ? null : roundMoney(d.target), monthly: d.monthly === null ? null : roundMoney(d.monthly), enc: null } }),
+    ),
   ]);
   const decrypted = results.reduce((n, r) => n + r.count, 0);
   const remaining = await sealedRows(userId);

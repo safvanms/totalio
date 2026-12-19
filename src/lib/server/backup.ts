@@ -482,5 +482,6 @@ export async function clearAll(db: PrismaClient, userId: string) {
     // EMIs & bills and the Credit Book (payments and entries go with them).
     await tx.emi.deleteMany({ where: { userId } });
     await tx.party.deleteMany({ where: { userId } });
+    await tx.saving.deleteMany({ where: { userId } });
   });
 }

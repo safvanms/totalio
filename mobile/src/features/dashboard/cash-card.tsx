@@ -77,6 +77,28 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
           </View>
           <Sparkline values={real ? series!.map((s) => s.total) : [3, 5, 4, 7, 6, 9, 7, 11, 10, 13]} muted={!real} color={toneColor} width={112} height={48} />
         </View>
+        {/* Where the period's money went: a thin bar and the three amounts */}
+        {position.state === "active" && !loading ? (
+          <View className="mt-3">
+            <View className="h-1.5 overflow-hidden rounded-full bg-white/20">
+              <View className="h-full rounded-full" style={{ width: `${Math.min(100, Math.round(position.spentShare * 100))}%`, backgroundColor: toneColor }} />
+            </View>
+            <View className="mt-2.5 flex-row gap-2">
+              {[
+                { label: "ADDED", value: position.added },
+                { label: "SPENT", value: position.spent },
+                { label: "SAVED", value: position.saved },
+              ].map((r) => (
+                <View key={r.label} className="min-w-0 flex-1 rounded-xl bg-white/10 px-2.5 py-1.5">
+                  <Text className="text-[10px] font-medium tracking-wide text-white/65">{r.label}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit className="text-[13px] font-semibold text-white">
+                    {money(r.value)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
         {/* "% left" on the left, Details at the end of the same line */}
         <View className="mt-2.5 flex-row items-center justify-between gap-3 pt-1">
           {leftShare !== null && !loading ? (

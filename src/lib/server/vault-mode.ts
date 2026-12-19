@@ -35,6 +35,7 @@ export const WIPED_BUDGET = { amount: 0, note: null } as const;
 export const WIPED_EMI = { name: "", amount: 0, note: null, sourceType: "CASH", bankName: null } as const;
 export const WIPED_PARTY = { name: "", phone: null, note: null } as const;
 export const WIPED_PARTY_ENTRY = { amount: 0, note: null } as const;
+export const WIPED_SAVING = { name: "", target: null, monthly: null, note: null } as const;
 
 /** Old browser tabs (from before encryption was turned on) still send plain values. */
 export const needsEncryptedWrite = () =>
@@ -70,6 +71,11 @@ const LABELS: Record<string, string> = {
   "party.entry-create": "Added a Credit Book entry",
   "party.entry-update": "Edited a Credit Book entry",
   "party.entry-delete": "Deleted a Credit Book entry",
+  "saving.create": "Started a Savings",
+  "saving.update": "Edited a Savings",
+  "saving.delete": "Deleted a Savings",
+  "saving.move": "Moved money into or out of Savings",
+  "saving.import": "Moved the old Savings expenses into Savings",
   "data.export": "Exported expenses",
   "data.restore": "Restored a data file (replaced all data)",
   "data.merge": "Imported a data file",
@@ -81,4 +87,4 @@ export function sealedSummary(action: string, extra?: string) {
 }
 
 /** Areas whose old audit lines held names and amounts (scrubbed when encryption is turned on). */
-export const SEALED_AUDIT_AREAS = ["expense", "category", "cash", "budget", "emi", "party"];
+export const SEALED_AUDIT_AREAS = ["expense", "category", "cash", "budget", "emi", "party", "saving"];

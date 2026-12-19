@@ -6,8 +6,9 @@ import { AlertTriangle, ArrowDown, ArrowUp, Banknote, CalendarClock, Plus, Walle
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { CountUp } from "@/components/shared/count-up";
-import { useCash, useExpensePoints } from "@/hooks/use-data";
-import { useFormat } from "@/hooks/use-settings";
+import { useCash, useExpensePoints, useSavings } from "@/hooks/use-data";
+import { useFormat, useSettings } from "@/hooks/use-settings";
+import { perDayAfterSavings, savingsSummary } from "@/lib/savings";
 import {
   activeCashWindow,
   cashBalanceSeries,
@@ -216,6 +217,29 @@ export function CashInHandCard({
             className="h-12 w-24 shrink-0 xs:w-28 sm:h-12 sm:w-36"
           />
         </div>
+        {/* Where the period's money went: a thin bar and the three amounts */}
+        {position.state === "active" && !loading && (
+          <div className="mt-1.5">
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/20" aria-hidden>
+              <div
+                className="h-full rounded-full transition-[width] duration-700 ease-out"
+                style={{ width: `${Math.min(100, Math.round(position.spentShare * 100))}%`, backgroundColor: toneColor }}
+              />
+            </div>
+            <dl className="mt-2.5 grid grid-cols-3 gap-2 text-white">
+              {[
+                { label: "Added", value: position.added },
+                { label: "Spent", value: position.spent },
+                { label: "Saved", value: position.saved },
+              ].map((r) => (
+                <div key={r.label} className="min-w-0 rounded-xl bg-white/10 px-2.5 py-1.5 backdrop-blur-sm">
+                  <dt className="text-[10px] font-medium uppercase tracking-wide text-white/65">{r.label}</dt>
+                  <dd className="tabular truncate text-[13px] font-semibold sm:text-sm">{money(r.value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
         {/* "% left" on the left, Details at the end of the same line */}
         <div className="mt-auto flex items-center justify-between gap-3 pt-2.5">
           {leftShare !== null && !loading ? (
@@ -300,6 +324,7 @@ export function CashInHandCard({
         </span>
         <span className="text-xs text-muted-foreground sm:text-[13px]">
           left of {money(p.added)} · {money(p.spent)} spent
+          {p.saved > 0 ? ` · ${money(p.saved)} saved` : ""}
         </span>
       </div>
       <div
@@ -472,6 +497,12 @@ export function CashAmountCard({
                     {money(p.spent)}
                   </span>{" "}
                   spent
+                  {p.saved > 0 && (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-success">{money(p.saved)}</span> saved
+                    </>
+                  )}
                 </span>
                 <span>
                   {Math.round(p.spentShare * 100)}% of {money(p.added)}
@@ -499,7 +530,8 @@ export function CashPeriodCard({
   const p = position.state === "active" ? position : null;
   const upcoming = position.state === "inactive" ? position.upcoming : null;
   const lastEnded = position.state === "inactive" ? position.lastEnded : null;
-  const perDay = p && p.daysLeft > 0 ? p.cashInHand / p.daysLeft : 0;
+  const hold = useSavingsHold();
+  const perDay = p && p.daysLeft > 0 ? perDayAfterSavings(p.cashInHand, p.daysLeft, hold) : 0;
 
   return (
     <Card className={cn("flex flex-col p-4 sm:p-5", className)}>
@@ -568,9 +600,26 @@ export function CashPeriodCard({
                 </dd>
               </div>
             </dl>
+            {(p.saved > 0 || hold > 0) && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                {p.saved > 0 ? `${money(p.saved)} put into Savings this period. ` : ""}
+                {hold > 0 ? `${money(hold)} still to save this month is kept out of the daily amount.` : ""}
+              </p>
+            )}
           </>
         )}
       </div>
     </Card>
   );
+}
+
+/** Still to put into Savings this month, when that is kept out of daily spending (Budgets › Savings); else 0. */
+export function useSavingsHold(): number {
+  const { data: savings } = useSavings();
+  const { data: cash } = useCash();
+  const settings = useSettings();
+  return useMemo(() => {
+    if (!settings.dashboard.holdSavings || !savings?.length) return 0;
+    return savingsSummary(savings, cash ?? [], todayKey()).monthLeft;
+  }, [savings, cash, settings.dashboard.holdSavings]);
 }

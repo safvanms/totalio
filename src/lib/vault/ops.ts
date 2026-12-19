@@ -6,11 +6,14 @@
  */
 import { api, ApiRequestError } from "@/lib/api-client";
 import { bankChangeSchema, budgetInputSchema, cashInputSchema, cashTransferSchema, categoryInputSchema, categoryUpdateSchema, emiInputSchema, emiPaySchema, expenseInputSchema, loanInputSchema, partyEntryInputSchema, partyInputSchema } from "@/lib/validation";
-import type { EmiInput, EmiPayInput, PartyEntryInput, PartyInput } from "@/lib/validation";
+import type { EmiInput, EmiPayInput, PartyEntryInput, PartyInput, SavingInput, SavingMoveInput } from "@/lib/validation";
+import { savingInputSchema, savingMoveSchema } from "@/lib/validation";
+import { savedIn, savingRowAmount, savingRowTitle } from "@/lib/savings";
+import { formatMoney } from "@/lib/money";
 import { emiExpenseTitle } from "@/lib/emi";
 import { periodEndFor } from "@/lib/cash";
 import type { BankChangeInput, BudgetInput, CashInput, CashTransferInput, CategoryInput, ExpenseInput, LoanInput } from "@/lib/validation";
-import type { Budget, CashEntry, Category, Emi, Expense, LoanEntry, Party } from "@/lib/types";
+import type { Budget, CashEntry, Category, Emi, Expense, LoanEntry, Party, Saving } from "@/lib/types";
 import { evaluateFormula, resolveAll, type FormulaToken } from "@/lib/formula";
 import { normalizeSource, planBankChange, sourceKey, sourceLabel, type BankChange } from "@/lib/sources";
 import { requireKey } from "@/stores/vault-store";
@@ -31,6 +34,8 @@ import {
   sealEmi,
   sealParty,
   sealPartyEntry,
+  savingSecret,
+  sealSaving,
   type PlainData,
 } from "./records";
 import { categoriesWithTotals } from "./local";
@@ -307,4 +312,44 @@ export async function addPartyEntry(data: PlainData, party: Pick<Party, "id" | "
     if (expenseId) await api("/api/expenses", { method: "DELETE", json: { ids: [expenseId] } }).catch(() => {});
     throw e;
   }
+}
+
+/* Savings --------------------------------------------------------------- */
+
+export async function saveSaving({ id, ...input }: SavingInput & { id?: string }): Promise<Saving> {
+  const key = requireKey();
+  const v = savingInputSchema.parse(input);
+  const rowId = id ?? newRecordId();
+  const secret = savingSecret({ name: v.name, target: v.target, monthly: v.monthly, note: v.note ?? null });
+  const body = { id: rowId, icon: v.icon, color: v.color, targetDate: v.targetDate, enc: await sealSaving(key, rowId, secret) };
+  const saved = id ? await api<Saving>(`/api/savings/${id}`, { method: "PATCH", json: body }) : await api<Saving>("/api/savings", { method: "POST", json: body });
+  return { ...saved, ...secret };
+}
+
+/** Money into (or out of) a Savings: one sealed money row. The server can't see amounts, so what's in it is checked here. */
+export async function moveSaving(data: PlainData, saving: Pick<Saving, "id" | "name">, input: SavingMoveInput, currency: string): Promise<CashEntry> {
+  const key = requireKey();
+  const v = savingMoveSchema.parse(input);
+  if (v.direction === "OUT") {
+    const inIt = savedIn(data.cash, saving.id);
+    if (Math.round(v.amount * 100) > Math.round(inIt * 100)) throw new ApiRequestError(400, `Only ${formatMoney(inIt, currency)} is in this Savings.`);
+  }
+  const rowId = newRecordId();
+  const secret = { title: savingRowTitle(v.direction, saving.name), amount: savingRowAmount(v.direction, v.amount), note: v.note ?? null, ...normalizeSource(v.sourceType, v.bankName) };
+  const saved = await api<CashEntry>(`/api/savings/${saving.id}/move`, { method: "POST", json: { id: rowId, date: v.date, enc: await sealCash(key, rowId, secret) } });
+  return { ...saved, ...secret };
+}
+
+/** The old "Savings" category's expenses become money put into this Savings (sealed here), then the category goes. */
+export async function importSavingsCategory(data: PlainData, saving: Pick<Saving, "id" | "name">, categoryId: string): Promise<{ moved: number }> {
+  const key = requireKey();
+  const expenses = data.expenses.filter((e) => e.categoryId === categoryId);
+  const legs = await Promise.all(
+    expenses.map(async (e) => {
+      const id = newRecordId();
+      const secret = { title: savingRowTitle("IN", saving.name), amount: -e.amount, note: e.particular ? e.particular.slice(0, 300) : null, ...normalizeSource(e.sourceType, e.bankName) };
+      return { id, date: e.expenseDate, expenseId: e.id, enc: await sealCash(key, id, secret) };
+    }),
+  );
+  return api<{ moved: number }>(`/api/savings/${saving.id}/import`, { method: "POST", json: { categoryId, legs } });
 }

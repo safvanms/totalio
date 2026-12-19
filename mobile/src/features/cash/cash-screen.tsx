@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Pressable, View, type ScrollView } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Banknote, Crown, Landmark, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react-native";
+import { Banknote, Crown, Landmark, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react-native";
 import { Badge, Button, Card, CardDescription, CardHeader, CardTitle, Icon, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { EmptyState, ErrorState, PageHeader } from "~/components/shared/common";
 import { Screen } from "~/components/layout/screen";
@@ -86,8 +86,12 @@ export function CashScreen() {
 
   const remove = async (e: CashEntry) => {
     const ok = await confirm({
-      title: `Delete "${e.title}"?`,
-      message: `${money(e.amount)} will no longer count towards your balance (${sourceLabel(e)}). Your expenses are not affected.`,
+      title: e.savingId ? "Delete this savings entry?" : `Delete "${e.title}"?`,
+      message: e.savingId
+        ? e.amount < 0
+          ? `${money(-e.amount)} goes back to ${sourceLabel(e)} and out of Savings.`
+          : `${money(e.amount)} goes back into Savings and out of ${sourceLabel(e)}.`
+        : `${money(e.amount)} will no longer count towards your balance (${sourceLabel(e)}). Your expenses are not affected.`,
       confirmLabel: "Delete",
       destructive: true,
     });
@@ -139,6 +143,38 @@ export function CashScreen() {
                   </CardHeader>
                   <View className="border-t border-border">
                     {grouped[g.status].map((e, i) => {
+                      if (e.savingId) {
+                        const into = e.amount < 0;
+                        return (
+                          <Pressable
+                            key={e.id}
+                            onPress={() => setMenu(e)}
+                            accessibilityHint="Opens actions"
+                            className={cn("flex-row items-center gap-3 px-4 py-3 active:bg-muted/40", i > 0 && "border-t border-border", g.status === "ended" && "opacity-75")}
+                          >
+                            <View className="h-9 w-9 items-center justify-center rounded-lg bg-success/10">
+                              <Icon as={PiggyBank} size={16} className="text-success" />
+                            </View>
+                            <View className="min-w-0 flex-1">
+                              <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                                <Text numberOfLines={1} className="shrink text-sm font-medium">
+                                  {e.title}
+                                </Text>
+                                <Badge variant="secondary">Savings</Badge>
+                              </View>
+                              <Text numberOfLines={1} className="text-xs text-muted-foreground">
+                                {into ? "From" : "Into"} {sourceLabel(e)} · {date(e.startDate)}
+                                {e.note ? ` · ${e.note}` : ""}
+                              </Text>
+                            </View>
+                            <Text className={cn("text-sm font-semibold", !into && "text-success")}>
+                              {into ? "−" : "+"}
+                              {money(Math.abs(e.amount))}
+                            </Text>
+                            <Icon as={MoreHorizontal} size={18} className="-mr-1 text-muted-foreground" accessibilityLabel={`Actions for ${e.title}`} />
+                          </Pressable>
+                        );
+                      }
                       const s = styleOf(e);
                       const days = daysInRange(e.startDate, e.endDate);
                       return (
@@ -188,7 +224,9 @@ export function CashScreen() {
         actions={
           menu
             ? [
-                { label: "Edit", icon: Pencil, onPress: () => openCash(menu) },
+                menu.savingId
+                  ? { label: "Open Savings", icon: PiggyBank, onPress: () => router.push("/budgets?section=savings") }
+                  : { label: "Edit", icon: Pencil, onPress: () => openCash(menu) },
                 { label: "Delete", icon: Trash2, destructive: true, onPress: () => remove(menu) },
               ]
             : []

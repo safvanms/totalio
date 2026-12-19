@@ -167,6 +167,7 @@ export const dashboardPrefsSchema = z.object({
     })
     .default({}),
   ),
+  holdSavings: z.boolean().default(true),
 });
 
 export const settingsSchema = z.object({
@@ -318,6 +319,36 @@ export const resetPasswordSchema = z.object({
   token: z.string().min(20, "This reset link is incomplete.").max(200),
   newPassword: newPasswordSchema,
 });
+
+/* Savings ------------------------------------------------------------------ */
+
+const optionalAmount = z
+  .union([amountSchema, z.literal(""), z.null()])
+  .optional()
+  .transform((v) => (typeof v === "number" ? v : null));
+
+export const savingInputSchema = z.object({
+  name: z.string().trim().min(1, "Give it a name, e.g. Emergency fund").max(60, "Keep it under 60 characters"),
+  icon: z.string().refine((v) => ICON_NAMES.includes(v), "Pick an icon").default("piggy-bank"),
+  color: hexColor.default("#008a17"),
+  target: optionalAmount,
+  targetDate: optionalDateKey,
+  monthly: optionalAmount,
+  note: optionalText(300),
+});
+export type SavingInput = z.input<typeof savingInputSchema>;
+export type SavingValues = z.output<typeof savingInputSchema>;
+
+/** Putting money into a Savings ("IN", it leaves the account) or taking it out ("OUT", back into the account). */
+export const savingMoveSchema = z.object({
+  direction: z.enum(["IN", "OUT"]),
+  amount: amountSchema,
+  date: dateKeySchema,
+  sourceType: sourceTypeSchema.optional().default("CASH"),
+  bankName: bankNameSchema,
+  note: optionalText(300),
+});
+export type SavingMoveInput = z.input<typeof savingMoveSchema>;
 
 /* EMIs & monthly bills ------------------------------------------------------ */
 

@@ -15,6 +15,7 @@ const backup: Backup = {
       weekStartsOn: 0,
       showCalculatedOnDashboard: false,
       visibleCharts: { bars: true, donut: true, monthly: false, trend: true, top: true, cumulative: false, heatmap: true },
+      holdSavings: true,
     },
   },
   categories: [

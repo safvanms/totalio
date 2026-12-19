@@ -158,18 +158,6 @@ export function MoneyBookSection({ className }: { className?: string }) {
 
   return (
     <Card role="region" aria-label="Credit Book" id="money-book" className={cn("min-w-0 overflow-hidden", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
-            <BookOpen className="h-5 w-5" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold">Credit Book</h2>
-            <p className="text-xs text-muted-foreground">Who owes you, and who you owe</p>
-          </div>
-        </div>
-      </div>
-
       {/* Who is keeping this book: shown in reminders and on invoices */}
       <CompanyDetails className="px-3 pt-3 sm:px-4 sm:pt-4" />
 

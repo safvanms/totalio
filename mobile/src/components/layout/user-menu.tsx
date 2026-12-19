@@ -2,7 +2,7 @@ import * as React from "react";
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { BookOpen, BookUser, CalendarClock, ChevronRight, FlaskConical, LogOut, Moon, PiggyBank, Settings, Sigma, Sun, SunMoon, type LucideIcon } from "lucide-react-native";
+import { BookOpen, BookUser, CalendarClock, ChevronRight, Coins, FlaskConical, LogOut, Moon, PiggyBank, Settings, Sigma, Sun, SunMoon, type LucideIcon } from "lucide-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "~/lib/utils";
 import { api, errorMessage } from "~/lib/api";
@@ -100,6 +100,7 @@ export function UserMenu() {
               )}
               <Item icon={PiggyBank} label="Budgets" onPress={() => go("/budgets")} />
               <Item icon={CalendarClock} label="EMIs & bills" onPress={() => go("/budgets?section=emis")} />
+              <Item icon={Coins} label="Savings" onPress={() => go("/budgets?section=savings")} />
               <Item icon={BookUser} label="Credit Book" onPress={() => go("/credit-book")} />
               <Item icon={Sigma} label={t.builder} onPress={() => go("/formula-builder")} />
               <Item icon={Settings} label="Settings" onPress={() => go("/settings")} />

@@ -41,6 +41,7 @@ export const toDto = (r: Row): CashEntry => ({
   note: r.note,
   ...normalizeSource(r.sourceType, r.bankName),
   transferId: r.transferId ?? null,
+  savingId: r.savingId ?? null,
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
 });
@@ -84,6 +85,7 @@ async function owned(userId: string, id: string): Promise<CashEntry> {
 
 export async function updateCash(userId: string, id: string, input: unknown): Promise<CashEntry> {
   const before = await owned(userId, id);
+  if (before.savingId) throw badRequest("Money moved to or from Savings can't be edited. Delete it and add it again.");
   if (before.transferId) throw badRequest("A transfer can't be edited. Delete it and make a new one.");
   if (await isEncrypted(userId)) {
     const { id: _ignored, ...rest } = sealedData({ ...(input as object), id });

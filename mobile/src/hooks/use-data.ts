@@ -5,8 +5,8 @@ import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue } from "~/lib/
 import { isOnline } from "~/lib/query-client";
 import { useUiStore } from "~/stores/ui-store";
 import { emiInputSchema, partyInputSchema } from "@/lib/validation";
-import type { BankChangeInput, BusinessProfileInput, BudgetInput, CashInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput, Backup } from "@/lib/validation";
-import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Settings } from "@/lib/types";
+import type { BankChangeInput, BusinessProfileInput, BudgetInput, CashInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput, SavingInput, SavingMoveInput, Backup } from "@/lib/validation";
+import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Saving, Settings } from "@/lib/types";
 import { normalizeSource } from "@/lib/sources";
 import { roundMoney } from "@/lib/money";
 
@@ -127,6 +127,7 @@ export const keys = {
   emis: ["emis"] as const,
   parties: ["parties"] as const,
   businessProfile: ["business-profile"] as const,
+  savings: ["savings"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -727,3 +728,68 @@ export function useDeletePartyEntry() {
 
 export const fetchBackup = () => api<Backup>("/api/backup", { timeoutMs: 90_000 });
 export const fetchExpenseRows = (q: ExpenseQuery) => api<Expense[]>(`/api/expenses/export${expenseQueryString(q)}`, { timeoutMs: 90_000 });
+
+/* Savings (every plan) ------------------------------------------------- */
+
+export function useSavings() {
+  return useQuery({ queryKey: keys.savings, queryFn: () => api<Saving[]>("/api/savings") });
+}
+
+export function useSaveSaving() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: SavingInput & { id?: string }) => {
+      needOnline("save this");
+      return id ? api<Saving>(`/api/savings/${id}`, { method: "PATCH", json: input }) : api<Saving>("/api/savings", { method: "POST", json: input });
+    },
+    onSuccess: (saved) => {
+      qc.setQueryData<Saving[]>(keys.savings, (list) => (list ? [...list.filter((s) => s.id !== saved.id), saved] : [saved]));
+      void qc.invalidateQueries({ queryKey: keys.savings });
+    },
+  });
+}
+
+/** Deleting a Savings also removes its money rows, so the money is back in its accounts. */
+export function useDeleteSaving() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => {
+      needOnline("delete this");
+      return api(`/api/savings/${id}`, { method: "DELETE" }).then(() => id);
+    },
+    onSuccess: (id) => {
+      qc.setQueryData<Saving[]>(keys.savings, (list) => list?.filter((s) => s.id !== id));
+      qc.setQueryData<CashEntry[]>(keys.cash, (list) => list?.filter((c) => c.savingId !== id));
+      void Promise.all([qc.invalidateQueries({ queryKey: keys.savings }), qc.invalidateQueries({ queryKey: keys.cash })]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+/** Put money into a Savings, or take it out (one money row). */
+export function useMoveSaving() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ saving, input }: { saving: Saving; input: SavingMoveInput }) => {
+      needOnline("move money");
+      return api<CashEntry>(`/api/savings/${saving.id}/move`, { method: "POST", json: input });
+    },
+    onSuccess: (row) => {
+      qc.setQueryData<CashEntry[]>(keys.cash, (list) => (list ? [row, ...list.filter((c) => c.id !== row.id)] : list));
+      void qc.invalidateQueries({ queryKey: keys.cash });
+    },
+  });
+}
+
+/** The old "Savings" category: its expenses become money put into this Savings, and the category is deleted. */
+export function useImportSavingsCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ saving, categoryId }: { saving: Saving; categoryId: string }) => {
+      needOnline("move these entries");
+      return api<{ moved: number }>(`/api/savings/${saving.id}/import`, { method: "POST", json: { categoryId } });
+    },
+    // Expenses, categories, budgets and money all change.
+    onSuccess: () => void qc.invalidateQueries(),
+  });
+}

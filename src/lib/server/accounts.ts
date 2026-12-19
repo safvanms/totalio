@@ -8,12 +8,14 @@ import { audit, quote } from "./audit";
 import { assertSignInsOpen } from "./site-controls";
 import { changePasswordSchema, deleteAccountSchema, loginSchema, nameSchema, signupSchema } from "@/lib/validation";
 
-/** Given to every new account (not demo accounts, which load the sample data). Users can rename or delete them. */
+/**
+ * Given to every new account (not demo accounts, which load the sample data). Users can rename or delete them.
+ * There is no "Savings" category: saving isn't spending, so it has its own place (Budgets › Savings).
+ */
 const STARTER_CATEGORIES = [
   { code: "C1", name: "Electricity", icon: "zap", color: "#f2a600", description: "Electricity bills" },
   { code: "C2", name: "Food and Drinks", icon: "utensils", color: "#ee7fac", description: "Groceries, restaurants and snacks" },
   { code: "C3", name: "Shopping", icon: "shopping-bag", color: "#257de0", description: "Clothes, gadgets and other purchases" },
-  { code: "C4", name: "Savings", icon: "piggy-bank", color: "#008a17", description: "Money set aside for savings" },
 ];
 
 const MAX_FAILED = 5;

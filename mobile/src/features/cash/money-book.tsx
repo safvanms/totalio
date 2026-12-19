@@ -145,16 +145,6 @@ export function MoneyBookSection({ className }: { className?: string }) {
 
   return (
     <Card accessibilityLabel="Credit Book" className={cn("overflow-hidden", className)}>
-      <View className="flex-row items-center gap-3 border-b border-border p-4">
-        <View className="h-10 w-10 items-center justify-center rounded-full bg-primary">
-          <Icon as={BookOpen} size={20} className="text-primary-foreground" />
-        </View>
-        <View className="min-w-0 flex-1">
-          <CardTitle>Credit Book</CardTitle>
-          <CardDescription className="mt-0.5">Who owes you, and who you owe</CardDescription>
-        </View>
-      </View>
-
       {/* Who is keeping this book: shown in reminders and on invoices */}
       <CompanyDetails className="px-3 pt-3" />
 

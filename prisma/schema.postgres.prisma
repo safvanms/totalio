@@ -68,6 +68,7 @@ model User {
   emiPayments    EmiPayment[]
   parties        Party[]
   partyEntries   PartyEntry[]
+  savings        Saving[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -280,6 +281,10 @@ model CashEntry {
   /// Set on both halves of a transfer between accounts (contra entry), with the same value on each.
   /// The half the money leaves has a negative amount, the half it arrives in a positive one, so the pair adds up to 0.
   transferId String?
+  /// Money put into (negative amount) or taken out of (positive) a Savings. Such a row also has its own transferId,
+  /// so it moves money without being income or spending.
+  savingId   String?
+  saving     Saving?  @relation(fields: [savingId], references: [id], onDelete: Cascade)
   /// End-to-end encrypted title, amount, note and money source (Totalio Business). When set, the plain columns above hold placeholders
   /// and only the account owner's browser can read the real values. Null = stored in plain text.
   enc        String?
@@ -291,6 +296,7 @@ model CashEntry {
   @@index([userId, startDate])
   @@index([userId, endDate])
   @@index([userId, transferId])
+  @@index([savingId])
 }
 
 /// A Google / Apple identity linked to a user (one per provider identity).
@@ -684,4 +690,30 @@ model PartyEntry {
 
   @@index([userId, partyId])
   @@index([partyId, date])
+}
+
+/// A Savings (e.g. Emergency fund): money set aside, not spent. What is in it is the sum of its money rows
+/// (CashEntry.savingId): putting money in is a negative row on the account it leaves, taking it out a positive one.
+model Saving {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  icon       String    @default("piggy-bank")
+  color      String    @default("#008a17")
+  /// Amount to reach (major units); null = no target
+  target     Float?
+  /// Reach the target by this day (UTC midnight); null = no date
+  targetDate DateTime?
+  /// Put this much in every month (major units); null = worked out from the target and date
+  monthly    Float?
+  note       String?
+  /// End-to-end encrypted name, target, monthly amount and note (Totalio Business). When set, the plain columns above hold placeholders.
+  enc        String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  cash CashEntry[]
+
+  @@index([userId])
 }

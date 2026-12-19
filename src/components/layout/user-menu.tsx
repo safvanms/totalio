@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookOpen, BookUser, CalendarClock, ChevronRight, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
+import { BookOpen, BookUser, CalendarClock, ChevronRight, Coins, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -91,6 +91,11 @@ export function UserMenu() {
         <DropdownMenuItem asChild>
           <Link href="/budgets#emis" onClick={tap("/budgets")}>
             <CalendarClock /> EMIs &amp; bills
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/budgets#savings" onClick={tap("/budgets")}>
+            <Coins /> Savings
           </Link>
         </DropdownMenuItem>
         {/* Phones only: the Credit Book page (the sidebar has it on larger screens). Others see the upgrade there. */}
