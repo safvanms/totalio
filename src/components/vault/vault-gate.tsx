@@ -104,7 +104,7 @@ export function VaultGate({ children }: { children: React.ReactNode }) {
  */
 function Busy({ label }: { label: string }) {
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sm text-muted-foreground" role="status">
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background text-sm text-muted-foreground" role="status">
       {/* eslint-disable-next-line @next/next/no-img-element -- a static animated SVG; <img> keeps its own CSS animation */}
       <img src="/brand/loader.svg" width={576} height={576} alt="" aria-hidden draggable={false} className="h-[40.5px] w-[40.5px] select-none" />
       {label}
