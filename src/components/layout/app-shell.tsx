@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Banknote, BarChart3, BookUser, ChevronsLeft, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
+import { Banknote, BarChart3, BookUser, ChevronsLeft, Ellipsis, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -48,8 +48,8 @@ function navLabel(n: NavItem, t: Terms, short = false): string {
   return short ? (n.short ?? n.label) : n.label;
 }
 
-/** Phones/tablets: five tabs (Settings and Formula Builder live in the profile menu). */
-const TABS = ["/dashboard", "/cash", "/expenses", "/categories", "/reports"].map((h) => NAV.find((n) => n.href === h)!);
+/** Phones/tablets: four tabs, then "More" (/more) for everything else. */
+const TABS = ["/dashboard", "/cash", "/expenses", "/categories"].map((h) => NAV.find((n) => n.href === h)!);
 
 /**
  * Loads every page of the app in the background once the current page is idle,
@@ -59,7 +59,7 @@ const TABS = ["/dashboard", "/cash", "/expenses", "/categories", "/reports"].map
 function PrefetchRoutes() {
   const router = useRouter();
   useEffect(() => {
-    const run = () => NAV.forEach((n) => router.prefetch(n.href));
+    const run = () => [...NAV.map((n) => n.href), "/more"].forEach((h) => router.prefetch(h));
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
     const first = w.requestIdleCallback ? w.requestIdleCallback(run) : window.setTimeout(run, 1200);
     const again = window.setInterval(run, 150_000);
@@ -223,16 +223,35 @@ function CompactBarWatcher() {
   return null;
 }
 
+/** The frosted "liquid glass" surface shared by the tab pill and the More button. */
+const BAR_GLASS = cn(
+  "border-white/60 bg-white/40 backdrop-blur-xl backdrop-saturate-[1.8]",
+  "shadow-[0_16px_40px_-14px_rgba(15,23,42,0.35),0_2px_6px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(255,255,255,0.35)]",
+  "dark:border-white/[0.09] dark:bg-[hsl(228_20%_14%/0.42)]",
+  "dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(255,255,255,0.04)]",
+);
+/** The glass lens that marks the active tab. */
+const LENS = cn(
+  "bg-white/70 ring-1 ring-black/[0.04] shadow-[0_4px_14px_-4px_rgba(79,70,229,0.35),inset_0_1px_0_rgba(255,255,255,1),inset_0_-1px_0_rgba(15,23,42,0.04)]",
+  "dark:bg-white/[0.11] dark:ring-white/10 dark:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.16)]",
+);
+
 /**
- * Phones/tablets: floating "liquid glass" tab bar. A glass lens slides to the
- * active tab; labels tuck away while scrolling down.
+ * Phones/tablets: floating "liquid glass" tab bar in two parts: a pill with the four main tabs (a glass
+ * lens slides to the active one) and a round More button on its own. Labels tuck away while scrolling down.
+ * Every page that isn't one of the four tabs (Reports, Budgets, Settings…) counts as More.
  */
 function BottomBar() {
   const compact = useNavStore((s) => s.compact);
   const isActive = useActive();
   const tap = useTap();
   const index = TABS.findIndex((t) => isActive(t.href));
+  const moreActive = index < 0;
   const terms = useTerms();
+  const label = cn(
+    "max-w-full truncate px-0.5 text-[10px] font-semibold leading-none tracking-tight transition-all duration-300",
+    compact ? "mt-0 h-0 opacity-0" : "mt-1 h-3 opacity-100",
+  );
   return (
     <>
       {/* Soft fade so content doesn't clash with the floating bar */}
@@ -244,61 +263,62 @@ function BottomBar() {
         aria-label="Main"
         className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:hidden"
       >
-        <div
-          className={cn(
-            "pointer-events-auto relative mx-auto rounded-full border p-1 transition-[max-width,padding] duration-300 ease-out",
-            // glass
-            "border-white/60 bg-white/40 backdrop-blur-xl backdrop-saturate-[1.8]",
-            "shadow-[0_16px_40px_-14px_rgba(15,23,42,0.35),0_2px_6px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(255,255,255,0.35)]",
-            "dark:border-white/[0.09] dark:bg-[hsl(228_20%_14%/0.42)]",
-            "dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(255,255,255,0.04)]",
-            compact ? "max-w-[19rem]" : "max-w-md",
-          )}
-        >
-          <div className="relative grid grid-cols-5">
-            {/* Sliding glass lens behind the active tab */}
-            {index >= 0 && (
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute inset-y-0 left-0 w-1/5 rounded-full transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]",
-                  "bg-white/70 ring-1 ring-black/[0.04] shadow-[0_4px_14px_-4px_rgba(79,70,229,0.35),inset_0_1px_0_rgba(255,255,255,1),inset_0_-1px_0_rgba(15,23,42,0.04)]",
-                  "dark:bg-white/[0.11] dark:ring-white/10 dark:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.16)]",
-                )}
-                style={{ transform: `translateX(${index * 100}%)` }}
-              />
-            )}
-            {TABS.map((item) => {
-              const { href, icon: Icon } = item;
-              const label = navLabel(item, terms);
-              const short = navLabel(item, terms, true);
-              const active = isActive(href);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={tap(href)}
-                  aria-current={active ? "page" : undefined}
-                  aria-label={label}
-                  className={cn(
-                    "relative z-10 flex flex-col items-center justify-center rounded-full transition-[height,color,transform] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-90",
-                    compact ? "h-11" : "h-[3.25rem]",
-                    active ? "text-primary" : "text-foreground/60 hover:text-foreground/80",
-                  )}
-                >
-                  <Icon className={cn("h-[22px] w-[22px] transition-transform duration-300", active && "scale-105")} strokeWidth={active ? 2.25 : 1.9} />
-                  <span
+        <div className={cn("mx-auto flex items-center gap-2.5 transition-[max-width] duration-300 ease-out", compact ? "max-w-[19rem]" : "max-w-md")}>
+          <div className={cn("pointer-events-auto relative min-w-0 flex-1 rounded-full border p-1", BAR_GLASS)}>
+            <div className="relative grid grid-cols-4">
+              {/* Sliding glass lens behind the active tab */}
+              {index >= 0 && (
+                <span
+                  aria-hidden
+                  className={cn("absolute inset-y-0 left-0 w-1/4 rounded-full transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]", LENS)}
+                  style={{ transform: `translateX(${index * 100}%)` }}
+                />
+              )}
+              {TABS.map((item) => {
+                const { href, icon: Icon } = item;
+                const active = isActive(href);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={tap(href)}
+                    aria-current={active ? "page" : undefined}
+                    aria-label={navLabel(item, terms)}
                     className={cn(
-                      "max-w-full truncate px-0.5 text-[10px] font-semibold leading-none tracking-tight transition-all duration-300",
-                      compact ? "mt-0 h-0 opacity-0" : "mt-1 h-3 opacity-100",
+                      "relative z-10 flex flex-col items-center justify-center rounded-full transition-[height,color,transform] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-90",
+                      compact ? "h-11" : "h-[3.25rem]",
+                      active ? "text-primary" : "text-foreground/60 hover:text-foreground/80",
                     )}
                   >
-                    {short}
-                  </span>
-                </Link>
-              );
-            })}
+                    <Icon className={cn("h-[22px] w-[22px] transition-transform duration-300", active && "scale-105")} strokeWidth={active ? 2.25 : 1.9} />
+                    <span className={label}>{navLabel(item, terms, true)}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
+          {/* More: its own round glass button */}
+          <Link
+            href="/more"
+            onClick={tap("/more")}
+            aria-current={moreActive ? "page" : undefined}
+            aria-label="More"
+            className={cn(
+              "pointer-events-auto relative flex shrink-0 items-center justify-center rounded-full border p-1 transition-[height,width,transform] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-90",
+              BAR_GLASS,
+              compact ? "h-[3.25rem] w-[3.25rem]" : "h-[3.75rem] w-[3.75rem]",
+            )}
+          >
+            <span
+              className={cn(
+                "flex h-full w-full flex-col items-center justify-center rounded-full transition-colors duration-300",
+                moreActive ? cn(LENS, "text-primary") : "text-foreground/60 hover:text-foreground/80",
+              )}
+            >
+              <Ellipsis className="h-[22px] w-[22px]" strokeWidth={moreActive ? 2.6 : 2.2} />
+              <span className={label}>More</span>
+            </span>
+          </Link>
         </div>
       </nav>
     </>
@@ -327,8 +347,8 @@ function AddFab() {
     const id = window.setTimeout(() => setExpanded(false), 2000);
     return () => window.clearTimeout(id);
   }, [expanded, loading]);
-  // The formula builder has its own sticky save bar there; the Credit Book has its own add buttons.
-  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book")) return null;
+  // The formula builder has its own sticky save bar there; the Credit Book has its own add buttons; More is a menu.
+  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book") || pathname === "/more") return null;
   const action = pathname.startsWith("/cash")
     ? { label: "Add Money", run: () => openCash() }
     : pathname === "/categories"
@@ -484,7 +504,7 @@ export function AppShell({ children, notices = [] }: { children: React.ReactNode
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{planLocked && plan ? <Paywall plan={plan} /> : <VaultGate>
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 overflow-x-clip px-4 pb-40 pt-5 sm:px-6 sm:pt-6 md:pb-16 lg:px-8 lg:pt-8">{planLocked && plan ? <Paywall plan={plan} /> : <VaultGate>
             <AppPage>{children}</AppPage>
           </VaultGate>}</main>
       </div>

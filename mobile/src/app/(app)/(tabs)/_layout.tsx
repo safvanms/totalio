@@ -10,7 +10,10 @@ import { useCategories } from "~/hooks/use-data";
 import { useTerms } from "~/hooks/use-terms";
 import { useUiStore } from "~/stores/ui-store";
 
-/** The five tabs (Dashboard, Account, Expenses, Categories, Reports), header and floating +, as on the website's phone layout. */
+/**
+ * The tabs, header and floating +, as on the website's phone layout: the bar shows Dashboard, Account,
+ * Expenses and Categories, and a separate More button; Reports is reached from More.
+ */
 export default function TabsLayout() {
   const segments = useSegments();
   // The tab is the segment after (tabs): Expenses > History still counts as the Expenses tab.
@@ -37,8 +40,10 @@ export default function TabsLayout() {
         <Tabs.Screen name="expenses" />
         <Tabs.Screen name="categories" />
         <Tabs.Screen name="reports" />
+        <Tabs.Screen name="more" />
       </Tabs>
-      <AddFab tab={tab} label={action.label} onPress={action.run} disabled={isPending} />
+      {/* More is a menu: nothing to add there */}
+      {tab !== "more" && <AddFab tab={tab} label={action.label} onPress={action.run} disabled={isPending} />}
     </View>
   );
 }

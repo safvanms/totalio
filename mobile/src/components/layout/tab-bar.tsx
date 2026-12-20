@@ -1,31 +1,30 @@
 import * as React from "react";
-import { Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { BlurView } from "expo-blur";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import Animated, { useAnimatedStyle, withSpring, withTiming } from "react-native-reanimated";
-import { Banknote, BarChart3, LayoutDashboard, Plus, Receipt, Shapes, type LucideIcon } from "lucide-react-native";
+import { Banknote, Ellipsis, LayoutDashboard, Plus, Receipt, Shapes, type LucideIcon } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { useTheme } from "~/lib/theme";
 import { useUiStore } from "~/stores/ui-store";
 import { useTerms } from "~/hooks/use-terms";
-import { Icon, Text } from "~/components/ui";
+import { Glass, Icon, LIQUID_GLASS, Text } from "~/components/ui";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 
 /*
- * The website's phone navigation (components/layout/app-shell.tsx → BottomBar):
- * a floating "liquid glass" bar with five tabs and a glass lens that slides to
- * the active one; labels tuck away while scrolling down.
+ * The website's phone navigation (components/layout/app-shell.tsx → BottomBar), in two parts: a floating
+ * "liquid glass" pill with the four main tabs (a lens slides to the active one) and a round More button
+ * on its own. On iOS 26+ both are the system Liquid Glass. Labels tuck away while scrolling down.
  */
 export const TABS: { name: string; label: string; icon: LucideIcon }[] = [
   { name: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { name: "cash", label: "Account", icon: Banknote },
   { name: "expenses", label: "Expenses", icon: Receipt },
   { name: "categories", label: "Categories", icon: Shapes },
-  { name: "reports", label: "Reports", icon: BarChart3 },
 ];
-
+/** Tab routes reached from More (not in the pill): they light up the More button. */
+const MORE = "more";
 
 export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -33,60 +32,83 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
   const compact = useUiStore((s) => s.compactBar);
   const terms = useTerms();
   const { width: screen } = useWindowDimensions();
-  const barWidth = Math.min(screen - 32, compact ? 304 : 448);
-  const cell = (barWidth - 8) / TABS.length;
-  const active = TABS.findIndex((t) => t.name === state.routes[state.index]?.name);
+  const total = Math.min(screen - 32, compact ? 304 : 448);
+  const round = compact ? 52 : 60;
+  const gap = 10;
+  const pill = total - round - gap;
+  const cell = (pill - 8) / TABS.length;
+  const current = state.routes[state.index]?.name;
+  const active = TABS.findIndex((t) => t.name === current);
+  const moreOn = active < 0;
 
   const lens = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(Math.max(0, active) * cell, { damping: 16, stiffness: 180, mass: 0.9 }) }], width: cell }), [active, cell]);
-  const box = useAnimatedStyle(() => ({ width: withTiming(barWidth, { duration: 300 }) }), [barWidth]);
+  const pillBox = useAnimatedStyle(() => ({ width: withTiming(pill, { duration: 300 }) }), [pill]);
+  const roundBox = useAnimatedStyle(() => ({ width: withTiming(round, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [round]);
+  // The system glass draws its own depth; the fallback needs a shadow to float.
+  const shadow = LIQUID_GLASS ? null : { shadowColor: "#0f172a", shadowOpacity: dark ? 0.85 : 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 14 }, elevation: 12 };
+  const lensClass = dark ? "bg-white/10" : "bg-white/80";
+
+  const go = (name: string) => {
+    const route = state.routes.find((r) => r.name === name);
+    if (!route) return;
+    void Haptics.selectionAsync().catch(() => {});
+    const e = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+    if (current !== name && !e.defaultPrevented) navigateToTab(route.key);
+  };
+  const tint = (on: boolean) => (on ? "text-primary" : "text-foreground/60");
 
   return (
     <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
       <LinearGradient pointerEvents="none" colors={["transparent", dark ? "rgba(11,13,20,0.55)" : "rgba(248,249,252,0.7)"]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 96 }} />
-      <View pointerEvents="box-none" className="items-center px-4" style={{ paddingBottom: Math.max(12, insets.bottom) }}>
-        <Animated.View
-          style={[box, { borderRadius: 999, shadowColor: "#0f172a", shadowOpacity: dark ? 0.85 : 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 14 }, elevation: 12 }]}
-          className={cn("overflow-hidden border p-1", dark ? "border-white/10" : "border-white/60")}
-        >
-          <BlurView intensity={Platform.OS === "ios" ? 60 : 90} tint={dark ? "systemThinMaterialDark" : "systemThinMaterialLight"} style={{ position: "absolute", inset: 0 }} />
-          <View className={cn("absolute inset-0", dark ? "bg-[#1c1f2e]/40" : "bg-white/40")} />
-          <View className="flex-row">
-            {active >= 0 && (
-              <Animated.View
-                pointerEvents="none"
-                style={[lens, { position: "absolute", top: 0, bottom: 0, left: 0, borderRadius: 999 }]}
-                className={dark ? "bg-white/10" : "bg-white/80"}
-              />
-            )}
-            {TABS.map((t, i) => {
-              const route = state.routes.find((r) => r.name === t.name);
-              const on = i === active;
-              const label = t.name === "categories" ? terms.Categories : t.label;
-              return (
-                <Pressable
-                  key={t.name}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={label}
-                  onPress={() => {
-                    if (!route) return;
-                    void Haptics.selectionAsync().catch(() => {});
-                    const e = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-                    if (!on && !e.defaultPrevented) navigateToTab(route.key);
-                  }}
-                  className={cn("items-center justify-center rounded-full active:scale-90", compact ? "h-11" : "h-[52px]")}
-                  style={{ width: cell }}
-                >
-                  <Icon as={t.icon} size={22} strokeWidth={on ? 2.25 : 1.9} className={on ? "text-primary" : "text-foreground/60"} />
-                  {!compact && (
-                    <Text numberOfLines={1} className={cn("mt-1 px-0.5 text-[10px] font-semibold leading-none tracking-tight", on ? "text-primary" : "text-foreground/60")}>
-                      {label}
-                    </Text>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
+      <View pointerEvents="box-none" className="flex-row items-center justify-center px-4" style={{ paddingBottom: Math.max(12, insets.bottom), gap }}>
+        <Animated.View style={[pillBox, { borderRadius: 999 }, shadow]}>
+          <Glass radius={999} blur interactive>
+            <View className="flex-row p-1">
+              {active >= 0 && (
+                <Animated.View pointerEvents="none" style={[lens, { position: "absolute", top: 4, bottom: 4, left: 4, borderRadius: 999 }]} className={lensClass} />
+              )}
+              {TABS.map((t, i) => {
+                const on = i === active;
+                const label = t.name === "categories" ? terms.Categories : t.label;
+                return (
+                  <Pressable
+                    key={t.name}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={label}
+                    onPress={() => go(t.name)}
+                    className={cn("items-center justify-center rounded-full active:scale-90", compact ? "h-11" : "h-[52px]")}
+                    style={{ width: cell }}
+                  >
+                    <Icon as={t.icon} size={22} strokeWidth={on ? 2.25 : 1.9} className={tint(on)} />
+                    {!compact && (
+                      <Text numberOfLines={1} className={cn("mt-1 px-0.5 text-[10px] font-semibold leading-none tracking-tight", tint(on))}>
+                        {label}
+                      </Text>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Glass>
+        </Animated.View>
+
+        {/* More: its own round glass button */}
+        <Animated.View style={[roundBox, { borderRadius: 999 }, shadow]}>
+          <Glass radius={999} blur interactive className="flex-1">
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: moreOn }}
+              accessibilityLabel="More"
+              onPress={() => go(MORE)}
+              className="flex-1 items-center justify-center p-1 active:scale-90"
+            >
+              <View className={cn("h-full w-full items-center justify-center rounded-full", moreOn && lensClass)}>
+                <Icon as={Ellipsis} size={22} strokeWidth={moreOn ? 2.6 : 2.2} className={tint(moreOn)} />
+                {!compact && <Text className={cn("mt-1 text-[10px] font-semibold leading-none tracking-tight", tint(moreOn))}>More</Text>}
+              </View>
+            </Pressable>
+          </Glass>
         </Animated.View>
       </View>
     </View>

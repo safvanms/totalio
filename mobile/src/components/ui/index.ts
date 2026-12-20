@@ -8,3 +8,4 @@ export { Dialog } from "./dialog";
 export { Select, type SelectOption } from "./select";
 export { toast, Toaster } from "./toast";
 export { confirm } from "./confirm";
+export { Glass, LIQUID_GLASS } from "./glass";
