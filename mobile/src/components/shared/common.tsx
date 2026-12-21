@@ -2,6 +2,7 @@ import * as React from "react";
 import { View } from "react-native";
 import { AlertTriangle, Calculator, Inbox, RefreshCw, type LucideIcon } from "lucide-react-native";
 import { cn } from "~/lib/utils";
+import { API_URL } from "~/lib/config";
 import { Button, Card, Icon, Skeleton, Text } from "~/components/ui";
 import { getCategoryIcon } from "@/lib/constants";
 import type { Category } from "@/lib/types";
@@ -84,15 +85,48 @@ export function EmptyState({ icon = Inbox, title, description, action, className
 }
 
 export function ErrorState({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
+  const message = error instanceof Error ? error.message : "An unexpected error occurred.";
   return (
     <Card className={cn("border-destructive/30", className)}>
       <EmptyState
         icon={AlertTriangle}
         title="Couldn't load this data"
-        description={error instanceof Error ? error.message : "An unexpected error occurred."}
+        description={
+          __DEV__ ? (
+            <View className="items-center">
+              <Text className="mt-1 max-w-sm text-center text-sm text-muted-foreground">{message}</Text>
+              <DevErrorDetails error={error} />
+            </View>
+          ) : (
+            message
+          )
+        }
         action={onRetry ? <Button variant="outline" icon={RefreshCw} onPress={onRetry}>Try again</Button> : undefined}
       />
     </Card>
+  );
+}
+
+/** Dev builds only: what was called, where, and what came back, so a failed load can be diagnosed on the device. */
+function DevErrorDetails({ error }: { error: unknown }) {
+  const e = error as { status?: number; url?: string; name?: string } | null;
+  const status = e?.status === undefined ? null : e.status === 0 ? "no response (server unreachable or timed out)" : `HTTP ${e.status}`;
+  const rows: [string, string][] = [
+    ["Server", API_URL],
+    ...(e?.url ? ([["Request", e.url.replace(API_URL, "") || e.url]] as [string, string][]) : []),
+    ...(status ? ([["Result", status]] as [string, string][]) : []),
+    ...(!status && e?.name ? ([["Error", e.name]] as [string, string][]) : []),
+  ];
+  return (
+    <View className="mt-3 w-full max-w-sm rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2">
+      <Text className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Developer details</Text>
+      {rows.map(([k, v]) => (
+        <View key={k} className="flex-row gap-2">
+          <Text className="w-16 font-mono text-[11px] text-muted-foreground">{k}</Text>
+          <Text selectable className="flex-1 font-mono text-[11px]">{v}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 

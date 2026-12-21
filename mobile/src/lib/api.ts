@@ -14,10 +14,13 @@ import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retrySta
 export class ApiRequestError extends Error {
   status: number;
   details?: unknown;
-  constructor(status: number, message: string, details?: unknown) {
+  /** The request that failed (shown in dev builds on error cards). */
+  url?: string;
+  constructor(status: number, message: string, details?: unknown, url?: string) {
     super(message);
     this.status = status;
     this.details = details;
+    this.url = url;
   }
 }
 
@@ -28,7 +31,8 @@ export function setApiToken(t: string | null) {
 }
 export const getApiToken = () => token;
 
-const TIMEOUT_MS = 30_000;
+// Dev: the local Next.js server compiles each API route on its first call, which can take ~30 s.
+const TIMEOUT_MS = __DEV__ ? 90_000 : 30_000;
 
 export interface ApiInit extends Omit<RequestInit, "body"> {
   json?: unknown;
@@ -51,6 +55,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   const key = write && retry ? (idempotencyKey ?? newIdempotencyKey()) : undefined;
   let timeouts = 0;
   let res: Response;
+  const url = path.startsWith("http") ? path : `${API_URL}${path}`;
   for (let attempt = 0; ; attempt++) {
     const ctrl = new AbortController();
     let timedOut = false;
@@ -63,7 +68,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     // A slow server is waited for twice at most; quick failures get every retry.
     const more = retry && attempt < RETRY_DELAYS.length && !outer?.aborted;
     try {
-      res = await fetch(path.startsWith("http") ? path : `${API_URL}${path}`, {
+      res = await fetch(url, {
         ...rest,
         signal: ctrl.signal,
         headers: {
@@ -77,13 +82,13 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
         body: json !== undefined ? JSON.stringify(json) : rest.body,
       });
     } catch {
-      if (outer?.aborted) throw new ApiRequestError(0, "Cancelled.");
+      if (outer?.aborted) throw new ApiRequestError(0, "Cancelled.", undefined, url);
       if (timedOut) timeouts++;
       if (more && timeouts < 2) {
         await wait(RETRY_DELAYS[attempt]);
         continue;
       }
-      throw new ApiRequestError(0, "Network error. Check your connection and try again.");
+      throw new ApiRequestError(0, "Network error. Check your connection and try again.", undefined, url);
     } finally {
       clearTimeout(timer);
       outer?.removeEventListener?.("abort", onAbort);
@@ -105,7 +110,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     if (res.status === 401 && !quiet401 && !path.startsWith("/api/auth/") && token) emit("session-expired");
     if (res.status === 402) emit("billing");
     const msg = (data as { error?: string } | null)?.error ?? `Request failed (${res.status})`;
-    throw new ApiRequestError(res.status, msg, (data as { details?: unknown } | null)?.details);
+    throw new ApiRequestError(res.status, msg, (data as { details?: unknown } | null)?.details, url);
   }
   return data as T;
 }

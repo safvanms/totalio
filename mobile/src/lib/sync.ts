@@ -48,6 +48,9 @@ TaskManager.defineTask(SYNC_TASK, async () => {
 });
 
 export async function registerBackgroundSync() {
+  // Dev builds: a background wake-up starts React before the screen, and the dev launcher then
+  // crashes when the app is opened ("App react context shouldn't be created before"). Release builds are fine.
+  if (__DEV__) return unregisterBackgroundSync();
   try {
     if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return;
     if (!(await TaskManager.isTaskRegisteredAsync(SYNC_TASK))) await BackgroundTask.registerTaskAsync(SYNC_TASK, { minimumInterval: 15 });
