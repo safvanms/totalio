@@ -48,13 +48,12 @@ export const useAuth = create<AuthState>()((set, get) => ({
     if (!token) return set({ status: "signedOut", user: null });
     setApiToken(token);
     const cached = kv.getJSON<CurrentUser | null>(KEYS.user, null);
-    if (cached) set({ user: cached, status: statusOf(cached) });
-    try {
-      await get().refresh();
-    } catch (e) {
-      // Offline (or the server is down): keep going with the cached profile.
-      if (!cached) set({ status: e instanceof ApiRequestError && e.status === 0 ? "signedIn" : "signedOut" });
-    }
+    // Open the app straight away (the screens show skeletons until their data
+    // arrives); the profile is checked in the background and a 401 signs out.
+    set(cached ? { user: cached, status: statusOf(cached) } : { status: "signedIn" });
+    void get()
+      .refresh()
+      .catch(() => {}); // offline or the server is down: keep going with what we have
   },
 
   signInWithToken: async (token) => {

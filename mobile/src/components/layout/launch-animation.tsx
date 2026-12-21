@@ -13,12 +13,12 @@ const LOGO = 120;
 const LIFT = 34;
 const NAME = ["T", "o", "t", "a", "l", "i", "o"];
 /** Letter reveal: each letter starts STAGGER s after the previous and takes LETTER s. */
-const STAGGER = 0.06;
-const LETTER = 0.34;
+const STAGGER = 0.045;
+const LETTER = 0.28;
 const WORD_S = STAGGER * (NAME.length - 1) + LETTER;
 /** The intro plays for at least this long before the app is revealed. */
-const INTRO_MS = 1300;
-const EXIT_MS = 560;
+const INTRO_MS = 900;
+const EXIT_MS = 420;
 
 const easeOut = Easing.bezier(0.22, 1, 0.36, 1);
 const clamp01 = (v: number) => {
@@ -56,12 +56,12 @@ export function LaunchAnimation({ ready, dark, onDone }: { ready: boolean; dark:
         timer = setTimeout(() => setIntroDone(true), 350);
         return;
       }
-      logoScale.set(withSequence(withTiming(0.86, { duration: 260, easing: Easing.inOut(Easing.quad) }), withSpring(1, { damping: 9, stiffness: 170, mass: 0.8 })));
-      lift.set(withDelay(260, withSpring(1, { damping: 15, stiffness: 120 })));
-      glow.set(withDelay(240, withTiming(1, { duration: 700, easing: easeOut })));
-      ring1.set(withDelay(260, withTiming(1, { duration: 1000, easing: Easing.out(Easing.cubic) })));
-      ring2.set(withDelay(460, withTiming(1, { duration: 1000, easing: Easing.out(Easing.cubic) })));
-      word.set(withDelay(420, withTiming(1, { duration: WORD_S * 1000, easing: Easing.linear })));
+      logoScale.set(withSequence(withTiming(0.86, { duration: 180, easing: Easing.inOut(Easing.quad) }), withSpring(1, { damping: 9, stiffness: 170, mass: 0.8 })));
+      lift.set(withDelay(180, withSpring(1, { damping: 15, stiffness: 120 })));
+      glow.set(withDelay(170, withTiming(1, { duration: 550, easing: easeOut })));
+      ring1.set(withDelay(180, withTiming(1, { duration: 800, easing: Easing.out(Easing.cubic) })));
+      ring2.set(withDelay(320, withTiming(1, { duration: 800, easing: Easing.out(Easing.cubic) })));
+      word.set(withDelay(280, withTiming(1, { duration: WORD_S * 1000, easing: Easing.linear })));
       timer = setTimeout(() => setIntroDone(true), INTRO_MS);
     });
     return () => {
