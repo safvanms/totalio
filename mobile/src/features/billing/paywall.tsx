@@ -6,6 +6,7 @@ import type { BillingStatus } from "@/lib/billing";
 import { Card, CardContent, Icon, Text } from "~/components/ui";
 import { AppRefreshControl } from "~/components/layout/screen";
 import { DataExportMenu } from "~/features/data/data-transfer";
+import { PAYMENTS } from "~/lib/config";
 import { fmtDate } from "./checkout";
 import { ChoosePlanAndPay, PaymentFinePrint } from "./billing-ui";
 
@@ -22,10 +23,15 @@ export function Paywall({ plan }: { plan: BillingStatus }) {
         {plan.expired ? "Your Totalio plan has ended" : "Your free plan has ended"}
       </Text>
       <Text className="mt-2 max-w-md text-center text-sm text-muted-foreground">
-        {plan.expired
-          ? `Your access ended on ${fmtDate(plan.paidUntil)}. Renew to pick up right where you left off.`
-          : `You've added ${plan.entries} entries over ${plan.daysUsed} days. Upgrade to keep going. Your data is safe and waiting.`}
+        {!PAYMENTS
+          ? plan.expired
+            ? `Your access ended on ${fmtDate(plan.paidUntil)}. Your data is safe and synced to your account.`
+            : `You've added ${plan.entries} entries over ${plan.daysUsed} days. Your data is safe and synced to your account.`
+          : plan.expired
+            ? `Your access ended on ${fmtDate(plan.paidUntil)}. Renew to pick up right where you left off.`
+            : `You've added ${plan.entries} entries over ${plan.daysUsed} days. Upgrade to keep going. Your data is safe and waiting.`}
       </Text>
+      {!PAYMENTS ? <Text className="mt-2 max-w-md text-center text-xs text-muted-foreground">Already active on your account? Pull down to refresh.</Text> : null}
 
       <Card className="mt-6 w-full max-w-xl">
         <CardContent className="p-5">

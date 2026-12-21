@@ -36,7 +36,7 @@ import { useBilling } from "~/hooks/use-billing";
 import { useCategories, useDataAction, useSaveSettings, useSettingsQuery } from "~/hooks/use-data";
 import { FALLBACK_SETTINGS } from "~/hooks/use-settings";
 import { api, errorMessage } from "~/lib/api";
-import { API_URL, APP_VERSION, BUILD } from "~/lib/config";
+import { API_URL, APP_VERSION, BUILD, PAYMENTS } from "~/lib/config";
 import { setThemePreference, useThemePreference, type ThemePreference } from "~/lib/theme-preference";
 import { cn, pluralize } from "~/lib/utils";
 import { useAuth, useUser } from "~/stores/auth-store";
@@ -146,7 +146,9 @@ function SettingsMenu({ onOpen, draft }: { onOpen: (id: SectionId) => void; draf
         ? "Totalio Business · active"
         : "General plan · active"
       : plan.state === "locked"
-        ? "Renew to keep adding entries"
+        ? PAYMENTS
+          ? "Renew to keep adding entries"
+          : "Plan inactive"
         : "Free trial";
   const themeText = theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System";
   return (

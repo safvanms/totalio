@@ -11,6 +11,11 @@ export const CLIENT_ID = `mobile/${APP_VERSION} (${Platform.OS} ${Platform.Versi
 export const EAS_PROJECT_ID: string | undefined = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
 export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "";
 export const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "";
-/** iOS: "razorpay" pays inside the app; "web" opens the website's plan page (see README: App Store rules). */
+/**
+ * Store builds: payments are OFF unless EXPO_PUBLIC_PAYMENTS=on. Off, the app shows no prices, no pay/upgrade
+ * buttons and no pricing links (App Store / Play rules); people pay on the website and the plan just unlocks here.
+ */
+export const PAYMENTS: boolean = process.env.EXPO_PUBLIC_PAYMENTS === "on";
+/** With PAYMENTS on, iOS: "razorpay" pays inside the app; "web" opens the website's plan page (see README: App Store rules). */
 export const IOS_PAYMENTS: "razorpay" | "web" = process.env.EXPO_PUBLIC_IOS_PAYMENTS === "web" ? "web" : "razorpay";
 export const SITE_URL = API_URL;

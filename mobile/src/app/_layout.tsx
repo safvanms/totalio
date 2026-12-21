@@ -32,6 +32,7 @@ import { unregisterBackgroundSync } from "~/lib/sync";
 import { cancelEmiReminders } from "~/features/emis/emi-notifications";
 import { Toaster, toast } from "~/components/ui";
 import { LockOverlay } from "~/components/layout/lock-screen";
+import { LaunchAnimation } from "~/components/layout/launch-animation";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 applyThemePreference();
@@ -64,6 +65,9 @@ export default function RootLayout() {
   const signOut = useAuth((s) => s.signOut);
   const { dark, colors } = useTheme();
   const lastResponse = Notifications.useLastNotificationResponse();
+  const [launching, setLaunching] = React.useState(true);
+  const endLaunch = React.useCallback(() => setLaunching(false), []);
+  const ready = fontsLoaded && status !== "loading";
 
   React.useEffect(() => {
     void bootstrap();
@@ -78,9 +82,10 @@ export default function RootLayout() {
     };
   }, [bootstrap, signOut]);
 
+  // The native splash is hidden by <LaunchAnimation>, which starts looking exactly like it.
   React.useEffect(() => {
-    if (fontsLoaded && status !== "loading") void SplashScreen.hideAsync().catch(() => {});
-  }, [fontsLoaded, status]);
+    if (ready && !launching) void SplashScreen.hideAsync().catch(() => {});
+  }, [ready, launching]);
 
   React.useEffect(() => {
     if (status === "signedIn" && lastResponse) openFromNotification(lastResponse);
@@ -106,7 +111,7 @@ export default function RootLayout() {
     return () => clearTimeout(t);
   }, [status]);
 
-  if (!fontsLoaded || status === "loading") return null;
+  if (!fontsLoaded) return null;
 
   const navTheme = {
     ...(dark ? DarkTheme : DefaultTheme),
@@ -119,6 +124,7 @@ export default function RootLayout() {
         <ThemeProvider value={navTheme}>
           <View className={dark ? "dark flex-1 bg-background" : "flex-1 bg-background"}>
             <StatusBar style={dark ? "light" : "dark"} />
+            {ready ? (
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
               <Stack.Protected guard={status === "signedIn"}>
                 <Stack.Screen name="(app)" />
@@ -130,8 +136,10 @@ export default function RootLayout() {
                 <Stack.Screen name="(auth)" />
               </Stack.Protected>
             </Stack>
+            ) : null}
             <LockOverlay />
             <Toaster />
+            {launching ? <LaunchAnimation ready={ready} dark={dark} onDone={endLaunch} /> : null}
           </View>
         </ThemeProvider>
       </PersistQueryClientProvider>

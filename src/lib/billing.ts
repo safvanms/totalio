@@ -116,19 +116,19 @@ export function priceLabel(amountMinor: number, currency: string): string {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: amountMinor % 100 ? 2 : 0 }).format(amountMinor / 100);
 }
 
-/** The reminder line for a plan that ends soon. */
-export function endingMessage(s: BillingStatus): string | null {
+/** The reminder line for a plan that ends soon. `neutral`: no price or "renew" (store app builds without payments). */
+export function endingMessage(s: BillingStatus, neutral = false): string | null {
   if (!s.endingSoon) return null;
   if (s.state === "paid") {
-    return s.paidDaysLeft <= 1
-      ? "Your Totalio plan ends today. Renew to keep using everything."
-      : `Your Totalio plan ends in ${s.paidDaysLeft} days. Renew to keep using everything.`;
+    const ends = s.paidDaysLeft <= 1 ? "Your Totalio plan ends today." : `Your Totalio plan ends in ${s.paidDaysLeft} days.`;
+    return neutral ? ends : `${ends} Renew to keep using everything.`;
   }
   const days = s.freeDaysLeft;
   const entries = s.freeEntriesLeft;
   const d = days === 1 ? "1 day" : `${days} days`;
   const e = entries === 1 ? "1 more entry" : `${entries} more entries`;
   const when = days && entries ? `in ${d} (after ${e})` : days ? `in ${d}` : `after ${e}`;
+  if (neutral) return `Your free plan ends ${when}.`;
   return `Your free plan ends ${when}. After that, Totalio is ${s.plans.length ? startingPrice(s.plans) : `${s.price.label} a year`}.`;
 }
 

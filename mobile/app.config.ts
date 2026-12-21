@@ -10,7 +10,8 @@ import type { ExpoConfig, ConfigContext } from "expo/config";
  *   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID      = the website's GOOGLE_CLIENT_ID
  *   EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID      iOS OAuth client (Google Cloud Console)
  *   GOOGLE_IOS_URL_SCHEME                 its "reversed client ID" (com.googleusercontent.apps.…)
- *   EXPO_PUBLIC_IOS_PAYMENTS              "razorpay" (default) or "web" (open the website to pay, see README)
+ *   EXPO_PUBLIC_PAYMENTS                  "off" (default: no payments in the app, pay on the website) or "on"
+ *   EXPO_PUBLIC_IOS_PAYMENTS              with payments on: "razorpay" (default) or "web" (open the website to pay, see README)
  */
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://www.totalio.in";
 // Expo project "totalio" (organization totalio). Not a secret; override with EAS_PROJECT_ID.

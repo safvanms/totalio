@@ -1,6 +1,6 @@
 import * as React from "react";
 import { View } from "react-native";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { BadgeCheck, CalendarClock, Check, CreditCard, ReceiptText, RefreshCw, ShieldCheck, Sparkles, TrendingUp, type LucideIcon } from "lucide-react-native";
 import { FREE_DAYS, FREE_ENTRIES, type BillingStatus } from "@/lib/billing";
@@ -11,6 +11,7 @@ import { Screen } from "~/components/layout/screen";
 import { ErrorState } from "~/components/shared/common";
 import { useBilling } from "~/hooks/use-billing";
 import { useAuth } from "~/stores/auth-store";
+import { PAYMENTS } from "~/lib/config";
 import { cn } from "~/lib/utils";
 import { openWebPage } from "~/features/auth/auth-shell";
 import { fmtDate } from "./checkout";
@@ -24,6 +25,8 @@ export function PlansScreen() {
   const plan = data?.billing ?? null;
   const usable = plan && plan.state !== "off" && !user?.isDemo ? plan : null;
 
+  // Store builds without payments have no pricing page: show the plan in Settings instead.
+  if (!PAYMENTS) return <Redirect href="/settings?s=plan" />;
   if (isLoading) {
     return (
       <Screen tabs={false}>

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "~/lib/api";
+import { PAYMENTS } from "~/lib/config";
 import { on } from "~/lib/events";
 import { useAuth } from "~/stores/auth-store";
 import type { BillingStatus, PaymentRow } from "@/lib/billing";
@@ -8,10 +9,16 @@ import type { BillingStatus, PaymentRow } from "@/lib/billing";
 /* The website's billing hooks (components/billing/billing.tsx: useBilling, usePlan, usePaidAccess, useLocked). */
 export const BILLING_KEY = ["billing"] as const;
 
+type BillingData = { billing: BillingStatus; payments: PaymentRow[] };
+
+/** Payments off (store builds): nothing can be bought here, so every pay/upgrade button hides itself. */
+const noPaying = (d: BillingData): BillingData => (PAYMENTS ? d : { ...d, billing: { ...d.billing, canPay: false, upgrade: null } });
+
 export function useBilling() {
   return useQuery({
     queryKey: BILLING_KEY,
-    queryFn: () => api<{ billing: BillingStatus; payments: PaymentRow[] }>("/api/billing"),
+    queryFn: () => api<BillingData>("/api/billing"),
+    select: noPaying,
     refetchInterval: 10 * 60_000,
   });
 }

@@ -59,7 +59,8 @@ Native modules (Razorpay, Google Sign-In, speech, OCR) mean **Expo Go can't run 
 | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | Google OAuth **iOS** client ID |
 | `GOOGLE_IOS_URL_SCHEME` | Reversed iOS client ID (`com.googleusercontent.apps.…`), enables the Google Sign-In plugin |
 | `EAS_PROJECT_ID` | From `eas init`; needed for push tokens and updates |
-| `EXPO_PUBLIC_IOS_PAYMENTS` | `razorpay` (default) or `web`: see "Store review" |
+| `EXPO_PUBLIC_PAYMENTS` | `off` (default) or `on`. Off: no prices, pay buttons or pricing links in the app; people pay on the website and their plan unlocks in the app |
+| `EXPO_PUBLIC_IOS_PAYMENTS` | With payments on: `razorpay` (default) or `web`: see "Store review" |
 | `EXPO_PUBLIC_APP_STORE_URL`, `EXPO_PUBLIC_PLAY_STORE_URL` | Store pages for the "update required" screen |
 
 ### New server environment (website `.env` / Vercel)
@@ -97,7 +98,7 @@ npm run build:prod && npm run submit           # store builds
 Push notifications need an APNs key (iOS) and an FCM v1 service account (Android) uploaded with `eas credentials`.
 
 ## Things to decide before store submission
-1. **Store payment rules.** Totalio plans are digital subscriptions. Apple (and Google Play, outside India's alternative-billing programme) generally require their own in-app purchase for these; paying through Razorpay inside the app risks rejection. Options: keep Razorpay (`EXPO_PUBLIC_IOS_PAYMENTS=razorpay`) and argue the reader/business exemptions, switch iOS to `web` (the app sends people to the website to pay, which also has rules about links), or add StoreKit / Play Billing. Check the current guidelines with whoever owns the store accounts.
+1. **Store payment rules.** Totalio plans are digital subscriptions. Apple (and Google Play, outside India's alternative-billing programme) generally require their own in-app purchase for these; paying through Razorpay inside the app risks rejection. Options: keep Razorpay (`EXPO_PUBLIC_IOS_PAYMENTS=razorpay`) and argue the reader/business exemptions, switch iOS to `web` (the app sends people to the website to pay, which also has rules about links), or add StoreKit / Play Billing. Check the current guidelines with whoever owns the store accounts. **Current choice:** builds ship with `EXPO_PUBLIC_PAYMENTS=off` (sign-in only: the plan is bought on the website; the app shows no prices, pay buttons or pricing links), until StoreKit / Play Billing is added.
 2. **Statement uploads.** The website reads statements entirely in the browser. In the app, PDF/Excel/HTML statements are sent to the server to be read (in memory, not saved). The privacy policy and store data-safety answers should say so.
 3. **End-to-end encrypted (Business vault) accounts** can't be opened in the app: the key lives in the browser. The app shows a notice pointing to the website.
 4. **Google native sign-in** may not include a nonce in its ID token; the server then accepts only tokens issued in the last 10 minutes.

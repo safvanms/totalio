@@ -19,7 +19,7 @@ import { Avatar } from "~/features/settings/account-section";
 import { useBilling } from "~/hooks/use-billing";
 import { useTerms } from "~/hooks/use-terms";
 import { api, errorMessage } from "~/lib/api";
-import { API_URL, APP_VERSION, BUILD } from "~/lib/config";
+import { API_URL, APP_VERSION, BUILD, PAYMENTS } from "~/lib/config";
 import { useOutbox } from "~/lib/outbox";
 import { useTheme } from "~/lib/theme";
 import { cn } from "~/lib/utils";
@@ -70,8 +70,8 @@ export function MoreScreen() {
   const { data: guide } = useQuery({ queryKey: ["user-guide"], queryFn: () => api<{ url: string } | null>("/api/user-guide/info"), staleTime: 3_600_000 });
   const [busy, setBusy] = React.useState<string | null>(null);
 
-  const plan = planLine(billing?.billing, !!user.isDemo);
-  const flags = { builder: t.builder, demo: !!user.isDemo, guide: !!guide?.url };
+  const plan = planLine(billing?.billing, !!user.isDemo, PAYMENTS);
+  const flags = { builder: t.builder, demo: !!user.isDemo, guide: !!guide?.url, payments: PAYMENTS };
   const tools = moreTools(flags);
   const groups = moreGroups(flags);
 
@@ -150,7 +150,7 @@ export function MoreScreen() {
               </Text>
             </View>
             <Pressable accessibilityRole="button" onPress={() => router.push("/settings?s=plan" as never)} style={pressed} className="rounded-full bg-primary px-4 py-2">
-              <Text className="text-[13px] font-semibold text-primary-foreground">{billing?.billing?.state === "paid" ? "Manage" : "View plans"}</Text>
+              <Text className="text-[13px] font-semibold text-primary-foreground">{billing?.billing?.state === "paid" || !PAYMENTS ? "Manage" : "View plans"}</Text>
             </Pressable>
           </View>
         ) : null}

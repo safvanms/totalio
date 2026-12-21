@@ -7,6 +7,7 @@ import { useAddPartyEntry, useBusinessProfile, useCategories, useDeleteParty, us
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { errorMessage } from "~/lib/api";
+import { PAYMENTS } from "~/lib/config";
 import { isLocalId } from "~/lib/outbox";
 import { isOnline } from "~/lib/query-client";
 import { kv, KEYS } from "~/lib/storage";
@@ -79,7 +80,7 @@ export function MoneyBookLocked({ className }: { className?: string }) {
         <CardDescription className="text-center">
           Write down who buys from you on credit and which suppliers you owe. See at a glance how much you have to collect and how much you have to pay, and send an invoice on WhatsApp.
         </CardDescription>
-        {user.isDemo ? (
+        {user.isDemo || !PAYMENTS ? (
           <Text className="mt-1 text-xs font-medium text-muted-foreground">Available on Totalio Business.</Text>
         ) : (
           <Button variant="outline" icon={Crown} className="mt-1 border-violet-300 dark:border-violet-400/40" textClassName="text-violet-700 dark:text-violet-300" onPress={() => router.push("/plans")}>

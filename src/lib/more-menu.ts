@@ -51,6 +51,8 @@ export type MoreFlags = {
   builder: string;
   demo: boolean;
   guide: boolean;
+  /** false in store app builds without payments: no pricing, refund or delivery links */
+  payments?: boolean;
 };
 
 /** The tool cards at the top: one wide card, then a grid. */
@@ -82,7 +84,8 @@ export function moreGroups(f: MoreFlags): MoreGroup[] {
     "/shipping": "delivery",
     "/privacy#cookies": "cookie",
   };
-  const policies: MoreItem[] = LEGAL_LINKS.filter((l) => l.href !== "/contact").map((l) => ({
+  const hidden = new Set(["/contact", ...(f.payments === false ? ["/pricing", "/refunds", "/shipping"] : [])]);
+  const policies: MoreItem[] = LEGAL_LINKS.filter((l) => !hidden.has(l.href)).map((l) => ({
     key: l.href,
     label: l.label,
     icon: policyIcon[l.href] ?? "terms",
@@ -116,10 +119,10 @@ export function moreGroups(f: MoreFlags): MoreGroup[] {
 }
 
 /** The plan line under the profile, or null when plans don't apply. */
-export function planLine(plan: { state: string; tier?: string | null } | null | undefined, demo: boolean): string | null {
+export function planLine(plan: { state: string; tier?: string | null } | null | undefined, demo: boolean, payments = true): string | null {
   if (demo || plan?.state === "off") return null;
-  if (!plan) return "Your plan and payments";
+  if (!plan) return payments ? "Your plan and payments" : "Your plan";
   if (plan.state === "paid") return plan.tier === "business" ? "Totalio Business · active" : "General plan · active";
-  if (plan.state === "locked") return "Renew to keep adding entries";
+  if (plan.state === "locked") return payments ? "Renew to keep adding entries" : "Plan inactive";
   return "Free trial";
 }

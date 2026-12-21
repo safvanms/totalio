@@ -10,6 +10,7 @@ import { usePlan } from "~/hooks/use-billing";
 import { useMobileConfig } from "~/hooks/use-config";
 import { useOnline } from "~/hooks/use-online";
 import { errorMessage } from "~/lib/api";
+import { PAYMENTS } from "~/lib/config";
 import { Icon, Text, toast } from "~/components/ui";
 import { endingMessage } from "@/lib/billing";
 import type { PublicNotice } from "@/lib/notices";
@@ -76,7 +77,7 @@ export function PlanBanner() {
   const user = useAuth((s) => s.user);
   const plan = usePlan();
   const [hidden, setHidden] = React.useState<string | null>(null);
-  const msg = plan ? endingMessage(plan) : null;
+  const msg = plan ? endingMessage(plan, !PAYMENTS) : null;
   const stamp = plan ? `${plan.state}:${plan.freeDaysLeft}:${plan.freeEntriesLeft}:${plan.paidDaysLeft}` : "";
   if (!plan || !msg || hidden === stamp || user?.viaAdmin || user?.isDemo) return null;
   return (

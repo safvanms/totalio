@@ -8,6 +8,7 @@ import { BUSINESS_FEATURES, durationLabel, startingPrice } from "@/lib/plans";
 import { Button, Card, CardContent, CardDescription, CardHeader, Checkbox, Icon, Skeleton, Text, toast, type ButtonProps } from "~/components/ui";
 import { BILLING_KEY, useBilling } from "~/hooks/use-billing";
 import { api, errorMessage } from "~/lib/api";
+import { PAYMENTS } from "~/lib/config";
 import { cn } from "~/lib/utils";
 import { useAuth } from "~/stores/auth-store";
 import { openWebPage } from "~/features/auth/auth-shell";
@@ -354,7 +355,9 @@ export function PlanSection() {
         <CardDescription>
           {plan?.state === "paid"
             ? "Thanks for supporting Totalio."
-            : `Free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries, then ${plan ? startingPrice(plan.plans) || `${plan.price.label} a year` : ""}.`}
+            : !PAYMENTS
+              ? `Free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries.`
+              : `Free for your first ${FREE_DAYS} days and ${FREE_ENTRIES} entries, then ${plan ? startingPrice(plan.plans) || `${plan.price.label} a year` : ""}.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="gap-5">
@@ -415,6 +418,7 @@ export function PlanSection() {
 
 /** A small "Secure payment by Razorpay" line + one-time/non-refundable note, as under every pay button on the website. */
 export function PaymentFinePrint() {
+  if (!PAYMENTS) return null;
   return (
     <View className="mt-3 gap-1">
       <View className="flex-row items-center justify-center gap-1.5">

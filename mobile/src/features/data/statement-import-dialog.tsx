@@ -16,6 +16,7 @@ import { useDateRange } from "~/hooks/use-date-range";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { errorMessage } from "~/lib/api";
+import { PAYMENTS } from "~/lib/config";
 import { cn, pluralize } from "~/lib/utils";
 import { useAuth } from "~/stores/auth-store";
 import { useFlows } from "~/stores/flows-store";
@@ -82,10 +83,14 @@ function UpgradeNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
       title={
         <View className="flex-row items-center gap-2">
           <Icon as={Crown} size={20} className="text-amber-500" />
-          <Text className="flex-1 text-lg font-semibold tracking-tight">Upgrade to upload statements</Text>
+          <Text className="flex-1 text-lg font-semibold tracking-tight">{PAYMENTS ? "Upgrade to upload statements" : "Bank statement upload"}</Text>
         </View>
       }
-      description="Bank statement upload is part of the General and Business plans. You're on the Free plan. Upgrade to add months of expenses and money in from your statement in one go."
+      description={
+        PAYMENTS
+          ? "Bank statement upload is part of the General and Business plans. You're on the Free plan. Upgrade to add months of expenses and money in from your statement in one go."
+          : "Bank statement upload is part of the General and Business plans. You're on the Free plan."
+      }
     >
       <View className="gap-2">
         {["Upload a PDF, Excel or CSV statement from your bank", "Debits become expenses, credits become money in", "Read securely and never stored", "Check and edit every row before saving"].map((f) => (
