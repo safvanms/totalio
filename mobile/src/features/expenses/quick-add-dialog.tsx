@@ -360,7 +360,7 @@ export function QuickAddDialog() {
       {canSplit && (
         <Pressable onPress={() => toggleSplit(!split)} className="flex-row items-center gap-2 rounded-xl border border-border px-3 py-2" accessibilityRole="switch" accessibilityState={{ checked: !!split }}>
           <Icon as={Split} size={16} className="text-primary" />
-          <Text className="min-w-0 flex-1 text-sm font-medium">Split between {t.categories}</Text>
+          <Text className="min-w-0 flex-1 text-sm font-medium">Split Expense</Text>
           <Switch checked={!!split} onCheckedChange={toggleSplit} accessibilityLabel="Split expense" />
         </Pressable>
       )}
