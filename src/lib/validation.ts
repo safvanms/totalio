@@ -441,6 +441,31 @@ export const storedBusinessProfileSchema = z.object({
     .transform((v) => (v ? v : null)),
   phone: optionalPhoneSchema,
   email: optionalEmailSchema,
+  /** Tax invoices. Left out (undefined) when saving from the Credit Book: the saved value is kept. */
+  gstin: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .refine((v) => !v || /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v), "That GSTIN doesn't look right (15 characters, e.g. 32ABCDE1234F1Z5)")
+    .nullable()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v || null)),
+  /** GST state code, e.g. "32" */
+  state: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^\d{2}$/.test(v), "Pick a state")
+    .nullable()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v || null)),
+  /** A small PNG or JPEG as a data: URL */
+  logo: z
+    .string()
+    .max(400_000, "That logo is too large. Use an image under 250 KB.")
+    .refine((v) => !v || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v), "Use a PNG or JPEG image")
+    .nullable()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v || null)),
 });
 
 /** Credit Book company details: shown on the page, in reminders and on invoices. Address and phone are required. */

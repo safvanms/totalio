@@ -26,7 +26,7 @@ async function toBase64(url: string): Promise<string> {
   return btoa(bin);
 }
 
-function loadFonts(): Promise<InvoiceFonts | null> {
+export function loadFonts(): Promise<InvoiceFonts | null> {
   fontsOnce ??= Promise.all([toBase64("/fonts/Geist-Regular.ttf"), toBase64("/fonts/Geist-SemiBold.ttf")])
     .then(([regular, bold]) => ({ regular, bold }))
     .catch(() => {

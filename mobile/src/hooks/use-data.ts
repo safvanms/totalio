@@ -9,6 +9,7 @@ import type { BankChangeInput, BusinessProfileInput, BudgetInput, CashInput, Cat
 import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Saving, Settings } from "@/lib/types";
 import { normalizeSource } from "@/lib/sources";
 import { roundMoney } from "@/lib/money";
+import type { TaxInvoice, TaxInvoiceInput } from "@/lib/tax-invoice";
 
 /*
  * The website's data hooks (src/hooks/use-data.ts), against the same API, with
@@ -128,6 +129,7 @@ export const keys = {
   parties: ["parties"] as const,
   businessProfile: ["business-profile"] as const,
   savings: ["savings"] as const,
+  invoices: ["invoices"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -736,6 +738,42 @@ export const fetchBackup = () => api<Backup>("/api/backup", { timeoutMs: 90_000 
 export const fetchExpenseRows = (q: ExpenseQuery) => api<Expense[]>(`/api/expenses/export${expenseQueryString(q)}`, { timeoutMs: 90_000 });
 
 /* Savings (every plan) ------------------------------------------------- */
+
+/* Tax invoices (Totalio Business): made online only, since the number comes from the server. */
+
+export function useInvoices(opts: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: keys.invoices, queryFn: () => api<TaxInvoice[]>("/api/invoices"), enabled: opts.enabled ?? true });
+}
+
+export function useCreateInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TaxInvoiceInput) => {
+      needOnline("make an invoice");
+      return api<TaxInvoice>("/api/invoices", { method: "POST", json: input });
+    },
+    onSuccess: (saved) => {
+      qc.setQueryData<TaxInvoice[]>(keys.invoices, (list) => (list ? [saved, ...list.filter((i) => i.id !== saved.id)] : [saved]));
+      void qc.invalidateQueries({ queryKey: keys.invoices });
+    },
+  });
+}
+
+export function useDeleteInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      needOnline("delete this invoice");
+      await api(`/api/invoices/${id}`, { method: "DELETE" });
+      return id;
+    },
+    onSuccess: (id) => {
+      qc.setQueryData<TaxInvoice[]>(keys.invoices, (list) => list?.filter((i) => i.id !== id));
+      void qc.invalidateQueries({ queryKey: keys.invoices });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
 
 export function useSavings() {
   return useQuery({ queryKey: keys.savings, queryFn: () => api<Saving[]>("/api/savings") });

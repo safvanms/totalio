@@ -38,12 +38,14 @@ import {
   sealPartyEntry,
   savingSecret,
   sealSaving,
+  invoiceSecret,
+  sealInvoice,
   type PlainData,
   type RawVaultData,
 } from "./records";
 
-type Kind = "categories" | "expenses" | "cash" | "loans" | "budgets" | "emis" | "parties" | "partyEntries" | "savings";
-const emptyBody = <T>(): Record<Kind, T[]> => ({ categories: [], expenses: [], cash: [], loans: [], budgets: [], emis: [], parties: [], partyEntries: [], savings: [] });
+type Kind = "categories" | "expenses" | "cash" | "loans" | "budgets" | "emis" | "parties" | "partyEntries" | "savings" | "invoices";
+const emptyBody = <T>(): Record<Kind, T[]> => ({ categories: [], expenses: [], cash: [], loans: [], budgets: [], emis: [], parties: [], partyEntries: [], savings: [], invoices: [] });
 const allEntries = (raw: RawVaultData) => (raw.parties ?? []).flatMap((p) => p.entries);
 
 export const VAULT_DATA_KEY = ["vault-data"] as const;
@@ -176,6 +178,7 @@ async function runEncryption(onProgress?: (done: number, total: number) => void)
       parties: (raw.parties ?? []).filter((r) => !r.enc),
       partyEntries: allEntries(raw).filter((r) => !r.enc),
       savings: (raw.savings ?? []).filter((r) => !r.enc),
+      invoices: (raw.invoices ?? []).filter((r) => !r.enc),
     };
     const left = Object.values(plain).reduce((n, l) => n + l.length, 0);
     if (!left) break;
@@ -247,6 +250,13 @@ async function runEncryption(onProgress?: (done: number, total: number) => void)
           return { id: v.id, updatedAt: v.updatedAt, enc: await sealChecked(key, "saving", v.id, s, () => sealSaving(key, v.id, s)) };
         },
       })),
+      ...plain.invoices.map((v) => ({
+        kind: "invoices" as const,
+        item: async () => {
+          const s = invoiceSecret(v);
+          return { id: v.id, updatedAt: v.updatedAt, enc: await sealChecked(key, "invoice", v.id, s, () => sealInvoice(key, v.id, s)) };
+        },
+      })),
     ];
 
     let changed = 0;
@@ -304,6 +314,7 @@ async function runDecryption(onProgress?: (done: number, total: number) => void)
       parties: (raw.parties ?? []).filter((r) => r.enc),
       partyEntries: allEntries(raw).filter((r) => r.enc),
       savings: (raw.savings ?? []).filter((r) => r.enc),
+      invoices: (raw.invoices ?? []).filter((r) => r.enc),
     };
     const left = Object.values(sealed).reduce((n, l) => n + l.length, 0);
     total = done + left;
@@ -345,6 +356,10 @@ async function runDecryption(onProgress?: (done: number, total: number) => void)
       ...sealed.savings.map((v) => ({
         kind: "savings" as const,
         item: async () => ({ id: v.id, enc: v.enc, ...savingSecret(await decryptRecord<ReturnType<typeof savingSecret>>(key, "saving", v.id, v.enc!)) }),
+      })),
+      ...sealed.invoices.map((v) => ({
+        kind: "invoices" as const,
+        item: async () => ({ id: v.id, enc: v.enc, data: invoiceSecret(await decryptRecord<ReturnType<typeof invoiceSecret>>(key, "invoice", v.id, v.enc!)) }),
       })),
     ];
 

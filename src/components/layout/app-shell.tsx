@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Banknote, BarChart3, BookUser, ChevronsLeft, Ellipsis, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
+import { Banknote, BarChart3, BookUser, ChevronsLeft, Ellipsis, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, ReceiptText, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ const NAV: NavItem[] = [
   { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/categories", label: "Categories", icon: Shapes },
   { href: "/credit-book", label: "Credit Book", icon: BookUser },
+  { href: "/invoices", label: "Tax invoices", short: "Invoices", icon: ReceiptText },
   { href: "/formula-builder", label: "Formula Builder", icon: Sigma },
   { href: "/reports", label: "Reports & Analytics", short: "Reports", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -89,6 +90,7 @@ const SKELETONS: [string, PageSkeletonKind][] = [
   ["/categories", "cards"],
   ["/budgets", "cards"],
   ["/credit-book", "cash"],
+  ["/invoices", "list"],
   ["/formula-builder", "builder"],
   ["/reports", "reports"],
   ["/settings", "form"],
@@ -147,7 +149,8 @@ function NavLinks({ compact }: { compact?: boolean }) {
   const t = useTerms();
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {NAV.map((item) => {
+      {/* Tax invoices are listed for Business accounts only. */}
+      {NAV.filter((n) => n.href !== "/invoices" || t.business).map((item) => {
         const { href, icon: Icon } = item;
         const label = navLabel(item, t);
         const active = isActive(href);
@@ -348,7 +351,7 @@ function AddFab() {
     return () => window.clearTimeout(id);
   }, [expanded, loading]);
   // The formula builder has its own sticky save bar there; the Credit Book has its own add buttons; More is a menu.
-  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book") || pathname === "/more") return null;
+  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book") || pathname.startsWith("/invoices") || pathname === "/more") return null;
   const action = pathname.startsWith("/cash")
     ? { label: "Add Money", run: () => openCash() }
     : pathname === "/categories"

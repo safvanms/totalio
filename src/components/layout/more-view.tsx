@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   BarChart3, BookOpen, BookUser, CalendarClock, ChevronRight, Coins, Cookie, FileText, FlaskConical,
-  Heart, LifeBuoy, LogOut, Mail, Pencil, PiggyBank, ReceiptText, Scale, Settings, Share2, ShieldCheck, Sigma, Tag,
+  Heart, LifeBuoy, LogOut, Mail, Pencil, PiggyBank, ReceiptIndianRupee, ReceiptText, Scale, Settings, Share2, ShieldCheck, Sigma, Tag,
   Truck, Lock, type LucideIcon,
 } from "lucide-react";
 import { initials, useUser } from "@/components/auth/user-context";
@@ -23,7 +23,7 @@ import { exitDemo } from "./demo";
 import { signOut } from "./user-menu";
 
 const ICONS: Record<MoreIcon, LucideIcon> = {
-  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, builder: Sigma,
+  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, invoices: ReceiptIndianRupee, builder: Sigma,
   contact: LifeBuoy, guide: BookOpen, feedback: Mail,
   share: Share2, pricing: Tag, shield: ShieldCheck, privacy: Lock, terms: FileText, refund: ReceiptText, delivery: Truck, cookie: Cookie, rules: Scale,
   settings: Settings, exitDemo: FlaskConical, signOut: LogOut,
@@ -96,7 +96,7 @@ export function MoreView() {
 
   const plan = planLine(billing?.billing, !!user.isDemo);
   const flags = { builder: t.builder, demo: !!user.isDemo, guide: !!guideUrl };
-  const tools = moreTools(flags);
+  const tools = moreTools({ ...flags, business: t.business });
   const groups = moreGroups(flags);
 
   const run = async (item: MoreItem) => {

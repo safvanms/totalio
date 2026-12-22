@@ -483,5 +483,6 @@ export async function clearAll(db: PrismaClient, userId: string) {
     await tx.emi.deleteMany({ where: { userId } });
     await tx.party.deleteMany({ where: { userId } });
     await tx.saving.deleteMany({ where: { userId } });
+    await tx.taxInvoice.deleteMany({ where: { userId } });
   });
 }

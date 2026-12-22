@@ -69,6 +69,7 @@ model User {
   parties        Party[]
   partyEntries   PartyEntry[]
   savings        Saving[]
+  taxInvoices    TaxInvoice[]
 }
 
 /// Login session. Only a SHA-256 hash of the cookie token is stored.
@@ -731,4 +732,24 @@ model Saving {
   cash CashEntry[]
 
   @@index([userId])
+}
+
+/// A tax invoice (Totalio Business): the customer, items and amounts as JSON (`data`). The seller details
+/// come from Setting.business when the PDF is made. `number` comes from the same counter as Credit Book invoices.
+model TaxInvoice {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "INV-0021"
+  number    String
+  /// Invoice date (UTC midnight)
+  date      DateTime
+  /// JSON-encoded TaxInvoiceSecret ("{}" when encrypted)
+  data      String   @default("{}")
+  /// End-to-end encrypted TaxInvoiceSecret (Totalio Business). When set, `data` holds "{}".
+  enc       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }

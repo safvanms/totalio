@@ -15,6 +15,8 @@ import { toBudgetDto } from "./budgets";
 import { toEmiDto } from "./emis";
 import { toEntryDto, toPartyDto } from "./parties";
 import { toSavingDto } from "./savings";
+import { sealedInvoiceSchema, toInvoiceDto, WIPED_INVOICE } from "./tax-invoices";
+import { taxInvoiceSecretSchema } from "@/lib/tax-invoice";
 import {
   rowIdSchema,
   sealedSchema,
@@ -77,6 +79,7 @@ async function plainRows(userId: string) {
     prisma.party.count({ where: { userId, enc: null } }),
     prisma.partyEntry.count({ where: { userId, enc: null } }),
     prisma.saving.count({ where: { userId, enc: null } }),
+    prisma.taxInvoice.count({ where: { userId, enc: null } }),
   ]);
   return counts.reduce((a, b) => a + b, 0);
 }
@@ -202,7 +205,7 @@ export async function resetVault(user: SessionUser, input: unknown) {
 
 /** Every row of the account, sealed values as they are. The browser decrypts and does the maths. */
 export async function vaultData(userId: string) {
-  const [categories, expenses, cash, loans, budgets, emis, parties, savings] = await Promise.all([
+  const [categories, expenses, cash, loans, budgets, emis, parties, savings, invoices] = await Promise.all([
     prisma.category.findMany({ where: { userId }, include: { dependents: { select: { categoryId: true } } }, orderBy: { createdAt: "asc" } }),
     prisma.expense.findMany({ where: { userId }, orderBy: [{ expenseDate: "asc" }, { createdAt: "asc" }] }),
     prisma.cashEntry.findMany({ where: { userId }, orderBy: [{ startDate: "desc" }, { createdAt: "desc" }] }),
@@ -211,6 +214,7 @@ export async function vaultData(userId: string) {
     prisma.emi.findMany({ where: { userId }, include: { payments: true }, orderBy: { createdAt: "asc" } }),
     prisma.party.findMany({ where: { userId }, include: { entries: true }, orderBy: { createdAt: "asc" } }),
     prisma.saving.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
+    prisma.taxInvoice.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
   ]);
   return {
     categories: categories.map((c) => ({ ...serializeCategory(c), enc: c.enc })),
@@ -221,6 +225,7 @@ export async function vaultData(userId: string) {
     emis: emis.map((e) => ({ ...toEmiDto(e), enc: e.enc })),
     parties: parties.map((p) => ({ ...toPartyDto(p), enc: p.enc, entries: p.entries.map((e) => ({ ...toEntryDto(e), enc: e.enc })) })),
     savings: savings.map((s) => ({ ...toSavingDto(s), enc: s.enc })),
+    invoices: invoices.map((i) => ({ ...toInvoiceDto(i), enc: i.enc })),
   };
 }
 
@@ -238,9 +243,10 @@ const migrateSchema = z
     parties: z.array(migrateItem).max(1000).default([]),
     partyEntries: z.array(migrateItem).max(1000).default([]),
     savings: z.array(migrateItem).max(1000).default([]),
+    invoices: z.array(migrateItem.extend({ enc: sealedInvoiceSchema })).max(1000).default([]),
   })
   .refine(
-    (v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length + v.emis.length + v.parties.length + v.partyEntries.length + v.savings.length <= 1000,
+    (v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length + v.emis.length + v.parties.length + v.partyEntries.length + v.savings.length + v.invoices.length <= 1000,
     "Send at most 1000 rows at a time",
   );
 
@@ -280,6 +286,7 @@ export async function migrateRows(user: SessionUser, input: unknown) {
         prisma.partyEntry.updateMany({ where: { id: r.id, userId, enc: null, updatedAt: at(r.updatedAt) }, data: { enc: r.enc, ...WIPED_PARTY_ENTRY } }),
       ),
       ...v.savings.map((r) => prisma.saving.updateMany({ where: { id: r.id, userId, enc: null, updatedAt: at(r.updatedAt) }, data: { enc: r.enc, ...WIPED_SAVING } })),
+      ...v.invoices.map((r) => prisma.taxInvoice.updateMany({ where: { id: r.id, userId, enc: null, updatedAt: at(r.updatedAt) }, data: { enc: r.enc, ...WIPED_INVOICE } })),
     ],
   );
   const encrypted = results.reduce((n, r) => n + r.count, 0);
@@ -308,6 +315,7 @@ async function sealedRows(userId: string) {
     prisma.party.count({ where: { userId, enc: { not: null } } }),
     prisma.partyEntry.count({ where: { userId, enc: { not: null } } }),
     prisma.saving.count({ where: { userId, enc: { not: null } } }),
+    prisma.taxInvoice.count({ where: { userId, enc: { not: null } } }),
   ]);
   return counts.reduce((a, b) => a + b, 0);
 }
@@ -332,9 +340,10 @@ const decryptSchema = z
     parties: z.array(z.object({ ...was, name: text(500), phone: optText(100), note: optText(5000) })).max(1000).default([]),
     partyEntries: z.array(z.object({ ...was, amount: money, note: optText(5000) })).max(1000).default([]),
     savings: z.array(z.object({ ...was, name: text(500), target: money.nullable(), monthly: money.nullable(), note: optText(5000) })).max(1000).default([]),
+    invoices: z.array(z.object({ id: was.id, enc: sealedInvoiceSchema, data: taxInvoiceSecretSchema })).max(1000).default([]),
   })
   .refine(
-    (v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length + v.emis.length + v.parties.length + v.partyEntries.length + v.savings.length <= 1000,
+    (v) => v.categories.length + v.expenses.length + v.cash.length + v.loans.length + v.budgets.length + v.emis.length + v.parties.length + v.partyEntries.length + v.savings.length + v.invoices.length <= 1000,
     "Send at most 1000 rows at a time",
   );
 
@@ -362,6 +371,7 @@ export async function decryptRows(user: SessionUser, input: unknown) {
     ...v.savings.map(({ id, enc, ...d }) =>
       prisma.saving.updateMany({ where: { id, userId, enc }, data: { ...d, target: d.target === null ? null : roundMoney(d.target), monthly: d.monthly === null ? null : roundMoney(d.monthly), enc: null } }),
     ),
+    ...v.invoices.map(({ id, enc, data }) => prisma.taxInvoice.updateMany({ where: { id, userId, enc }, data: { data: JSON.stringify(data), enc: null } })),
   ]);
   const decrypted = results.reduce((n, r) => n + r.count, 0);
   const remaining = await sealedRows(userId);

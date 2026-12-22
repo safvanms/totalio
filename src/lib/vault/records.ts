@@ -6,6 +6,7 @@
  * colours, icons, type and formula structure, and borrowed/lent type.
  */
 import type { Budget, CashEntry, Category, Emi, Expense, LoanEntry, Party, PartyEntry, Saving } from "@/lib/types";
+import type { TaxInvoice, TaxInvoiceSecret } from "@/lib/tax-invoice";
 import { fromMinor, toMinor } from "@/lib/money";
 import { normalizeSource, type SourceType } from "@/lib/sources";
 import { decryptRecord, encryptRecord, isSealed, type RecordKind } from "./crypto";
@@ -80,6 +81,8 @@ export interface RawVaultData {
   parties?: SealedParty[];
   /** Missing from servers older than Savings */
   savings?: Sealed<Saving>[];
+  /** Missing from servers older than tax invoices */
+  invoices?: Sealed<TaxInvoice>[];
 }
 export interface PlainData {
   categories: Category[];
@@ -90,6 +93,7 @@ export interface PlainData {
   emis: Emi[];
   parties: Party[];
   savings: Saving[];
+  invoices: TaxInvoice[];
 }
 
 export const expenseSecret = (e: Pick<Expense, "particular" | "amount" | "description" | "notes" | "sourceType" | "bankName">): ExpenseSecret => ({
@@ -137,6 +141,8 @@ export const savingSecret = (s: Pick<Saving, "name" | "target" | "monthly" | "no
   note: s.note ?? null,
 });
 export const sealSaving = (key: CryptoKey, id: string, s: SavingSecret) => encryptRecord(key, "saving", id, s);
+export const invoiceSecret = (i: TaxInvoiceSecret): TaxInvoiceSecret => ({ customer: i.customer, items: i.items, received: i.received, notes: i.notes });
+export const sealInvoice = (key: CryptoKey, id: string, s: TaxInvoiceSecret) => encryptRecord(key, "invoice", id, s);
 
 /** Outstanding / settled, worked out the same way the server does for plain rows. */
 export function withLoanTotals(l: LoanEntry): LoanEntry {
@@ -153,7 +159,7 @@ async function open<T>(key: CryptoKey, kind: RecordKind, row: { id: string; enc:
 /** Rows not encrypted yet (while the first encryption runs) are used as they are. */
 export async function decryptAll(key: CryptoKey, raw: RawVaultData): Promise<PlainData> {
   const strip = <T extends { enc: string | null }>({ enc: _enc, ...rest }: T) => rest;
-  const [categories, expenses, cash, loans, budgets, emis, parties, savings] = await Promise.all([
+  const [categories, expenses, cash, loans, budgets, emis, parties, savings, invoices] = await Promise.all([
     Promise.all(raw.categories.map(async (c) => ({ ...strip(c), ...(await open<CategorySecret>(key, "category", c)) }) as Category)),
     Promise.all(raw.expenses.map(async (e) => ({ ...strip(e), ...(await open<ExpenseSecret>(key, "expense", e)) }) as Expense)),
     Promise.all(raw.cash.map(async (c) => ({ ...strip(c), ...(await open<CashSecret>(key, "cash", c)) }) as CashEntry)),
@@ -172,6 +178,7 @@ export async function decryptAll(key: CryptoKey, raw: RawVaultData): Promise<Pla
       }),
     ),
     Promise.all((raw.savings ?? []).map(async (s) => ({ ...strip(s), ...(await open<SavingSecret>(key, "saving", s)) }) as Saving)),
+    Promise.all((raw.invoices ?? []).map(async (i) => ({ ...strip(i), ...(await open<TaxInvoiceSecret>(key, "invoice", i)) }) as TaxInvoice)),
   ]);
-  return { categories, expenses, cash, loans, budgets, emis, parties, savings };
+  return { categories, expenses, cash, loans, budgets, emis, parties, savings, invoices };
 }

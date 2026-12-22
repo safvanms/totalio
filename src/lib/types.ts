@@ -248,6 +248,10 @@ export interface BusinessProfile {
   address: string | null;
   phone: string | null;
   email: string | null;
+  /** Tax invoices: GSTIN, GST state code ("32") and logo (data: URL) */
+  gstin?: string | null;
+  state?: string | null;
+  logo?: string | null;
 }
 
 export interface Party {

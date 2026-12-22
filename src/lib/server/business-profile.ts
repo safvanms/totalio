@@ -53,16 +53,31 @@ export async function getBusinessProfile(userId: string): Promise<BusinessProfil
   if (!row) return null;
   // Read leniently: details saved before address/phone were required still load.
   const v = storedBusinessProfileSchema.safeParse(parse(row.business));
-  return v.success ? { name: v.data.name, biller: v.data.biller, address: v.data.address, phone: v.data.phone, email: v.data.email } : null;
+  return v.success
+    ? { name: v.data.name, biller: v.data.biller, address: v.data.address, phone: v.data.phone, email: v.data.email, gstin: v.data.gstin ?? null, state: v.data.state ?? null, logo: v.data.logo ?? null }
+    : null;
 }
 
 export async function saveBusinessProfile(userId: string, input: unknown): Promise<BusinessProfile> {
   const v = businessProfileSchema.parse(input);
-  const profile: BusinessProfile = { name: v.name, biller: v.biller, address: v.address, phone: v.phone, email: v.email };
+  const base = { name: v.name, biller: v.biller, address: v.address, phone: v.phone, email: v.email };
   const had = await getBusinessProfile(userId);
-  await swap(userId, (cur) => ({ ...profile, ...(seqOf(cur) ? { invoiceSeq: seqOf(cur) } : {}) }));
-  await audit({ userId, action: "settings.update", summary: had ? "Edited the Credit Book company details" : "Added the Credit Book company details" });
-  return profile;
+  // GSTIN, state and logo are only sent by the tax invoice form: anything left out keeps its saved value.
+  const kept = (key: "gstin" | "state" | "logo", cur: Record<string, unknown>) => {
+    const sent = v[key];
+    if (sent !== undefined) return sent;
+    return typeof cur[key] === "string" ? (cur[key] as string) : null;
+  };
+  const saved = await swap(userId, (cur) => ({
+    ...base,
+    gstin: kept("gstin", cur),
+    state: kept("state", cur),
+    logo: kept("logo", cur),
+    ...(seqOf(cur) ? { invoiceSeq: seqOf(cur) } : {}),
+  }));
+  await audit({ userId, action: "settings.update", summary: had ? "Edited the company details" : "Added the company details" });
+  const str = (x: unknown) => (typeof x === "string" && x ? x : null);
+  return { ...base, gstin: str(saved.gstin), state: str(saved.state), logo: str(saved.logo) };
 }
 
 /** Hands out the next invoice number for this account ("INV-0001", "INV-0002", …): never the same one twice. */

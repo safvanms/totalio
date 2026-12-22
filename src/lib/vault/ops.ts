@@ -17,6 +17,7 @@ import type { Budget, CashEntry, Category, Emi, Expense, LoanEntry, Party, Savin
 import { evaluateFormula, resolveAll, type FormulaToken } from "@/lib/formula";
 import { normalizeSource, planBankChange, sourceKey, sourceLabel, type BankChange } from "@/lib/sources";
 import { requireKey } from "@/stores/vault-store";
+import { taxInvoiceInputSchema, type TaxInvoice, type TaxInvoiceInput } from "@/lib/tax-invoice";
 import { newRecordId } from "./crypto";
 import {
   cashSecret,
@@ -36,6 +37,8 @@ import {
   sealPartyEntry,
   savingSecret,
   sealSaving,
+  invoiceSecret,
+  sealInvoice,
   type PlainData,
 } from "./records";
 import { categoriesWithTotals } from "./local";
@@ -352,4 +355,16 @@ export async function importSavingsCategory(data: PlainData, saving: Pick<Saving
     }),
   );
   return api<{ moved: number }>(`/api/savings/${saving.id}/import`, { method: "POST", json: { categoryId, legs } });
+}
+
+/* Tax invoices ------------------------------------------------------------ */
+
+/** The customer, items and amounts are sealed as one value; the server gives the number. */
+export async function createInvoice(input: TaxInvoiceInput): Promise<TaxInvoice> {
+  const key = requireKey();
+  const { date, ...rest } = taxInvoiceInputSchema.parse(input);
+  const secret = invoiceSecret(rest);
+  const id = newRecordId();
+  const saved = await api<TaxInvoice>("/api/invoices", { method: "POST", json: { id, date, enc: await sealInvoice(key, id, secret) } });
+  return { ...saved, ...secret };
 }

@@ -118,6 +118,7 @@ const data: PlainData = {
   emis: [],
   parties: [],
   savings: [],
+  invoices: [],
 };
 
 describe("in-browser queries", () => {

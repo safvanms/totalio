@@ -76,6 +76,8 @@ const LABELS: Record<string, string> = {
   "saving.delete": "Deleted a Savings",
   "saving.move": "Moved money into or out of Savings",
   "saving.import": "Moved the old Savings expenses into Savings",
+  "invoice.create": "Made a tax invoice",
+  "invoice.delete": "Deleted a tax invoice",
   "data.export": "Exported expenses",
   "data.restore": "Restored a data file (replaced all data)",
   "data.merge": "Imported a data file",
@@ -87,4 +89,4 @@ export function sealedSummary(action: string, extra?: string) {
 }
 
 /** Areas whose old audit lines held names and amounts (scrubbed when encryption is turned on). */
-export const SEALED_AUDIT_AREAS = ["expense", "category", "cash", "budget", "emi", "party", "saving"];
+export const SEALED_AUDIT_AREAS = ["expense", "category", "cash", "budget", "emi", "party", "saving", "invoice"];

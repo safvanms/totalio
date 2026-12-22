@@ -1,0 +1,666 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { Building2, Crown, Download, FileText, ImagePlus, Lock, Pencil, Plus, ReceiptText, Trash2, X } from "lucide-react";
+import { PageHeader } from "@/components/shared/common";
+import { DateField } from "@/components/shared/date-field";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardTitle, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MoneyInput } from "@/components/expenses/expense-form-dialog";
+import { useUser } from "@/components/auth/user-context";
+import { useBusinessProfile, useCreateInvoice, useDeleteInvoice, useInvoices, useSaveBusinessProfile } from "@/hooks/use-data";
+import { useFormat } from "@/hooks/use-settings";
+import { useIsBusiness } from "@/hooks/use-terms";
+import { errorMessage } from "@/lib/api-client";
+import { todayKey } from "@/lib/dates";
+import { formatMoneyFixed } from "@/lib/money";
+import { downloadBlob } from "@/lib/party-invoice-pdf";
+import { GST_RATES, GST_STATES, GSTIN_RE, invoicePage, invoiceTotals, stateLabel, stateOfGstin, taxInvoiceInputSchema, type TaxInvoice } from "@/lib/tax-invoice";
+import type { BusinessProfile } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+/* Tax invoices (Totalio Business): your business details once, then one form per invoice, and the list of invoices made. */
+
+export function InvoicesView() {
+  const business = useIsBusiness();
+  return (
+    <>
+      <PageHeader title="Tax invoices" description="Make GST invoices and download them as PDF" />
+      {business ? <InvoicesSection /> : <InvoicesLocked />}
+    </>
+  );
+}
+
+function InvoicesLocked() {
+  const user = useUser();
+  return (
+    <Card className="flex min-h-[18rem] flex-col items-center justify-center gap-2 px-6 text-center">
+      <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+        <ReceiptText className="h-6 w-6" aria-hidden />
+        <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-muted-foreground">
+          <Lock className="h-2.5 w-2.5" aria-hidden />
+        </span>
+      </span>
+      <CardTitle className="text-base">Tax invoices</CardTitle>
+      <CardDescription className="max-w-md">Make GST tax invoices with your logo and GSTIN, keep a list of them, and download each one as a PDF.</CardDescription>
+      {user.isDemo ? (
+        <p className="text-xs font-medium text-muted-foreground">Available on Totalio Business.</p>
+      ) : (
+        <Button asChild variant="outline" className="mt-1 border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-400/40 dark:text-violet-300 dark:hover:bg-violet-500/10">
+          <Link href="/pricing">
+            <Crown /> Upgrade to Business
+          </Link>
+        </Button>
+      )}
+    </Card>
+  );
+}
+
+/** Makes the PDF for an invoice and saves it. */
+function useDownload() {
+  const { data: profile } = useBusinessProfile();
+  const { date, currency } = useFormat();
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (inv: TaxInvoice, p: BusinessProfile | null | undefined = profile) => {
+    setBusy(inv.id);
+    try {
+      const { taxInvoicePdf } = await import("@/lib/tax-invoice-pdf");
+      const page = invoicePage(inv, p);
+      downloadBlob(await taxInvoicePdf(page, (n) => formatMoneyFixed(n, currency.code), date), `${page.fileName}.pdf`);
+    } catch (e) {
+      toast.error(`Couldn't make the PDF. ${errorMessage(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return { run, busy };
+}
+
+function InvoicesSection() {
+  const { data: profile, isLoading: loadingProfile } = useBusinessProfile();
+  const { data: invoices, isLoading, error } = useInvoices();
+  const { money, date } = useFormat();
+  const del = useDeleteInvoice();
+  const download = useDownload();
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<TaxInvoice | null>(null);
+  const ready = !!profile?.name && !!profile.address && !!profile.phone;
+
+  const startNew = () => {
+    if (!ready) {
+      toast.info("Add your business details first. They go at the top of every invoice.");
+      setEditingProfile(true);
+      return;
+    }
+    setCreating(true);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Business details */}
+      {loadingProfile ? (
+        <Skeleton className="h-[4.5rem] rounded-2xl" />
+      ) : ready ? (
+        <Card className="flex items-center gap-3 rounded-2xl p-3">
+          <LogoThumb logo={profile!.logo} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold leading-tight">{profile!.name}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {[profile!.gstin ? `GSTIN ${profile!.gstin}` : "No GSTIN added", stateLabel(profile!.state || stateOfGstin(profile!.gstin))].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+          <Button variant="ghost" size="icon-sm" onClick={() => setEditingProfile(true)} aria-label="Edit business details" title="Edit business details">
+            <Pencil />
+          </Button>
+        </Card>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setEditingProfile(true)}
+          className="flex w-full items-center gap-3 rounded-2xl border border-dashed bg-card px-3 py-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Building2 className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold leading-tight">Add your business details</span>
+            <span className="block text-xs text-muted-foreground">Logo, name, address, GSTIN and state, for the top of every invoice</span>
+          </span>
+          <Plus className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+        </button>
+      )}
+
+      <Button size="lg" className="w-full sm:w-auto" onClick={startNew}>
+        <Plus /> New invoice
+      </Button>
+
+      {/* History */}
+      <section aria-labelledby="invoice-history" className="space-y-2">
+        <h2 id="invoice-history" className="text-sm font-semibold text-muted-foreground">
+          Invoices
+        </h2>
+        {isLoading ? (
+          <div className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-[4.25rem] rounded-2xl" />
+            ))}
+          </div>
+        ) : error ? (
+          <Card className="p-4 text-sm text-destructive">{errorMessage(error)}</Card>
+        ) : !invoices?.length ? (
+          <Card className="flex flex-col items-center gap-2 rounded-2xl px-6 py-10 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <FileText className="h-6 w-6" aria-hidden />
+            </span>
+            <p className="font-semibold">No invoices yet</p>
+            <p className="max-w-xs text-sm text-muted-foreground">Invoices you make show here. Download any of them again as a PDF.</p>
+          </Card>
+        ) : (
+          <ul className="space-y-2">
+            {invoices.map((inv) => {
+              const total = invoiceTotals(inv, profile?.state || stateOfGstin(profile?.gstin)).total;
+              return (
+                <li key={inv.id} className="flex items-center gap-3 rounded-2xl border bg-card p-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <ReceiptText className="h-5 w-5" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold leading-tight">{inv.customer.name || "Customer"}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {inv.number} · {date(inv.date)}
+                    </p>
+                  </div>
+                  <p className="tabular shrink-0 text-sm font-semibold">{money(total)}</p>
+                  <div className="flex shrink-0 items-center">
+                    <Button variant="ghost" size="icon-sm" onClick={() => void download.run(inv)} loading={download.busy === inv.id} aria-label={`Download ${inv.number} as PDF`} title="Download PDF">
+                      <Download />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground hover:text-destructive"
+                      onClick={() => setDeleting(inv)}
+                      aria-label={`Delete ${inv.number}`}
+                      title="Delete"
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <BusinessDetailsDialog open={editingProfile} profile={profile ?? null} onClose={() => setEditingProfile(false)} />
+      <InvoiceFormDialog open={creating} profile={profile ?? null} onClose={() => setCreating(false)} onCreated={(inv, p) => void download.run(inv, p)} />
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Delete ${deleting?.number ?? "invoice"}?`}
+        description="It goes from your list for good. A PDF you already downloaded or sent stays as it is."
+        loading={del.isPending}
+        onConfirm={async () => {
+          if (!deleting) return;
+          await del.mutateAsync(deleting.id);
+          toast.success(`${deleting.number} deleted`);
+          setDeleting(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function LogoThumb({ logo, className }: { logo?: string | null; className?: string }) {
+  return logo ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a data: URL
+    <img src={logo} alt="" className={cn("h-11 w-11 shrink-0 rounded-xl border bg-white object-contain p-1", className)} />
+  ) : (
+    <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary", className)}>
+      <Building2 className="h-5 w-5" aria-hidden />
+    </span>
+  );
+}
+
+/* Business details ----------------------------------------------------------------------- */
+
+/** Shrinks a picked image to at most 400 px wide (PNG keeps transparency), as a data: URL. */
+function readLogo(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpeg)$/.test(file.type)) return reject(new Error("Use a PNG or JPEG image."));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 400 / img.width, 240 / img.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * k));
+      canvas.height = Math.max(1, Math.round(img.height * k));
+      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const out = file.type === "image/png" ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.85);
+      if (out.length > 380_000) return reject(new Error("That logo is too large. Try a smaller image."));
+      resolve(out);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Couldn't read that image."));
+    };
+    img.src = url;
+  });
+}
+
+function StateSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <Select value={value || "none"} onValueChange={(v) => onChange(v === "none" ? "" : v)}>
+      <SelectTrigger id={id} className="h-11">
+        <SelectValue placeholder="Pick a state" />
+      </SelectTrigger>
+      <SelectContent className="max-h-72">
+        <SelectItem value="none">No state</SelectItem>
+        {GST_STATES.map((s) => (
+          <SelectItem key={s.code} value={s.code}>
+            {s.code}-{s.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function BusinessDetailsDialog({ open, profile, onClose }: { open: boolean; profile: BusinessProfile | null; onClose: () => void }) {
+  const save = useSaveBusinessProfile();
+  const [logo, setLogo] = useState("");
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [state, setState] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setLogo(profile?.logo ?? "");
+    setName(profile?.name ?? "");
+    setAddress(profile?.address ?? "");
+    setPhone(profile?.phone ?? "");
+    setEmail(profile?.email ?? "");
+    setGstin(profile?.gstin ?? "");
+    setState(profile?.state ?? "");
+    setError(null);
+  }, [open, profile]);
+
+  const fail = (msg: string) => {
+    setError(msg);
+    toast.error(msg);
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return fail("Enter your business name.");
+    if (!address.trim()) return fail("Enter your address.");
+    if (!phone.trim()) return fail("Enter a phone number.");
+    const g = gstin.trim().toUpperCase();
+    if (g && !GSTIN_RE.test(g)) return fail("That GSTIN doesn't look right (15 characters, e.g. 32ABCDE1234F1Z5).");
+    try {
+      await save.mutateAsync({ name, biller: profile?.biller ?? null, address, phone, email, gstin: g, state: state || stateOfGstin(g) || "", logo });
+      toast.success("Business details saved");
+      onClose();
+    } catch (err) {
+      fail(errorMessage(err));
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="md" popup>
+        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader>
+            <DialogTitle>Business details</DialogTitle>
+            <DialogDescription>Printed at the top of every invoice.</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4 pb-5">
+            <div className="flex items-center gap-3">
+              <LogoThumb logo={logo} className="h-16 w-16" />
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => file.current?.click()}>
+                  <ImagePlus /> {logo ? "Change logo" : "Add logo"}
+                </Button>
+                {logo && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setLogo("")}>
+                    <X /> Remove
+                  </Button>
+                )}
+              </div>
+              <input
+                ref={file}
+                type="file"
+                accept="image/png,image/jpeg"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  try {
+                    setLogo(await readLogo(f));
+                  } catch (err) {
+                    toast.error(errorMessage(err));
+                  }
+                }}
+              />
+            </div>
+            <Field label="Business name" htmlFor="biz-name" required>
+              <Input id="biz-name" className="h-11" placeholder="e.g. Kumar Traders Pvt Ltd" maxLength={80} autoComplete="organization" value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Address" htmlFor="biz-address" required>
+              <Textarea id="biz-address" rows={2} placeholder="e.g. 2nd Floor, MG Road, Kochi 682016" maxLength={200} autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Phone" htmlFor="biz-phone" required>
+                <Input id="biz-phone" className="h-11" type="tel" inputMode="tel" placeholder="98470 12345" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
+              </Field>
+              <Field label="Email" htmlFor="biz-email">
+                <Input id="biz-email" className="h-11" type="email" inputMode="email" placeholder="Optional" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+              </Field>
+              <Field label="GSTIN" htmlFor="biz-gstin" hint="Leave empty if you're not GST registered: the PDF then says “Invoice”.">
+                <Input
+                  id="biz-gstin"
+                  className="h-11 uppercase"
+                  placeholder="32ABCDE1234F1Z5"
+                  maxLength={15}
+                  value={gstin}
+                  onChange={(e) => {
+                    const v = e.target.value.toUpperCase();
+                    setGstin(v);
+                    const s = stateOfGstin(v);
+                    if (s) setState(s);
+                  }}
+                />
+              </Field>
+              <Field label="State" htmlFor="biz-state">
+                <StateSelect id="biz-state" value={state} onChange={setState} />
+              </Field>
+            </div>
+            {error && (
+              <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={save.isPending}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* New invoice -------------------------------------------------------------------------------- */
+
+type ItemDraft = { key: number; name: string; hsn: string; qty: string; unit: string; price: string; gst: string };
+let itemKey = 0;
+const newItem = (): ItemDraft => ({ key: ++itemKey, name: "", hsn: "", qty: "1", unit: "", price: "", gst: "0" });
+const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
+
+function InvoiceFormDialog({
+  open,
+  profile,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  profile: BusinessProfile | null;
+  onClose: () => void;
+  onCreated: (inv: TaxInvoice, profile: BusinessProfile | null) => void;
+}) {
+  const create = useCreateInvoice();
+  const { money, currency } = useFormat();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [state, setState] = useState("");
+  const [date, setDate] = useState(todayKey());
+  const [items, setItems] = useState<ItemDraft[]>([newItem()]);
+  const [received, setReceived] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setName("");
+    setPhone("");
+    setAddress("");
+    setGstin("");
+    setState("");
+    setDate(todayKey());
+    setItems([newItem()]);
+    setReceived("");
+    setNotes("");
+    setError(null);
+  }, [open]);
+
+  const setItem = (key: number, patch: Partial<ItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
+
+  const input = {
+    date,
+    customer: { name, phone, address, gstin, state },
+    items: items.map((i) => ({ name: i.name, hsn: i.hsn, qty: num(i.qty), unit: i.unit, price: num(i.price), gst: Number(i.gst) || 0 })),
+    received: received.trim() ? Number(received) : 0,
+    notes,
+  };
+  const totals = useMemo(
+    () =>
+      invoiceTotals(
+        {
+          customer: { name, phone, address, gstin, state },
+          items: input.items.map((i) => ({ ...i, qty: Number.isFinite(i.qty) ? i.qty : 0, price: Number.isFinite(i.price) ? i.price : 0 })),
+          received: Number.isFinite(input.received) ? input.received : 0,
+        },
+        profile?.state || stateOfGstin(profile?.gstin),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, received, gstin, state, profile],
+  );
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = taxInvoiceInputSchema.safeParse(input);
+    if (!v.success) {
+      const issue = v.error.issues[0];
+      const where = issue.path[0] === "items" && typeof issue.path[1] === "number" ? `Item ${issue.path[1] + 1}: ` : "";
+      const msg = where + (issue.path.includes("qty") && issue.code === "invalid_type" ? "Enter the quantity" : issue.path.includes("price") && issue.code === "invalid_type" ? "Enter the price" : issue.message);
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
+    try {
+      const inv = await create.mutateAsync(v.data);
+      toast.success(`${inv.number} made. Downloading the PDF…`);
+      onClose();
+      onCreated(inv, profile);
+    } catch (err) {
+      setError(errorMessage(err));
+      toast.error(errorMessage(err));
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="lg" popup>
+        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader>
+            <DialogTitle>New invoice</DialogTitle>
+            <DialogDescription>The invoice number is given when you save.</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-5 pb-5">
+            {/* Customer */}
+            <fieldset className="space-y-3 rounded-2xl border bg-card p-3">
+              <legend className="px-1 text-sm font-semibold">Bill to</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Customer name" htmlFor="inv-name" required>
+                  <Input id="inv-name" className="h-11" placeholder="e.g. Abdul Rahman" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+                </Field>
+                <Field label="Contact number" htmlFor="inv-phone">
+                  <Input id="inv-phone" className="h-11" type="tel" inputMode="tel" placeholder="Optional" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
+                </Field>
+              </div>
+              <Field label="Address" htmlFor="inv-address">
+                <Textarea id="inv-address" rows={2} placeholder="Optional" maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Customer GSTIN" htmlFor="inv-gstin">
+                  <Input
+                    id="inv-gstin"
+                    className="h-11 uppercase"
+                    placeholder="Optional"
+                    maxLength={15}
+                    value={gstin}
+                    onChange={(e) => {
+                      const v = e.target.value.toUpperCase();
+                      setGstin(v);
+                      const s = stateOfGstin(v);
+                      if (s) setState(s);
+                    }}
+                  />
+                </Field>
+                <Field label="State (place of supply)" htmlFor="inv-state">
+                  <StateSelect id="inv-state" value={state} onChange={setState} />
+                </Field>
+              </div>
+            </fieldset>
+
+            <Field label="Invoice date" htmlFor="inv-date" required>
+              <DateField id="inv-date" value={date} onChange={(v) => setDate(v ?? todayKey())} chevron triggerClassName="h-11" />
+            </Field>
+
+            {/* Items */}
+            <div className="space-y-3">
+              <p className="text-sm font-semibold">Items</p>
+              {items.map((it, idx) => {
+                const line = totals.lines[idx];
+                return (
+                  <div key={it.key} className="space-y-3 rounded-2xl border bg-card p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground">{items.length > 1 ? `Item ${idx + 1}` : "Item"}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground hover:text-destructive"
+                        disabled={items.length === 1}
+                        onClick={() => setItems((list) => list.filter((i) => i.key !== it.key))}
+                        aria-label={`Remove item ${idx + 1}`}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+                      <Field label="Item name" htmlFor={`it-${it.key}-name`} required>
+                        <Input id={`it-${it.key}-name`} className="h-11" placeholder="e.g. Course fee" maxLength={200} value={it.name} onChange={(e) => setItem(it.key, { name: e.target.value })} />
+                      </Field>
+                      <Field label="HSN / SAC" htmlFor={`it-${it.key}-hsn`}>
+                        <Input id={`it-${it.key}-hsn`} className="h-11" placeholder="Optional" maxLength={20} value={it.hsn} onChange={(e) => setItem(it.key, { hsn: e.target.value })} />
+                      </Field>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <Field label="Quantity" htmlFor={`it-${it.key}-qty`} required>
+                        <Input id={`it-${it.key}-qty`} className="tabular h-11" type="number" inputMode="decimal" min="0" step="any" value={it.qty} onChange={(e) => setItem(it.key, { qty: e.target.value })} />
+                      </Field>
+                      <Field label="Unit" htmlFor={`it-${it.key}-unit`}>
+                        <Input id={`it-${it.key}-unit`} className="h-11" placeholder="Nos, Kg, Ser" maxLength={20} value={it.unit} onChange={(e) => setItem(it.key, { unit: e.target.value })} />
+                      </Field>
+                      <Field label="Price / unit" htmlFor={`it-${it.key}-price`} required>
+                        <MoneyInput id={`it-${it.key}-price`} currencySymbol={currency.symbol} className="tabular h-11 pl-9" placeholder="0.00" value={it.price} onChange={(e) => setItem(it.key, { price: e.target.value })} />
+                      </Field>
+                      <Field label="GST" htmlFor={`it-${it.key}-gst`}>
+                        <Select value={it.gst} onValueChange={(v) => setItem(it.key, { gst: v })}>
+                          <SelectTrigger id={`it-${it.key}-gst`} className="h-11">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {GST_RATES.map((r) => (
+                              <SelectItem key={r} value={String(r)}>
+                                {r === 0 ? "No GST" : `${r}%`}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    </div>
+                    <p className="text-right text-sm text-muted-foreground">
+                      Amount <span className="tabular font-semibold text-foreground">{money(line?.amount ?? 0)}</span>
+                      {line && line.tax > 0 ? <span className="text-xs"> (incl. {money(line.tax)} GST)</span> : null}
+                    </p>
+                  </div>
+                );
+              })}
+              <Button type="button" variant="outline" className="text-primary hover:text-primary" onClick={() => setItems((list) => [...list, newItem()])} disabled={items.length >= 100}>
+                <Plus /> Add item
+              </Button>
+            </div>
+
+            {/* Totals */}
+            <div className="space-y-1.5 rounded-2xl border bg-muted/30 p-3 text-sm">
+              <Row label="Sub total" value={money(totals.subTotal)} />
+              {totals.taxes.map((t) => (
+                <Row key={t.label} label={t.label} value={money(t.amount)} />
+              ))}
+              <Row label="Total" value={money(totals.total)} strong />
+              <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                <Field label="Received" htmlFor="inv-received">
+                  <MoneyInput id="inv-received" currencySymbol={currency.symbol} className="tabular h-11 pl-9" placeholder="0.00" value={received} onChange={(e) => setReceived(e.target.value)} />
+                </Field>
+                <div className="flex items-end justify-between gap-2 pb-2.5 sm:justify-end">
+                  <span className="text-muted-foreground">Balance</span>
+                  <span className={cn("tabular font-semibold", totals.balance > 0 && "text-destructive")}>{money(totals.balance)}</span>
+                </div>
+              </div>
+            </div>
+
+            <Field label="Notes" htmlFor="inv-notes">
+              <Textarea id="inv-notes" rows={2} placeholder="Optional, e.g. bank details or terms" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </Field>
+
+            {error && (
+              <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={create.isPending}>
+              <Download /> Save &amp; download
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className={cn("flex items-center justify-between gap-3", strong && "border-t pt-1.5 font-semibold")}>
+      <span className={strong ? "" : "text-muted-foreground"}>{label}</span>
+      <span className="tabular">{value}</span>
+    </div>
+  );
+}

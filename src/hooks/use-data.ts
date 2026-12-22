@@ -14,6 +14,7 @@ import * as sealed from "@/lib/vault/ops";
 import { importIntoVault } from "@/lib/vault/import";
 import type { PlainData } from "@/lib/vault/records";
 import type { Backup } from "@/lib/validation";
+import type { TaxInvoice, TaxInvoiceInput } from "@/lib/tax-invoice";
 
 /*
  * Encrypted accounts (Totalio Business): the server only holds sealed values,
@@ -113,6 +114,7 @@ export const keys = {
   parties: ["parties"] as const,
   businessProfile: ["business-profile"] as const,
   savings: ["savings"] as const,
+  invoices: ["invoices"] as const,
 };
 
 /* Queries ------------------------------------------------------------- */
@@ -603,6 +605,43 @@ export function useSaveBusinessProfile() {
   return useMutation({
     mutationFn: (input: BusinessProfileInput) => api<BusinessProfile>("/api/business-profile", { method: "PUT", json: input }),
     onSuccess: (saved) => qc.setQueryData(keys.businessProfile, saved),
+  });
+}
+
+/* Tax invoices (Totalio Business) ---------------------------- */
+
+/** Newest first. */
+export function useInvoices(opts: { enabled?: boolean } = {}) {
+  const qc = useQueryClient();
+  return hydrationSafe(
+    useQuery({
+      queryKey: keys.invoices,
+      queryFn: async () => (vaultOn() ? [...(await plainData(qc)).invoices].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : api<TaxInvoice[]>("/api/invoices")),
+      enabled: opts.enabled ?? true,
+    }),
+  );
+}
+
+export function useCreateInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TaxInvoiceInput) => (vaultOn() ? sealed.createInvoice(input) : api<TaxInvoice>("/api/invoices", { method: "POST", json: input })),
+    onSuccess: (saved) => {
+      qc.setQueryData<TaxInvoice[]>(keys.invoices, (list) => (list ? [saved, ...list.filter((i) => i.id !== saved.id)] : list));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.invoices })]);
+    },
+  });
+}
+
+export function useDeleteInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/invoices/${id}`, { method: "DELETE" }).then(() => id),
+    onSuccess: (id) => {
+      qc.setQueryData<TaxInvoice[]>(keys.invoices, (list) => list?.filter((i) => i.id !== id));
+      void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.invoices })]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
   });
 }
 

@@ -7,7 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3, BookOpen, BookUser, CalendarClock, ChevronRight, Coins, Cookie, FileText,
-  FlaskConical, Heart, LifeBuoy, Lock, LogOut, Mail, Pencil, PiggyBank, ReceiptText, Scale, Settings, Share2,
+  FlaskConical, Heart, LifeBuoy, Lock, LogOut, Mail, Pencil, PiggyBank, ReceiptIndianRupee, ReceiptText, Scale, Settings, Share2,
   ShieldCheck, Sigma, Tag, Truck, type LucideIcon,
 } from "lucide-react-native";
 import { moreGroups, moreTools, planLine, type MoreIcon, type MoreItem } from "@/lib/more-menu";
@@ -26,7 +26,7 @@ import { cn } from "~/lib/utils";
 import { useAuth, useUser } from "~/stores/auth-store";
 
 const ICONS: Record<MoreIcon, LucideIcon> = {
-  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, builder: Sigma,
+  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, invoices: ReceiptIndianRupee, builder: Sigma,
   contact: LifeBuoy, guide: BookOpen, feedback: Mail,
   share: Share2, pricing: Tag, shield: ShieldCheck, privacy: Lock, terms: FileText, refund: ReceiptText, delivery: Truck, cookie: Cookie, rules: Scale,
   settings: Settings, exitDemo: FlaskConical, signOut: LogOut,
@@ -72,7 +72,7 @@ export function MoreScreen() {
 
   const plan = planLine(billing?.billing, !!user.isDemo, PAYMENTS);
   const flags = { builder: t.builder, demo: !!user.isDemo, guide: !!guide?.url, payments: PAYMENTS };
-  const tools = moreTools(flags);
+  const tools = moreTools({ ...flags, business: t.business });
   const groups = moreGroups(flags);
 
   const open = async (item: MoreItem) => {
