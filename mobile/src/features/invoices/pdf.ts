@@ -110,7 +110,11 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   .sums td.hd { background: #eeeef1; font-weight: 700; }
   .sign { margin: 12px 0 0 52%; }
   .sign .hd { background: #eeeef1; font-weight: 700; padding: 3px 6px; border-bottom: 0.8px solid #3c3c42; }
-  .sign .bd { height: 64px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; }
+  .sign .bd { height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 6px; }
+  .sign .bd img { max-width: 140px; max-height: 36px; object-fit: contain; margin-bottom: 4px; }
+  .stamp { display: flex; align-items: center; gap: 7px; width: 150px; height: 32px; padding: 0 8px; margin-bottom: 6px; border: 1px solid #15704a; border-radius: 5px; color: #15704a; }
+  .stamp b { display: block; font-size: 9px; }
+  .stamp small { display: block; font-size: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 112px; }
   .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
   .foot .l { color: #6e6e76; font-weight: 700; font-size: 9px; }
   .foot .brand { display: flex; align-items: center; gap: 5px; font-weight: 700; font-size: 11px; }
@@ -156,7 +160,11 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   </div>
   <div class="box sign">
     <div class="hd">For ${esc(s.name)}:</div>
-    <div class="bd">Authorized Signatory</div>
+    <div class="bd">${
+      s.signature
+        ? `<img src="${s.signature}"/>`
+        : `<div class="stamp"><svg viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6.2 10.2l2.6 2.6 5-5.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Digitally generated</b><small>${esc(s.name || "Totalio")} · ${esc(date(p.date))}</small></div></div>`
+    }<span>Authorized Signatory</span></div>
   </div>
   <div class="foot">
     <span class="l">${esc(p.footer.left)}</span>

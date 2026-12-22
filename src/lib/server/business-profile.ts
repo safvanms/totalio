@@ -54,7 +54,7 @@ export async function getBusinessProfile(userId: string): Promise<BusinessProfil
   // Read leniently: details saved before address/phone were required still load.
   const v = storedBusinessProfileSchema.safeParse(parse(row.business));
   return v.success
-    ? { name: v.data.name, biller: v.data.biller, address: v.data.address, phone: v.data.phone, email: v.data.email, gstin: v.data.gstin ?? null, state: v.data.state ?? null, logo: v.data.logo ?? null }
+    ? { name: v.data.name, biller: v.data.biller, address: v.data.address, phone: v.data.phone, email: v.data.email, gstin: v.data.gstin ?? null, state: v.data.state ?? null, logo: v.data.logo ?? null, signature: v.data.signature ?? null }
     : null;
 }
 
@@ -62,8 +62,8 @@ export async function saveBusinessProfile(userId: string, input: unknown): Promi
   const v = businessProfileSchema.parse(input);
   const base = { name: v.name, biller: v.biller, address: v.address, phone: v.phone, email: v.email };
   const had = await getBusinessProfile(userId);
-  // GSTIN, state and logo are only sent by the tax invoice form: anything left out keeps its saved value.
-  const kept = (key: "gstin" | "state" | "logo", cur: Record<string, unknown>) => {
+  // GSTIN, state, logo and signature are only sent by the tax invoice form: anything left out keeps its saved value.
+  const kept = (key: "gstin" | "state" | "logo" | "signature", cur: Record<string, unknown>) => {
     const sent = v[key];
     if (sent !== undefined) return sent;
     return typeof cur[key] === "string" ? (cur[key] as string) : null;
@@ -73,11 +73,12 @@ export async function saveBusinessProfile(userId: string, input: unknown): Promi
     gstin: kept("gstin", cur),
     state: kept("state", cur),
     logo: kept("logo", cur),
+    signature: kept("signature", cur),
     ...(seqOf(cur) ? { invoiceSeq: seqOf(cur) } : {}),
   }));
   await audit({ userId, action: "settings.update", summary: had ? "Edited the company details" : "Added the company details" });
   const str = (x: unknown) => (typeof x === "string" && x ? x : null);
-  return { ...base, gstin: str(saved.gstin), state: str(saved.state), logo: str(saved.logo) };
+  return { ...base, gstin: str(saved.gstin), state: str(saved.state), logo: str(saved.logo), signature: str(saved.signature) };
 }
 
 /** Hands out the next invoice number for this account ("INV-0001", "INV-0002", …): never the same one twice. */

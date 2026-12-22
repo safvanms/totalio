@@ -3,7 +3,7 @@ import { Image, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Building2, Crown, Download, FileText, ImagePlus, Lock, Pencil, Plus, ReceiptText, Trash2, X } from "lucide-react-native";
+import { Building2, Crown, Download, FileText, ImagePlus, Lock, Pencil, PenLine, Plus, ReceiptText, Trash2, X } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Dialog, Field, Icon, Input, Select, Skeleton, Text, Textarea, confirm, toast } from "~/components/ui";
 import { PageHeader } from "~/components/shared/common";
 import { DateField } from "~/components/shared/date-field";
@@ -137,7 +137,7 @@ function InvoicesSection() {
           </View>
           <View className="min-w-0 flex-1">
             <Text className="font-semibold">Add your business details</Text>
-            <Text className="text-xs text-muted-foreground">Logo, name, address, GSTIN and state, for the top of every invoice</Text>
+            <Text className="text-xs text-muted-foreground">Logo, name, address, GSTIN, state and signature for every invoice</Text>
           </View>
           <Icon as={Plus} size={20} className="text-primary" />
         </Pressable>
@@ -207,21 +207,30 @@ function StateSelect({ value, onChange }: { value: string; onChange: (v: string)
 }
 
 /** Picks an image from the library, shrunk to at most 400 px wide, as a PNG data: URL. */
-async function pickLogo(): Promise<string | null> {
+function pickLogo(): Promise<string | null> {
+  return pickImage({ maxW: 400, maxH: 240, what: "logo", crop: false, png: true });
+}
+
+/** A photo of a signature, cropped by the user to just the signature, as a JPEG data: URL. */
+function pickSignature(): Promise<string | null> {
+  return pickImage({ maxW: 480, maxH: 180, what: "signature", crop: true, png: false });
+}
+
+async function pickImage(o: { maxW: number; maxH: number; what: string; crop: boolean; png: boolean }): Promise<string | null> {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
-    toast.error("Allow photo access to add your logo.");
+    toast.error(`Allow photo access to add your ${o.what}.`);
     return null;
   }
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, allowsEditing: false, exif: false });
+  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, allowsEditing: o.crop, exif: false });
   if (r.canceled || !r.assets?.[0]) return null;
   const a = r.assets[0];
-  const k = Math.min(1, 400 / (a.width || 400), 240 / (a.height || 240));
-  const image = await ImageManipulator.manipulate(a.uri).resize({ width: Math.max(1, Math.round((a.width || 400) * k)) }).renderAsync();
-  const saved = await image.saveAsync({ format: SaveFormat.PNG, base64: true });
+  const k = Math.min(1, o.maxW / (a.width || o.maxW), o.maxH / (a.height || o.maxH));
+  const image = await ImageManipulator.manipulate(a.uri).resize({ width: Math.max(1, Math.round((a.width || o.maxW) * k)) }).renderAsync();
+  const saved = await image.saveAsync({ format: o.png ? SaveFormat.PNG : SaveFormat.JPEG, compress: 0.85, base64: true });
   if (!saved.base64) throw new Error("Couldn't read that image.");
-  const url = `data:image/png;base64,${saved.base64}`;
-  if (url.length > 380_000) throw new Error("That logo is too large. Try a smaller image.");
+  const url = `data:image/${o.png ? "png" : "jpeg"};base64,${saved.base64}`;
+  if (url.length > 380_000) throw new Error(`That ${o.what} is too large. Try a smaller image.`);
   return url;
 }
 
@@ -239,6 +248,7 @@ function BusinessDetailsBody({ open, profile, onClose }: { open: boolean; profil
   const [email, setEmail] = React.useState(profile?.email ?? "");
   const [gstin, setGstin] = React.useState(profile?.gstin ?? "");
   const [state, setState] = React.useState(profile?.state ?? "");
+  const [signature, setSignature] = React.useState(profile?.signature ?? "");
   const [error, setError] = React.useState<string | null>(null);
 
   const fail = (msg: string) => {
@@ -254,7 +264,7 @@ function BusinessDetailsBody({ open, profile, onClose }: { open: boolean; profil
     if (g && !GSTIN_RE.test(g)) return fail("That GSTIN doesn't look right (15 characters, e.g. 32ABCDE1234F1Z5).");
     setError(null);
     try {
-      await save.mutateAsync({ name, biller: profile?.biller ?? null, address, phone, email, gstin: g, state: state || stateOfGstin(g) || "", logo });
+      await save.mutateAsync({ name, biller: profile?.biller ?? null, address, phone, email, gstin: g, state: state || stateOfGstin(g) || "", logo, signature });
       toast.success("Business details saved");
       onClose();
     } catch (e) {
@@ -334,6 +344,39 @@ function BusinessDetailsBody({ open, profile, onClose }: { open: boolean; profil
       </Field>
       <Field label="State">
         <StateSelect value={state} onChange={setState} />
+      </Field>
+      <Field label="Signature" hint="Sign on white paper, take a photo, then crop it to just the signature. It's printed above “Authorized Signatory”. Without one, the invoice shows a “Digitally generated” stamp there.">
+        <View className="flex-row flex-wrap items-center gap-3">
+          <View className="h-16 w-40 items-center justify-center rounded-xl border border-border bg-white p-1.5">
+            {signature ? (
+              <Image source={{ uri: signature }} resizeMode="contain" accessibilityLabel="Your signature" style={{ width: "100%", height: "100%" }} />
+            ) : (
+              <Icon as={PenLine} size={20} className="text-neutral-400" />
+            )}
+          </View>
+          <View className="flex-row flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              icon={PenLine}
+              onPress={async () => {
+                try {
+                  const url = await pickSignature();
+                  if (url) setSignature(url);
+                } catch (e) {
+                  toast.error(errorMessage(e));
+                }
+              }}
+            >
+              {signature ? "Change" : "Add signature"}
+            </Button>
+            {signature ? (
+              <Button variant="ghost" size="sm" icon={X} onPress={() => setSignature("")}>
+                Remove
+              </Button>
+            ) : null}
+          </View>
+        </View>
       </Field>
       <FormAlert message={error} />
     </Dialog>

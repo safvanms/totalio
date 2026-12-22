@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Building2, Crown, Download, FileText, ImagePlus, Lock, Pencil, Plus, ReceiptText, Trash2, X } from "lucide-react";
+import { Building2, Crown, Download, FileText, ImagePlus, Lock, Pencil, PenLine, Plus, ReceiptText, Trash2, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/common";
 import { DateField } from "@/components/shared/date-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -130,7 +130,7 @@ function InvoicesSection() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold leading-tight">Add your business details</span>
-            <span className="block text-xs text-muted-foreground">Logo, name, address, GSTIN and state, for the top of every invoice</span>
+            <span className="block text-xs text-muted-foreground">Logo, name, address, GSTIN, state and signature for every invoice</span>
           </span>
           <Plus className="h-5 w-5 shrink-0 text-primary" aria-hidden />
         </button>
@@ -233,19 +233,46 @@ function LogoThumb({ logo, className }: { logo?: string | null; className?: stri
 
 /** Shrinks a picked image to at most 400 px wide (PNG keeps transparency), as a data: URL. */
 function readLogo(file: File): Promise<string> {
+  return readImage(file, { maxW: 400, maxH: 240, what: "logo" });
+}
+
+/**
+ * A photo or scan of a signature: shrunk, with the paper turned transparent and the ink darkened,
+ * so it sits cleanly in the invoice's signature box. Always a PNG.
+ */
+function readSignature(file: File): Promise<string> {
+  return readImage(file, { maxW: 480, maxH: 180, what: "signature", clean: true });
+}
+
+function readImage(file: File, o: { maxW: number; maxH: number; what: string; clean?: boolean }): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!/^image\/(png|jpeg)$/.test(file.type)) return reject(new Error("Use a PNG or JPEG image."));
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 400 / img.width, 240 / img.height);
+      const k = Math.min(1, o.maxW / img.width, o.maxH / img.height);
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(img.width * k));
       canvas.height = Math.max(1, Math.round(img.height * k));
-      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      const out = file.type === "image/png" ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.85);
-      if (out.length > 380_000) return reject(new Error("That logo is too large. Try a smaller image."));
+      if (o.clean) {
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const px = data.data;
+        for (let i = 0; i < px.length; i += 4) {
+          const light = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+          // Paper (light) fades out; ink (dark) stays, a little darker.
+          const a = light >= 200 ? 0 : light <= 120 ? 255 : Math.round(((200 - light) / 80) * 255);
+          px[i + 3] = Math.min(px[i + 3], a);
+          px[i] = Math.round(px[i] * 0.6);
+          px[i + 1] = Math.round(px[i + 1] * 0.6);
+          px[i + 2] = Math.round(px[i + 2] * 0.6);
+        }
+        ctx.putImageData(data, 0, 0);
+      }
+      const out = o.clean || file.type === "image/png" ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.85);
+      if (out.length > 380_000) return reject(new Error(`That ${o.what} is too large. Try a smaller image.`));
       resolve(out);
     };
     img.onerror = () => {
@@ -283,12 +310,15 @@ export function BusinessDetailsDialog({ open, profile, onClose }: { open: boolea
   const [email, setEmail] = useState("");
   const [gstin, setGstin] = useState("");
   const [state, setState] = useState("");
+  const [signature, setSignature] = useState("");
   const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const signFile = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setLogo(profile?.logo ?? "");
+    setSignature(profile?.signature ?? "");
     setName(profile?.name ?? "");
     setAddress(profile?.address ?? "");
     setPhone(profile?.phone ?? "");
@@ -311,7 +341,7 @@ export function BusinessDetailsDialog({ open, profile, onClose }: { open: boolea
     const g = gstin.trim().toUpperCase();
     if (g && !GSTIN_RE.test(g)) return fail("That GSTIN doesn't look right (15 characters, e.g. 32ABCDE1234F1Z5).");
     try {
-      await save.mutateAsync({ name, biller: profile?.biller ?? null, address, phone, email, gstin: g, state: state || stateOfGstin(g) || "", logo });
+      await save.mutateAsync({ name, biller: profile?.biller ?? null, address, phone, email, gstin: g, state: state || stateOfGstin(g) || "", logo, signature });
       toast.success("Business details saved");
       onClose();
     } catch (err) {
@@ -389,6 +419,44 @@ export function BusinessDetailsDialog({ open, profile, onClose }: { open: boolea
                 <StateSelect id="biz-state" value={state} onChange={setState} />
               </Field>
             </div>
+            <Field label="Signature" hint="Sign on white paper and take a photo. It's printed above “Authorized Signatory”. Without one, the invoice shows a “Digitally generated” stamp there.">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex h-16 w-40 shrink-0 items-center justify-center rounded-xl border bg-white p-1.5">
+                  {signature ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a data: URL
+                    <img src={signature} alt="Your signature" className="max-h-full max-w-full object-contain" />
+                  ) : (
+                    <PenLine className="h-5 w-5 text-neutral-400" aria-hidden />
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => signFile.current?.click()}>
+                    <PenLine /> {signature ? "Change signature" : "Add signature"}
+                  </Button>
+                  {signature && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setSignature("")}>
+                      <X /> Remove
+                    </Button>
+                  )}
+                </div>
+                <input
+                  ref={signFile}
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    try {
+                      setSignature(await readSignature(f));
+                    } catch (err) {
+                      toast.error(errorMessage(err));
+                    }
+                  }}
+                />
+              </div>
+            </Field>
             {error && (
               <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                 {error}

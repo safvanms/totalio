@@ -252,6 +252,8 @@ export interface BusinessProfile {
   gstin?: string | null;
   state?: string | null;
   logo?: string | null;
+  /** Tax invoices: the authorized signatory's signature (data: URL), printed above "Authorized Signatory" */
+  signature?: string | null;
 }
 
 export interface Party {

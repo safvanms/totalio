@@ -466,6 +466,14 @@ export const storedBusinessProfileSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => (v === undefined ? undefined : v || null)),
+  /** The signature printed above "Authorized Signatory": a small PNG or JPEG as a data: URL */
+  signature: z
+    .string()
+    .max(400_000, "That signature image is too large. Use an image under 250 KB.")
+    .refine((v) => !v || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v), "Use a PNG or JPEG image for the signature")
+    .nullable()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v || null)),
 });
 
 /** Credit Book company details: shown on the page, in reminders and on invoices. Address and phone are required. */

@@ -14,6 +14,8 @@ const INK: RGB = [20, 20, 24];
 const MUTED: RGB = [110, 110, 118];
 const LINE: RGB = [60, 60, 66];
 const FILL: RGB = [238, 238, 241];
+/** The "Digitally generated" stamp shown when no signature was added */
+const STAMP: RGB = [21, 112, 74];
 
 let brandOnce: Promise<string | null> | null = null;
 /** The Totalio logo for the footer, as a data: URL. */
@@ -314,6 +316,38 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
   write(forLine, R + 6, y + 11, { size: 8.5, bold: true });
   stroke();
   doc.rect(R, y + 16, W - M - R, 64);
+  if (s.signature) {
+    try {
+      // Fit inside the box, above the "Authorized Signatory" line: at most 140 × 36.
+      const props = doc.getImageProperties(s.signature);
+      const k = Math.min(140 / props.width, 36 / props.height);
+      const w = props.width * k;
+      const h = props.height * k;
+      doc.addImage(s.signature, props.fileType, (R + W - M) / 2 - w / 2, y + 16 + 44 - h, w, h);
+    } catch {
+      /* an unreadable signature is left out */
+    }
+  } else {
+    // No signature added: a "Digitally generated" stamp in its place.
+    const cx = (R + W - M) / 2;
+    const sw = 150;
+    const sh = 32;
+    const sx = cx - sw / 2;
+    const sy = y + 16 + 8;
+    doc.setDrawColor(...STAMP);
+    doc.setLineWidth(1);
+    doc.roundedRect(sx, sy, sw, sh, 5, 5, "S");
+    const ox = sx + 16;
+    const oy = sy + sh / 2;
+    doc.circle(ox, oy, 8, "S");
+    doc.setLineWidth(1.4);
+    doc.line(ox - 3.6, oy + 0.2, ox - 1, oy + 2.8);
+    doc.line(ox - 1, oy + 2.8, ox + 4, oy - 2.6);
+    doc.setLineWidth(0.8);
+    write("Digitally generated", sx + 30, sy + 13, { size: 9, bold: true, color: STAMP });
+    const by = wrap(`${s.name || "Totalio"} · ${date(p.date)}`, sw - 36, 7)[0] ?? "";
+    write(by, sx + 30, sy + 24, { size: 7, color: STAMP });
+  }
   write("Authorized Signatory", (R + W - M) / 2, y + 16 + 56, { size: 8.5, align: "center" });
 
   /* Footer on every page: "Totalio - Privacy By Design" on the left, the Totalio logo on the right. */

@@ -276,6 +276,8 @@ export interface InvoiceSeller {
   state: string;
   /** data: URL, or "" */
   logo: string;
+  /** The signatory's signature as a data: URL, or "" */
+  signature: string;
 }
 
 export interface InvoicePage {
@@ -309,6 +311,7 @@ export function invoicePage(inv: TaxInvoice, profile: BusinessProfile | null | u
       gstin: s(profile?.gstin),
       state: stateLabel(sellerState),
       logo: s(profile?.logo),
+      signature: s(profile?.signature),
     },
     customer: { ...inv.customer, stateLabel: stateLabel(inv.customer.state || stateOfGstin(inv.customer.gstin)) },
     totals,
