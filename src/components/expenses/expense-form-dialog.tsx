@@ -15,7 +15,7 @@ import { errorMessage } from "@/lib/api-client";
 import { formatDateKey, todayKey, retentionCutoffKey } from "@/lib/dates";
 import { expenseInputSchema, type ExpenseInput, type ExpenseValues } from "@/lib/validation";
 import { useDialogs } from "@/stores/dialog-store";
-import { Shapes } from "lucide-react";
+import { Plus, Shapes } from "lucide-react";
 import { SourceSelect, useMoneySources, useShowSourceSelect } from "@/components/cash/source-fields";
 import { useFundsCheck } from "@/components/cash/funds-warning";
 import { normalizeSource, toOption } from "@/lib/sources";
@@ -180,7 +180,21 @@ export function ExpenseFormDialog() {
                   control={form.control}
                   name="categoryId"
                   render={({ field }) => (
-                    <CategorySelect categories={normal} value={field.value || null} onChange={field.onChange} invalid={!!err.categoryId} />
+                    <div className="flex gap-2">
+                      <CategorySelect categories={normal} value={field.value || null} onChange={field.onChange} invalid={!!err.categoryId} className="min-w-0 flex-1" />
+                      {/* Opens over this dialog: what's typed here stays, and the new one is selected once created. */}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="shrink-0"
+                        aria-label={`New ${t.category}`}
+                        title={`New ${t.category}`}
+                        onClick={() => openCategory({ type: "NORMAL", onCreated: (c) => form.setValue("categoryId", c.id, { shouldValidate: true, shouldDirty: true }) })}
+                      >
+                        <Plus />
+                      </Button>
+                    </div>
                   )}
                 />
               </Field>

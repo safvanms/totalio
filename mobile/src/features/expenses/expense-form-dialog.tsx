@@ -1,6 +1,6 @@
 import * as React from "react";
 import { TextInput, View } from "react-native";
-import { Shapes } from "lucide-react-native";
+import { Plus, Shapes } from "lucide-react-native";
 import { Button, Dialog, Field, Input, Textarea } from "~/components/ui";
 import { EmptyState } from "~/components/shared/common";
 import { useCategories, useCreateExpenses, useUpdateExpense } from "~/hooks/use-data";
@@ -158,7 +158,11 @@ export function ExpenseFormDialog() {
     >
       {!editing && <BillScan key={scanKey} onResult={fillFromBill} />}
       <Field label={t.Category} error={err.categoryId} required>
-        <CategorySelect categories={normal} value={values.categoryId || null} onChange={(id) => set("categoryId", id)} invalid={!!err.categoryId} />
+        <View className="flex-row gap-2">
+          <CategorySelect categories={normal} value={values.categoryId || null} onChange={(id) => set("categoryId", id)} invalid={!!err.categoryId} className="min-w-0 flex-1" />
+          {/* Opens over this sheet: what's typed here stays, and the new one is selected once created. */}
+          <Button variant="outline" size="icon" icon={Plus} accessibilityLabel={`New ${t.category}`} onPress={() => openCategory({ type: "NORMAL", onCreated: (c) => set("categoryId", c.id) })} />
+        </View>
       </Field>
       <Field label="Particular" error={err.particular} required>
         <Input ref={particularRef} placeholder="Add expense name" maxLength={120} value={values.particular} invalid={!!err.particular} onChangeText={(v) => set("particular", v)} returnKeyType="next" />

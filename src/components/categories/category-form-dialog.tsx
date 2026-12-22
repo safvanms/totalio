@@ -6,6 +6,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Calculator, ListPlus } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -99,10 +100,21 @@ export function CategoryFormDialog() {
   const typeLocked =
     !!editing && editing.type === "NORMAL" && editing.expenseCount > 0;
   // A calculated category combines normal ones, so the first category is always normal (no type choice yet).
+  // Opened from Add expense: only a normal one can hold the expense, so no type choice either.
   const firstCategory =
-    !editing && !categories.some((c) => c.type === "NORMAL");
+    (!editing && !categories.some((c) => c.type === "NORMAL")) || !!state.onCreated;
+
+  /** Shows a problem on the field and as a toast. */
+  const fail = (msg: string, field: "name" | "root" = /name/i.test(msg) ? "name" : "root") => {
+    form.setError(field, { message: msg });
+    toast.error(msg);
+  };
 
   const onSubmit = form.handleSubmit(async (v) => {
+    // Never two with the same name (case and spaces ignored); the server checks it too.
+    const key = v.name.trim().toLowerCase();
+    const clash = categories.find((c) => c.id !== editing?.id && c.name.trim().toLowerCase() === key);
+    if (clash) return fail(`A ${t.category} named "${clash.name}" already exists.`, "name");
     try {
       if (editing) {
         await update.mutateAsync({
@@ -116,15 +128,18 @@ export function CategoryFormDialog() {
           description: v.description || null,
           formula: null,
         });
+        state.onCreated?.(created);
         closeCategory();
-        if (created.type === "CALCULATED")
+        if (created.type === "CALCULATED" && !state.onCreated)
           router.push(`/formula-builder?id=${created.id}`);
       }
     } catch (e) {
-      const msg = errorMessage(e);
-      if (/name/i.test(msg)) form.setError("name", { message: msg });
-      else form.setError("root", { message: msg });
+      fail(errorMessage(e));
     }
+  }, (errors) => {
+    // Field rules (empty name, too long…): the first one as a toast too.
+    const first = Object.values(errors).find((x) => x?.message)?.message;
+    if (first) toast.error(String(first));
   });
 
   return (

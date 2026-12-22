@@ -11,7 +11,7 @@ export interface BudgetPreset {
 interface DialogState {
   expense: { open: boolean; expense?: Expense | null; categoryId?: string | null };
   quickAdd: { open: boolean; categoryId?: string | null };
-  category: { open: boolean; category?: Category | null; type?: "NORMAL" | "CALCULATED" };
+  category: { open: boolean; category?: Category | null; type?: "NORMAL" | "CALCULATED"; onCreated?: (c: Category) => void };
   expenseDetail: { id: string | null };
   cash: { open: boolean; entry?: CashEntry | null };
   budget: { open: boolean; budget?: Budget | null; preset?: BudgetPreset | null };
@@ -23,7 +23,8 @@ interface DialogState {
   closeExpense: () => void;
   openQuickAdd: (categoryId?: string | null) => void;
   closeQuickAdd: () => void;
-  openCategory: (opts?: { category?: Category | null; type?: "NORMAL" | "CALCULATED" }) => void;
+  /** onCreated: opened from another form (e.g. Add expense), which then selects the new category. */
+  openCategory: (opts?: { category?: Category | null; type?: "NORMAL" | "CALCULATED"; onCreated?: (c: Category) => void }) => void;
   closeCategory: () => void;
   showExpense: (id: string | null) => void;
 }

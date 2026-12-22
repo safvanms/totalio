@@ -405,7 +405,7 @@ export function QuickAddDialog() {
             currencySymbol={currency.symbol}
             money={money}
             term={{ one: t.category, many: t.categories }}
-            onCreate={() => openCategory({ type: "NORMAL" })}
+            onCreate={() => openCategory({ type: "NORMAL", onCreated: (c) => setSplit((sp) => (sp && !sp.ids.includes(c.id) ? { ...sp, ids: [...sp.ids, c.id] } : sp)) })}
           />
           {showSource && (
             <Field label="Paid from">
@@ -416,7 +416,25 @@ export function QuickAddDialog() {
       ) : (
         <>
           <Field label={t.Category} required>
-            <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} />
+            <View className="flex-row gap-2">
+              <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} className="min-w-0 flex-1" />
+              {/* Opens over this sheet: what's typed here stays, and the new one is selected once created. */}
+              <Button
+                variant="outline"
+                size="icon"
+                icon={Plus}
+                accessibilityLabel={`New ${t.category}`}
+                onPress={() =>
+                  openCategory({
+                    type: "NORMAL",
+                    onCreated: (c) => {
+                      setCategoryId(c.id);
+                      setFormError(null);
+                    },
+                  })
+                }
+              />
+            </View>
           </Field>
           {showSource && (
             <Field label="Paid from">

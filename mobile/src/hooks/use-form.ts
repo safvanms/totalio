@@ -42,11 +42,11 @@ export function useZodForm<S extends z.ZodTypeAny>(schema: S, defaults: z.input<
   const setError = React.useCallback((field: K | "root", message: string | undefined) => setErrors((e) => ({ ...e, [field]: message })), []);
 
   const handleSubmit = React.useCallback(
-    (fn: (data: z.output<S>) => Promise<void> | void) => async () => {
+    (fn: (data: z.output<S>) => Promise<void> | void, onInvalid?: (errors: Partial<Record<K, string>>) => void) => async () => {
       submitted.current = true;
       const r = validate(values);
       setErrors(r.errors);
-      if (!r.ok) return;
+      if (!r.ok) return onInvalid?.(r.errors);
       setSubmitting(true);
       try {
         await fn(r.data);

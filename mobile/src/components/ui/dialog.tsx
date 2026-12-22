@@ -5,6 +5,7 @@ import { X } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { Text } from "./text";
 import { Icon } from "./icon";
+import { Toaster } from "./toast";
 
 /**
  * The website's Dialog as it looks on phones: a bottom sheet with a grab
@@ -92,6 +93,8 @@ export function Dialog({
           )}
         </View>
       </KeyboardAvoidingView>
+      {/* A modal covers the app's own toasts, so they're shown in it too (same place, on top). */}
+      <Toaster />
     </Modal>
   );
 }

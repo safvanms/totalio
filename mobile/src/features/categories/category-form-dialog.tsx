@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Calculator, ListPlus } from "lucide-react-native";
 import { nextCategoryColor } from "@/lib/constants";
 import { hexColor } from "@/lib/validation";
-import { Button, Dialog, Field, Icon, Input, Text, Textarea } from "~/components/ui";
+import { Button, Dialog, Field, Icon, Input, Text, Textarea, toast } from "~/components/ui";
 import { CategoryIcon } from "~/components/shared/common";
 import { useCategories, useCreateCategory, useUpdateCategory } from "~/hooks/use-data";
 import { useTerms } from "~/hooks/use-terms";
@@ -58,22 +58,37 @@ export function CategoryFormDialog() {
 
   const typeLocked = !!editing && editing.type === "NORMAL" && editing.expenseCount > 0;
   // A calculated category combines normal ones, so the first category is always normal.
-  const firstCategory = !editing && !categories.some((c) => c.type === "NORMAL");
+  // Opened from Add expense: only a normal one can hold the expense, so no type choice either.
+  const firstCategory = (!editing && !categories.some((c) => c.type === "NORMAL")) || !!state.onCreated;
+
+  /** Shows a problem on the field and as a toast. */
+  const fail = (msg: string, field: "name" | "root" = /name/i.test(msg) ? "name" : "root") => {
+    form.setError(field, msg);
+    toast.error(msg);
+  };
 
   const onSubmit = form.handleSubmit(async (data) => {
+    // Never two with the same name (case and spaces ignored); the server checks it too.
+    const key = data.name.trim().toLowerCase();
+    const clash = categories.find((c) => c.id !== editing?.id && c.name.trim().toLowerCase() === key);
+    if (clash) return fail(`A ${t.category} named "${clash.name}" already exists.`, "name");
     try {
       if (editing) {
         await update.mutateAsync({ id: editing.id, input: { ...data, description: data.description || null } });
         closeCategory();
       } else {
         const created = await create.mutateAsync({ ...data, description: data.description || null, formula: null });
+        state.onCreated?.(created);
         closeCategory();
-        if (created.type === "CALCULATED") setTimeout(() => openFormulaBuilder(created.id), 250);
+        if (created.type === "CALCULATED" && !state.onCreated) setTimeout(() => openFormulaBuilder(created.id), 250);
       }
     } catch (e) {
-      const msg = errorMessage(e);
-      form.setError(/name/i.test(msg) ? "name" : "root", msg);
+      fail(errorMessage(e));
     }
+  }, (errors) => {
+    // Field rules (empty name, too long…): the first one as a toast too.
+    const first = Object.values(errors).find(Boolean);
+    if (first) toast.error(first);
   });
 
   const types = [

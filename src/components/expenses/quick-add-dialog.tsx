@@ -404,7 +404,7 @@ export function QuickAddDialog() {
                   <Input id="qa-split-particular" placeholder="e.g. Dinner" maxLength={120} value={one.particular} aria-invalid={!!oneErrors.particular} onChange={(e) => setOne({ ...one, particular: e.target.value })} />
                 </Field>
               </div>
-              <SplitPanel categories={normal} value={split} onChange={setSplit} total={splitTotal} currencySymbol={currency.symbol} money={money} term={{ one: t.category, many: t.categories }} onCreate={() => openCategory({ type: "NORMAL" })} stickyTop={Math.max(0, totalH - 8)} />
+              <SplitPanel categories={normal} value={split} onChange={setSplit} total={splitTotal} currencySymbol={currency.symbol} money={money} term={{ one: t.category, many: t.categories }} onCreate={() => openCategory({ type: "NORMAL", onCreated: (c) => setSplit((sp) => (sp && !sp.ids.includes(c.id) ? { ...sp, ids: [...sp.ids, c.id] } : sp)) })} stickyTop={Math.max(0, totalH - 8)} />
               {showSource && (
                 <Field label="Paid from" htmlFor="qa-source">
                   <SourceSelect id="qa-source" value={source} onChange={setSource} />
@@ -415,7 +415,29 @@ export function QuickAddDialog() {
           <>
           <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
             <Field label={t.Category} required>
-              <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} />
+              <div className="flex gap-2">
+                <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} className="min-w-0 flex-1" />
+                {/* Opens over this dialog: what's typed here stays, and the new one is selected once created. */}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0"
+                  aria-label={`New ${t.category}`}
+                  title={`New ${t.category}`}
+                  onClick={() =>
+                    openCategory({
+                      type: "NORMAL",
+                      onCreated: (c) => {
+                        setCategoryId(c.id);
+                        setFormError(null);
+                      },
+                    })
+                  }
+                >
+                  <Plus />
+                </Button>
+              </div>
             </Field>
             {showSource && (
               <Field label="Paid from" htmlFor="qa-source">
