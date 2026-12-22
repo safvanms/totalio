@@ -96,14 +96,6 @@ export function moreGroups(f: MoreFlags): MoreGroup[] {
 
   return [
     {
-      title: "Account",
-      items: [
-        { key: "settings", label: "Settings", hint: "Appearance, regional, data", icon: "settings", color: TILE.gray, to: { page: "/settings" } },
-        ...(f.demo ? [{ key: "exit-demo", label: "Exit demo", icon: "exitDemo", color: TILE.violet, to: { action: "exitDemo" } } as MoreItem] : []),
-        { key: "sign-out", label: "Sign out", icon: "signOut", color: TILE.red, to: { action: "signOut" }, destructive: true },
-      ],
-    },
-    {
       title: "Support",
       items: [
         { key: "contact", label: "Contact Us", icon: "contact", color: TILE.green, to: { site: "/contact" } },
@@ -114,6 +106,14 @@ export function moreGroups(f: MoreFlags): MoreGroup[] {
     {
       title: "Other",
       items: [{ key: "share", label: "Share Totalio", icon: "share", color: TILE.violet, to: { action: "share" } }, ...policies],
+    },
+    {
+      title: "Account",
+      items: [
+        { key: "settings", label: "Settings", hint: "Appearance, regional, data", icon: "settings", color: TILE.gray, to: { page: "/settings" } },
+        ...(f.demo ? [{ key: "exit-demo", label: "Exit demo", icon: "exitDemo", color: TILE.violet, to: { action: "exitDemo" } } as MoreItem] : []),
+        { key: "sign-out", label: "Sign out", icon: "signOut", color: TILE.red, to: { action: "signOut" }, destructive: true },
+      ],
     },
   ];
 }

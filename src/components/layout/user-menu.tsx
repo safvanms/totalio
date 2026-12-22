@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookOpen, BookUser, CalendarClock, ChevronRight, Coins, FlaskConical, LogOut, PiggyBank, Settings, Sigma } from "lucide-react";
+import { BookOpen, CalendarClock, ChevronRight, Coins, FlaskConical, LogOut, Settings } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -82,48 +82,31 @@ export function UserMenu() {
             <DropdownMenuSeparator />
           </>
         )}
-        {/* Phones only: Budgets isn't in the bottom tab bar (the sidebar has it on larger screens). */}
-        <DropdownMenuItem asChild className="md:hidden">
-          <Link href="/budgets" onClick={tap("/budgets")}>
-            <PiggyBank /> Budgets
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
+        {/* Computers only: on phones the More page lists these. */}
+        <DropdownMenuItem asChild className="max-md:hidden">
           <Link href="/budgets#emis" onClick={tap("/budgets")}>
             <CalendarClock /> EMIs &amp; bills
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
+        <DropdownMenuItem asChild className="max-md:hidden">
           <Link href="/budgets#savings" onClick={tap("/budgets")}>
             <Coins /> Savings
           </Link>
         </DropdownMenuItem>
-        {/* Phones only: the Credit Book page (the sidebar has it on larger screens). Others see the upgrade there. */}
-        <DropdownMenuItem asChild className="md:hidden">
-          <Link href="/credit-book" onClick={tap("/credit-book")}>
-            <BookUser /> Credit Book
-          </Link>
-        </DropdownMenuItem>
-        {/* Phones only: the formula builder isn't in the bottom tab bar, so this is the way to reach it. */}
-        <DropdownMenuItem asChild className="md:hidden">
-          <Link href="/formula-builder" onClick={tap("/formula-builder")}>
-            <Sigma /> {t.builder}
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
+        <DropdownMenuItem asChild className="max-md:hidden">
           <Link href="/settings" onClick={tap("/settings")}>
             <Settings /> Settings
           </Link>
         </DropdownMenuItem>
         {/* Shown only once the admin has uploaded a guide at /admin/site. */}
         {guideUrl && (
-          <DropdownMenuItem asChild>
+          <DropdownMenuItem asChild className="max-md:hidden">
             <a href={guideUrl} download>
               <BookOpen /> Download user guide
             </a>
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
+        <DropdownMenuSeparator className="max-md:hidden" />
         <DropdownMenuItem
           disabled={busy}
           onSelect={async (e) => {
