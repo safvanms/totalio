@@ -322,7 +322,7 @@ function Hero({ hasFree, priceLine }: { hasFree: boolean; priceLine: string }) {
               </span>
             ))}
           </span>
-          <span className="hidden text-[14px] font-medium sm:inline">For Indian households, freelancers &amp; small businesses</span>
+          <span className="hidden text-[14px] font-medium sm:inline">For households, freelancers &amp; small businesses</span>
           <Link href="/signup" className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-[13px] font-semibold text-primary-foreground transition hover:brightness-110">
             Start free <ArrowRight className="h-3.5 w-3.5" />
           </Link>
@@ -415,16 +415,18 @@ function Why() {
         <h2 id="why-title" className="text-center text-[13px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           Why {SITE.name}
         </h2>
-        <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+        {/* Phones: one card, a row per point, each read as one sentence. Larger screens: a quiet row of columns. */}
+        <ul className="mx-auto mt-5 max-w-md divide-y overflow-hidden rounded-3xl border bg-card shadow-[0_18px_40px_-28px_rgba(15,23,42,0.35)] sm:mt-6 sm:grid sm:max-w-none sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent sm:shadow-none lg:grid-cols-5">
           {WHY.map((w, i) => (
-            <li key={w.t} data-reveal style={delay(i, 60)} className={cn("flex items-start gap-3", i === WHY.length - 1 && "col-span-2 justify-center sm:col-span-1 sm:justify-start")}>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <w.icon className="h-4 w-4" />
+            <li key={w.t} data-reveal style={delay(i, 60)} className="flex items-center gap-3.5 px-4 py-3.5 sm:items-start sm:gap-3 sm:p-0">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:h-9 sm:w-9">
+                <w.icon className="h-[18px] w-[18px] sm:h-4 sm:w-4" />
               </span>
-              <span className="min-w-0">
-                <span className="block text-[15px] font-[650] leading-tight tracking-[-0.02em]">{w.t}</span>
-                <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{w.s}</span>
+              <span className="min-w-0 flex-1 text-[14.5px] leading-snug sm:text-[13px]">
+                <span className="font-[650] tracking-[-0.02em] sm:block sm:text-[15px] sm:leading-tight">{w.t}</span>{" "}
+                <span className="text-muted-foreground sm:mt-0.5 sm:block">{w.s}</span>
               </span>
+              <Check aria-hidden className="h-4 w-4 shrink-0 text-success sm:hidden" strokeWidth={3} />
             </li>
           ))}
         </ul>
