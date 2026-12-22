@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Platform, Pressable, View } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { CalendarDays } from "lucide-react-native";
+import { CalendarDays, ChevronDown } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { useTheme } from "~/lib/theme";
 import { useFormat } from "~/hooks/use-settings";
@@ -20,6 +20,7 @@ export function DateField({
   placeholder = "Pick a date",
   invalid,
   className,
+  chevron,
   clearable,
   title = "Choose a date",
 }: {
@@ -30,6 +31,8 @@ export function DateField({
   placeholder?: string;
   invalid?: boolean;
   className?: string;
+  /** A picker look: bold date, dark calendar icon and a chevron (Add expense rows). */
+  chevron?: boolean;
   clearable?: boolean;
   title?: string;
 }) {
@@ -57,10 +60,11 @@ export function DateField({
         onPress={show}
         className={cn("h-11 flex-row items-center gap-2 rounded-lg border border-input bg-card px-3", invalid && "border-destructive", className)}
       >
-        <Icon as={CalendarDays} size={16} className="text-muted-foreground" />
-        <Text numberOfLines={1} className={cn("flex-1 text-base", !value && "text-muted-foreground/70")}>
+        <Icon as={CalendarDays} size={16} className={chevron ? "text-foreground" : "text-muted-foreground"} />
+        <Text numberOfLines={1} className={cn("flex-1 text-base", chevron && "text-[15px] font-semibold", !value && "font-normal text-muted-foreground/70")}>
           {value ? date(value) : placeholder}
         </Text>
+        {chevron ? <Icon as={ChevronDown} size={16} className="text-muted-foreground" /> : null}
       </Pressable>
       {Platform.OS === "ios" && (
         <Dialog

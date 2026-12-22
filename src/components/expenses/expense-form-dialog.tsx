@@ -186,13 +186,11 @@ export function ExpenseFormDialog() {
                       <Button
                         type="button"
                         variant="outline"
-                        size="icon"
-                        className="shrink-0"
-                        aria-label={`New ${t.category}`}
+                        className="shrink-0 px-3 text-primary hover:text-primary"
                         title={`New ${t.category}`}
                         onClick={() => openCategory({ type: "NORMAL", onCreated: (c) => form.setValue("categoryId", c.id, { shouldValidate: true, shouldDirty: true }) })}
                       >
-                        <Plus />
+                        <Plus /> New {t.Category}
                       </Button>
                     </div>
                   )}
@@ -209,7 +207,7 @@ export function ExpenseFormDialog() {
                 />
               </Field>
               <Field label="Amount" htmlFor="exp-amount" error={err.amount?.message} required>
-                <MoneyInput id="exp-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
+                <MoneyInput id="exp-amount" currencySymbol={currency.symbol} placeholder="0.00" className="tabular pl-9 font-semibold text-destructive placeholder:font-normal" aria-invalid={!!err.amount} {...form.register("amount")} />
               </Field>
               <Field label="Date" htmlFor="exp-date" error={err.expenseDate?.message} required>
                 <Controller control={form.control} name="expenseDate" render={({ field }) => <ExpenseDateInput id="exp-date" invalid={!!err.expenseDate} value={String(field.value ?? "")} onChange={field.onChange} />} />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Split, Trash2, Zap } from "lucide-react";
+import { Plus, Split, Tag, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { Field, Input, Switch } from "@/components/ui/primitives";
@@ -416,14 +416,12 @@ export function QuickAddDialog() {
           <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
             <Field label={t.Category} required>
               <div className="flex gap-2">
-                <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} className="min-w-0 flex-1" />
+                <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} className="min-w-0 flex-1 max-md:h-11 max-md:rounded-xl" />
                 {/* Opens over this dialog: what's typed here stays, and the new one is selected once created. */}
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon"
-                  className="shrink-0"
-                  aria-label={`New ${t.category}`}
+                  className="shrink-0 px-3 text-primary hover:text-primary max-md:h-11 max-md:rounded-xl"
                   title={`New ${t.category}`}
                   onClick={() =>
                     openCategory({
@@ -435,7 +433,7 @@ export function QuickAddDialog() {
                     })
                   }
                 >
-                  <Plus />
+                  <Plus /> New {t.Category}
                 </Button>
               </div>
             </Field>
@@ -446,38 +444,44 @@ export function QuickAddDialog() {
             )}
           </div>
 
-          <div className="rounded-xl border">
+          <div className="md:rounded-xl md:border">
             <div className="hidden grid-cols-[minmax(0,1fr)_9rem_10rem_2.5rem] gap-2 border-b bg-muted/50 px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground md:grid">
               <span>Particular</span>
               <span>Amount</span>
               <span>Date</span>
               <span className="sr-only">Remove</span>
             </div>
-            <ul className="divide-y">
+            <ul className="space-y-3 md:space-y-0 md:divide-y">
               {rows.map((r, idx) => {
                 const e = errors[r.key] ?? {};
                 return (
-                  <li key={r.key} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2 p-3 [&>*]:min-w-0 md:grid-cols-[minmax(0,1fr)_9rem_10rem_2.5rem] md:items-start md:py-2">
-                    {/* Phones: delete sits beside the particular so amount + date get half the row each. */}
-                    <div className="col-span-2 flex items-start gap-2 md:col-span-1 md:block">
-                      <div className="min-w-0 flex-1">
-                        <label className="sr-only" htmlFor={`qa-${r.key}-particular`}>
-                          Particular
-                        </label>
+                  <li key={r.key} className="grid grid-cols-2 gap-2 rounded-2xl border bg-card px-3 pb-3 pt-1.5 [&>*]:min-w-0 md:grid-cols-[minmax(0,1fr)_9rem_10rem_2.5rem] md:items-start md:rounded-none md:border-0 md:bg-transparent md:p-3 md:py-2">
+                    {/* Phones: the card's top line, with delete on the right. */}
+                    <div className="col-span-2 flex items-center justify-between md:hidden">
+                      <span className="text-xs font-medium text-muted-foreground">{rows.length > 1 ? `Expense ${idx + 1}` : ""}</span>
+                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => removeRow(r.key)} aria-label="Remove row">
+                        <Trash2 />
+                      </Button>
+                    </div>
+                    {/* The name: last on phones (under amount and date), first column of the table. */}
+                    <div className="order-last col-span-2 md:order-none md:col-span-1">
+                      <label className="sr-only" htmlFor={`qa-${r.key}-particular`}>
+                        Particular
+                      </label>
+                      <div className="relative">
+                        <Tag className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary md:hidden" />
                         <Input
                           id={`qa-${r.key}-particular`}
                           placeholder={rows.length > 1 ? `Expense name ${idx + 1}` : "Expense name"}
+                          className="max-md:h-11 max-md:rounded-xl max-md:pl-9"
                           value={r.particular}
                           maxLength={120}
                           aria-invalid={!!e.particular}
                           onChange={(ev) => update(r.key, { particular: ev.target.value })}
                           onKeyDown={(ev) => onKeyDown(ev, idx)}
                         />
-                        {e.particular && <p className="mt-1 text-xs text-destructive">{e.particular}</p>}
                       </div>
-                      <Button type="button" variant="ghost" size="icon" className="shrink-0 text-muted-foreground hover:text-destructive md:hidden" onClick={() => removeRow(r.key)} aria-label="Remove row">
-                        <Trash2 />
-                      </Button>
+                      {e.particular && <p className="mt-1 text-xs text-destructive">{e.particular}</p>}
                     </div>
                     <div>
                       <div className="relative">
@@ -488,8 +492,8 @@ export function QuickAddDialog() {
                           type="number"
                           step="0.01"
                           min="0"
-                          placeholder="0"
-                          className="tabular pl-9"
+                          placeholder="Amount"
+                          className="tabular pl-9 font-semibold text-destructive placeholder:font-normal max-md:h-11 max-md:rounded-xl"
                           value={r.amount}
                           aria-invalid={!!e.amount}
                           onChange={(ev) => update(r.key, { amount: ev.target.value })}
@@ -501,6 +505,8 @@ export function QuickAddDialog() {
                     <div>
                       <ExpenseDateInput
                         aria-label="Date"
+                        chevron
+                        triggerClassName="max-md:h-11 max-md:rounded-xl"
                         value={r.expenseDate}
                         invalid={!!e.expenseDate}
                         onChange={(v) => update(r.key, { expenseDate: v })}
@@ -514,13 +520,13 @@ export function QuickAddDialog() {
                 );
               })}
             </ul>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/30 px-3 py-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => addRow()}>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 md:mt-0 md:border-t md:bg-muted/30 md:px-3 md:py-2">
+              <Button type="button" variant="ghost" size="sm" className="text-primary hover:text-primary max-md:rounded-xl max-md:border" onClick={() => addRow()}>
                 <Plus /> Add item
               </Button>
               <p className="text-sm text-muted-foreground">
                 {filled.length} {filled.length === 1 ? "entry" : "entries"} ·{" "}
-                <span className="tabular font-semibold text-foreground">{money(total)}</span>
+                <span className="tabular font-semibold text-destructive">{money(total)}</span>
               </p>
             </div>
           </div>

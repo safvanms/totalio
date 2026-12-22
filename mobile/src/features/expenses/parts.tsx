@@ -46,9 +46,22 @@ export const cleanAmount = (t: string) => {
 };
 
 /** The expense date picker, the same everywhere an expense is added: only dates that can be saved. */
-export function ExpenseDateInput({ value, onChange, invalid, className }: { value: string; onChange: (v: string) => void; invalid?: boolean; className?: string }) {
-  return <DateField value={value} onChange={(v) => v && onChange(v)} min={retentionCutoffKey()} max={todayKey()} invalid={invalid} className={className} />;
+export function ExpenseDateInput({ value, onChange, invalid, className, chevron }: { value: string; onChange: (v: string) => void; invalid?: boolean; className?: string; chevron?: boolean }) {
+  return <DateField value={value} onChange={(v) => v && onChange(v)} min={retentionCutoffKey()} max={todayKey()} invalid={invalid} className={className} chevron={chevron} />;
 }
+
+/** A text input with an icon at the start (e.g. the tag on an expense name). */
+export const IconInput = React.forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { icon: React.ComponentProps<typeof Icon>["as"]; invalid?: boolean; className?: string }>(
+  ({ icon, className, ...props }, ref) => (
+    <View className="relative justify-center">
+      <View className="absolute left-3 z-10" pointerEvents="none">
+        <Icon as={icon} size={16} className="text-primary" />
+      </View>
+      <Input ref={ref} className={cn("pl-9", className)} {...props} />
+    </View>
+  ),
+);
+IconInput.displayName = "IconInput";
 
 /** The website's CategorySelect: icon, code and name, searchable when long. */
 export function CategorySelect({ categories, value, onChange, invalid, placeholder, className }: { categories: Category[]; value: string | null; onChange: (id: string) => void; invalid?: boolean; placeholder?: string; className?: string }) {
@@ -62,6 +75,15 @@ export function CategorySelect({ categories, value, onChange, invalid, placehold
       invalid={invalid}
       className={className}
       options={categories.map((c) => ({ value: c.id, label: c.name, description: c.code, left: <CategoryIcon icon={c.icon} color={c.color} size="xs" /> }))}
+      renderValue={(o) => (
+        <>
+          {o.left}
+          <Text numberOfLines={1} className="shrink text-base font-medium">
+            {o.label}
+          </Text>
+          {o.description ? <Text className="text-xs font-medium text-muted-foreground">{o.description}</Text> : null}
+        </>
+      )}
     />
   );
 }

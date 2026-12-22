@@ -161,7 +161,9 @@ export function ExpenseFormDialog() {
         <View className="flex-row gap-2">
           <CategorySelect categories={normal} value={values.categoryId || null} onChange={(id) => set("categoryId", id)} invalid={!!err.categoryId} className="min-w-0 flex-1" />
           {/* Opens over this sheet: what's typed here stays, and the new one is selected once created. */}
-          <Button variant="outline" size="icon" icon={Plus} accessibilityLabel={`New ${t.category}`} onPress={() => openCategory({ type: "NORMAL", onCreated: (c) => set("categoryId", c.id) })} />
+          <Button variant="outline" icon={Plus} className="rounded-xl px-3" textClassName="text-primary" accessibilityLabel={`New ${t.category}`} onPress={() => openCategory({ type: "NORMAL", onCreated: (c) => set("categoryId", c.id) })}>
+            {`New ${t.Category}`}
+          </Button>
         </View>
       </Field>
       <Field label="Particular" error={err.particular} required>
@@ -169,7 +171,7 @@ export function ExpenseFormDialog() {
       </Field>
       <View className="flex-row gap-3">
         <Field label="Amount" error={err.amount} required className="flex-1">
-          <MoneyInput currencySymbol={currency.symbol} value={values.amount} invalid={!!err.amount} onChangeText={(v) => set("amount", cleanAmount(v))} />
+          <MoneyInput currencySymbol={currency.symbol} className="font-semibold text-destructive" value={values.amount} invalid={!!err.amount} onChangeText={(v) => set("amount", cleanAmount(v))} />
         </Field>
         <Field label="Date" error={err.expenseDate} required className="flex-1">
           <ExpenseDateInput value={values.expenseDate} onChange={(v) => set("expenseDate", v)} invalid={!!err.expenseDate} />

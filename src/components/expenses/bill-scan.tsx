@@ -243,8 +243,20 @@ export function BillScan({
   }
 
   return (
-    <div className="rounded-xl border border-dashed border-primary/40 bg-primary/[0.03] p-3">
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+    <div className="rounded-2xl border bg-card p-3 md:rounded-xl md:border-dashed md:border-primary/40 md:bg-primary/[0.03]">
+      {/* Phones: a card with round Photo / Upload buttons. */}
+      <div className="flex items-center gap-3 md:hidden">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+          <ScanLine className="h-[22px] w-[22px] text-primary" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold">Scan a bill</p>
+          <p className="text-xs text-muted-foreground">Capture your bill and add instantly</p>
+        </div>
+        <RoundAction icon={Camera} label="Photo" onClick={() => camera.current?.click()} />
+        <RoundAction icon={Upload} label="Upload" onClick={() => upload.current?.click()} />
+      </div>
+      <div className="hidden gap-2.5 md:flex md:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <ScanLine className="h-4 w-4 shrink-0 text-primary" />
           <p className="text-sm font-medium">Scan a bill</p>
@@ -258,6 +270,18 @@ export function BillScan({
       )}
       {pickers}
     </div>
+  );
+}
+
+/** A round icon button with its label underneath (the Scan a bill card on phones). */
+function RoundAction({ icon: I, label, onClick }: { icon: typeof Camera; label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex shrink-0 flex-col items-center gap-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:opacity-70">
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10">
+        <I className="h-5 w-5 text-primary" />
+      </span>
+      <span className="text-[11px] font-medium">{label}</span>
+    </button>
   );
 }
 

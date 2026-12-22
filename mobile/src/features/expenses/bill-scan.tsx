@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { extractTextFromImage, isSupported as ocrSupported } from "expo-text-extractor";
-import { AlertTriangle, Camera, CheckCircle2, ImageUp, ScanLine, X } from "lucide-react-native";
+import { AlertTriangle, Camera, CheckCircle2, ImageUp, ScanLine, Upload, X, type LucideIcon } from "lucide-react-native";
 import { Button, Icon, Text } from "~/components/ui";
 import { useFormat } from "~/hooks/use-settings";
 import { cn } from "~/lib/utils";
@@ -222,13 +222,17 @@ export function BillScan({
   }
 
   return (
-    <View className="rounded-xl border border-dashed border-primary/40 bg-primary/[0.03] p-3">
-      <View className="gap-2.5">
-        <View className="flex-row items-center gap-2">
-          <Icon as={ScanLine} size={16} className="text-primary" />
-          <Text className="text-sm font-medium">Scan a bill</Text>
+    <View className="rounded-2xl border border-border bg-card p-3">
+      <View className="flex-row items-center gap-3">
+        <View className="h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
+          <Icon as={ScanLine} size={22} className="text-primary" />
         </View>
-        {buttons()}
+        <View className="min-w-0 flex-1">
+          <Text className="text-[15px] font-semibold">Scan a bill</Text>
+          <Text className="text-xs text-muted-foreground">Capture your bill and add instantly</Text>
+        </View>
+        <RoundAction icon={Camera} label="Photo" onPress={() => pick("camera")} />
+        <RoundAction icon={Upload} label="Upload" onPress={() => pick("library")} />
       </View>
       {status.kind === "error" && (
         <View accessibilityRole="alert" className="mt-2.5 flex-row gap-1.5">
@@ -266,6 +270,18 @@ async function readResized(uri: string, longest: number, width: number): Promise
     console.warn("second bill reading failed", e);
     return null;
   }
+}
+
+/** A round icon button with its label underneath (the Scan a bill card). */
+function RoundAction({ icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} className="items-center gap-1 active:opacity-70">
+      <View className="h-11 w-11 items-center justify-center rounded-full bg-primary/10">
+        <Icon as={icon} size={20} className="text-primary" />
+      </View>
+      <Text className="text-[11px] font-medium">{label}</Text>
+    </Pressable>
+  );
 }
 
 function Thumb({ src, loading }: { src: string | null; loading?: boolean }) {

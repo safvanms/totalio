@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { DateRange as DayRange } from "react-day-picker";
-import { CalendarDays, CalendarRange, X } from "lucide-react";
+import { ChevronDown, CalendarDays, CalendarRange, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlays";
@@ -121,6 +121,8 @@ export function DateField({
   clearable = false,
   invalid,
   className,
+  chevron,
+  triggerClassName,
   "aria-label": ariaLabel,
 }: {
   id?: string;
@@ -135,6 +137,9 @@ export function DateField({
   clearable?: boolean;
   invalid?: boolean;
   className?: string;
+  /** A picker look: bold date, dark calendar icon and a chevron (Add expense rows on phones). */
+  chevron?: boolean;
+  triggerClassName?: string;
   "aria-label"?: string;
 }) {
   const { date, weekStartsOn } = useFormat();
@@ -158,10 +163,12 @@ export function DateField({
               "flex h-10 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-left text-sm ring-offset-background transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               showClear && "pr-9",
               invalid && "border-destructive focus-visible:ring-destructive",
+              triggerClassName,
             )}
           >
-            <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <span className={cn("truncate", !value && "text-muted-foreground")}>{value ? date(value) : placeholder}</span>
+            <CalendarDays className={cn("h-4 w-4 shrink-0", chevron ? "text-foreground" : "text-muted-foreground")} />
+            <span className={cn("truncate", chevron && "flex-1 font-semibold", !value && "font-normal text-muted-foreground")}>{value ? date(value) : placeholder}</span>
+            {chevron && !showClear && <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />}
           </button>
         </PopoverTrigger>
         {showClear && (

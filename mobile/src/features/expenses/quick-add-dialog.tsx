@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Pressable, TextInput, View } from "react-native";
-import { Plus, Split, Trash2, Zap } from "lucide-react-native";
+import { Plus, Split, Tag, Trash2, Zap } from "lucide-react-native";
 import { Button, Dialog, Field, Icon, Input, Switch, Text } from "~/components/ui";
 import { useCategories, useCreateExpenses } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
@@ -17,7 +17,7 @@ import type { BillScanResult } from "@/lib/bill-scan-types";
 import type { MoneySource } from "@/lib/sources";
 import type { SpokenResult } from "@/lib/voice-parse";
 import { BillScan, matchCategory, type BillFillOptions } from "./bill-scan";
-import { CategorySelect, cleanAmount, ExpenseDateInput, FormAlert, MoneyInput, SourceSelect, useMoneySources, useShowSourceSelect } from "./parts";
+import { CategorySelect, cleanAmount, ExpenseDateInput, FormAlert, IconInput, MoneyInput, SourceSelect, useMoneySources, useShowSourceSelect } from "./parts";
 import { SplitPanel, emptySplit, splitResult, type SplitState } from "./split-expense";
 import { VOICE_INPUT_ENABLED, VoiceAdd } from "./voice-add";
 
@@ -104,7 +104,7 @@ export function QuickAddDialog() {
     const k = focusKey.current;
     if (!k) return;
     focusKey.current = null;
-    setTimeout(() => refs.current.get(`${k}-particular`)?.focus(), 50);
+    setTimeout(() => refs.current.get(`${k}-amount`)?.focus(), 50);
   }, [rows]);
 
   const filled = rows.filter((r) => r.particular.trim() || r.amount.trim());
@@ -127,7 +127,7 @@ export function QuickAddDialog() {
   /** "next" on the amount: the next row's particular, or a new row after the last. */
   const nextFrom = (idx: number) => {
     if (idx === rows.length - 1) addRow();
-    else refs.current.get(`${rows[idx + 1].key}-particular`)?.focus();
+    else refs.current.get(`${rows[idx + 1].key}-amount`)?.focus();
   };
 
   const fillFromBill = (r: BillScanResult, opts: BillFillOptions): string[] => {
@@ -417,12 +417,13 @@ export function QuickAddDialog() {
         <>
           <Field label={t.Category} required>
             <View className="flex-row gap-2">
-              <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} className="min-w-0 flex-1" />
+              <CategorySelect categories={normal} value={categoryId || null} onChange={setCategoryId} invalid={!categoryId && !!formError} className="min-w-0 flex-1 rounded-xl" />
               {/* Opens over this sheet: what's typed here stays, and the new one is selected once created. */}
               <Button
                 variant="outline"
-                size="icon"
                 icon={Plus}
+                className="rounded-xl px-3"
+                textClassName="text-primary"
                 accessibilityLabel={`New ${t.category}`}
                 onPress={() =>
                   openCategory({
@@ -433,7 +434,9 @@ export function QuickAddDialog() {
                     },
                   })
                 }
-              />
+              >
+                {`New ${t.Category}`}
+              </Button>
             </View>
           </Field>
           {showSource && (
@@ -442,30 +445,17 @@ export function QuickAddDialog() {
             </Field>
           )}
 
-          <View className="overflow-hidden rounded-xl border border-border">
+          {/* One card per expense: amount and date, then its name. */}
+          <View className="gap-3">
             {rows.map((r, idx) => {
               const e = errors[r.key] ?? {};
               return (
-                <View key={r.key} className={cn("gap-2 p-3", idx > 0 && "border-t border-border")}>
-                  <View className="flex-row items-start gap-2">
-                    <View className="min-w-0 flex-1">
-                      <Input
-                        ref={(el) => {
-                          refs.current.set(`${r.key}-particular`, el);
-                        }}
-                        accessibilityLabel={`Particular ${idx + 1}`}
-                        placeholder={rows.length > 1 ? `Expense name ${idx + 1}` : "Expense name"}
-                        value={r.particular}
-                        maxLength={120}
-                        invalid={!!e.particular}
-                        returnKeyType="next"
-                        submitBehavior="submit"
-                        onSubmitEditing={() => refs.current.get(`${r.key}-amount`)?.focus()}
-                        onChangeText={(v) => update(r.key, { particular: v })}
-                      />
-                      {e.particular ? <Text className="mt-1 text-xs text-destructive">{e.particular}</Text> : null}
-                    </View>
-                    <Button variant="ghost" size="icon" icon={Trash2} accessibilityLabel="Remove row" onPress={() => removeRow(r.key)} />
+                <View key={r.key} className="gap-2 rounded-2xl border border-border bg-card px-3 pb-3 pt-1.5">
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-xs font-medium text-muted-foreground">{rows.length > 1 ? `Expense ${idx + 1}` : ""}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove expense ${idx + 1}`} hitSlop={8} onPress={() => removeRow(r.key)} className="h-8 w-8 items-center justify-center rounded-lg active:bg-accent">
+                      <Icon as={Trash2} size={17} className="text-muted-foreground" />
+                    </Pressable>
                   </View>
                   <View className="flex-row gap-2">
                     <View className="min-w-0 flex-1">
@@ -475,30 +465,50 @@ export function QuickAddDialog() {
                         }}
                         accessibilityLabel={`Amount ${idx + 1}`}
                         currencySymbol={currency.symbol}
-                        placeholder="0"
+                        placeholder="Amount"
                         value={r.amount}
                         invalid={!!e.amount}
+                        className="rounded-xl font-semibold text-destructive"
                         returnKeyType="next"
                         submitBehavior="submit"
-                        onSubmitEditing={() => nextFrom(idx)}
+                        onSubmitEditing={() => refs.current.get(`${r.key}-particular`)?.focus()}
                         onChangeText={(v) => update(r.key, { amount: cleanAmount(v) })}
                       />
                       {e.amount ? <Text className="mt-1 text-xs text-destructive">{e.amount}</Text> : null}
                     </View>
                     <View className="min-w-0 flex-1">
-                      <ExpenseDateInput value={r.expenseDate} invalid={!!e.expenseDate} onChange={(v) => update(r.key, { expenseDate: v })} />
+                      <ExpenseDateInput chevron className="rounded-xl" value={r.expenseDate} invalid={!!e.expenseDate} onChange={(v) => update(r.key, { expenseDate: v })} />
                       {e.expenseDate ? <Text className="mt-1 text-xs text-destructive">{e.expenseDate}</Text> : null}
                     </View>
+                  </View>
+                  <View>
+                    <IconInput
+                      ref={(el) => {
+                        refs.current.set(`${r.key}-particular`, el);
+                      }}
+                      icon={Tag}
+                      accessibilityLabel={`Expense name ${idx + 1}`}
+                      placeholder="Expense name"
+                      value={r.particular}
+                      maxLength={120}
+                      invalid={!!e.particular}
+                      className="rounded-xl"
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => nextFrom(idx)}
+                      onChangeText={(v) => update(r.key, { particular: v })}
+                    />
+                    {e.particular ? <Text className="mt-1 text-xs text-destructive">{e.particular}</Text> : null}
                   </View>
                 </View>
               );
             })}
-            <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/30 px-3 py-2">
-              <Button variant="ghost" size="sm" icon={Plus} onPress={() => addRow()}>
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
+              <Button variant="outline" size="sm" icon={Plus} className="rounded-xl" textClassName="text-primary" onPress={() => addRow()}>
                 Add item
               </Button>
               <Text className="text-sm text-muted-foreground">
-                {filled.length} {filled.length === 1 ? "entry" : "entries"} · <Text className="text-sm font-semibold">{money(total)}</Text>
+                {filled.length} {filled.length === 1 ? "entry" : "entries"} · <Text className="text-sm font-semibold text-destructive">{money(total)}</Text>
               </Text>
             </View>
           </View>
