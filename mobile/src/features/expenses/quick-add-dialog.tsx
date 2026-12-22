@@ -452,7 +452,7 @@ export function QuickAddDialog() {
               return (
                 <View key={r.key} className="gap-2 rounded-2xl border border-border bg-card px-3 pb-3 pt-1.5">
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-xs font-medium text-muted-foreground">{rows.length > 1 ? `Expense ${idx + 1}` : ""}</Text>
+                    <Text className="text-xs font-medium text-muted-foreground">{rows.length > 1 ? `Expense ${idx + 1}` : "Expense"}</Text>
                     <Pressable accessibilityRole="button" accessibilityLabel={`Remove expense ${idx + 1}`} hitSlop={8} onPress={() => removeRow(r.key)} className="h-8 w-8 items-center justify-center rounded-lg active:bg-accent">
                       <Icon as={Trash2} size={17} className="text-muted-foreground" />
                     </Pressable>

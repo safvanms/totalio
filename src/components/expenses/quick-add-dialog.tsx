@@ -458,7 +458,7 @@ export function QuickAddDialog() {
                   <li key={r.key} className="grid grid-cols-2 gap-2 rounded-2xl border bg-card px-3 pb-3 pt-1.5 [&>*]:min-w-0 md:grid-cols-[minmax(0,1fr)_9rem_10rem_2.5rem] md:items-start md:rounded-none md:border-0 md:bg-transparent md:p-3 md:py-2">
                     {/* Phones: the card's top line, with delete on the right. */}
                     <div className="col-span-2 flex items-center justify-between md:hidden">
-                      <span className="text-xs font-medium text-muted-foreground">{rows.length > 1 ? `Expense ${idx + 1}` : ""}</span>
+                      <span className="text-xs font-medium text-muted-foreground">{rows.length > 1 ? `Expense ${idx + 1}` : "Expense"}</span>
                       <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => removeRow(r.key)} aria-label="Remove row">
                         <Trash2 />
                       </Button>
