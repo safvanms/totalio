@@ -19,6 +19,7 @@ import {
   HandCoins,
   HelpCircle,
   Home,
+  IndianRupee,
   Landmark,
   Layers,
   Lock,
@@ -174,6 +175,15 @@ const STEPS = [
   { title: "See the picture", text: "Your dashboard shows balances, top categories and trends." },
 ];
 
+/** Why Totalio over the usual ways: one short line each, so it reads at a glance. */
+const WHY = [
+  { icon: Zap, t: "More automatic", s: "than manual expense trackers" },
+  { icon: Lock, t: "More private", s: "than apps that read your SMS" },
+  { icon: FileSpreadsheet, t: "Easier", s: "than a spreadsheet" },
+  { icon: IndianRupee, t: "Cheaper", s: "than international budgeting apps" },
+  { icon: Banknote, t: "Built for UPI", s: "and for cash too" },
+];
+
 const BAND = [
   { icon: Camera, t: "Snap a bill" },
   { icon: FileText, t: "Upload a statement" },
@@ -319,7 +329,7 @@ function Hero({ hasFree, priceLine }: { hasFree: boolean; priceLine: string }) {
         </div>
 
         <h1 className="landing-rise mx-auto mt-7 max-w-4xl text-balance text-[42px] font-[550] leading-[1.06] tracking-[-0.05em] [--rise-delay:80ms] sm:text-[60px] lg:text-[68px]">
-          Know where every penny goes,
+          Know where every rupee goes,
           <span className={cn(GRADIENT_TEXT, "block pb-2 font-[650]")}>without linking your bank.</span>
         </h1>
         <p className={cn(LEAD, "landing-rise mx-auto mt-5 max-w-2xl text-balance [--rise-delay:160ms]")}>
@@ -389,6 +399,32 @@ function FeatureBand() {
                 <b.icon className="h-6 w-6 opacity-90" /> {b.t}
               </span>
               <Sparkles className="h-5 w-5 text-violet-300" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/** A quiet strip under the band: how Totalio compares, without a big section of its own. */
+function Why() {
+  return (
+    <section aria-labelledby="why-title" className="border-b py-10 sm:py-12">
+      <div className={WRAP}>
+        <h2 id="why-title" className="text-center text-[13px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          Why {SITE.name}
+        </h2>
+        <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+          {WHY.map((w, i) => (
+            <li key={w.t} data-reveal style={delay(i, 60)} className={cn("flex items-start gap-3", i === WHY.length - 1 && "col-span-2 justify-center sm:col-span-1 sm:justify-start")}>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <w.icon className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-[650] leading-tight tracking-[-0.02em]">{w.t}</span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{w.s}</span>
+              </span>
             </li>
           ))}
         </ul>
@@ -1318,6 +1354,7 @@ export default async function LandingPage() {
       <main className="flex-1">
         <Hero hasFree={hasFree} priceLine={priceLine} />
         <FeatureBand />
+        <Why />
         <DemoSection />
         <Problems />
         <AddWays />

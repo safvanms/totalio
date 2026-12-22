@@ -2,12 +2,13 @@ import * as React from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { AlertTriangle, ArrowDown, ArrowUp } from "lucide-react-native";
+import { AlertTriangle, ArrowDown, ArrowUp, Plus, Wallet } from "lucide-react-native";
 import { Card, Icon, Skeleton, Text } from "~/components/ui";
 import { CountUp, Sparkline } from "~/components/charts";
 import { useCash, useExpensePoints } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { cn } from "~/lib/utils";
+import { useDialogs } from "~/stores/dialog-store";
 import { activeCashWindow, cashBalanceSeries, cashPosition, type CashPosition, type CashSeriesPoint } from "@/lib/cash";
 import { todayKey } from "@/lib/dates";
 
@@ -48,6 +49,10 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
   const healthy = position.state !== "active" || (position.overspent === 0 && (leftShare ?? 0) >= 50);
   const toneColor = healthy ? "#86efac" : "#fca5a5";
   const real = !!series && series.length > 1;
+
+  if (!loading && amount === null) {
+    return <EmptyBalanceCard ended={position.state === "inactive"} past={past ? date(asOf!) : null} className={className} />;
+  }
 
   return (
     <Pressable onPress={() => router.push("/cash")} accessibilityRole="button" accessibilityHint="Opens your account details" className={className}>
@@ -122,6 +127,53 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
             <View />
           )}
           <Text className="text-xs font-semibold text-white">Details</Text>
+        </View>
+      </LinearGradient>
+    </Pressable>
+  );
+}
+
+/** The balance card before any money is added: a ₹0, one line of help and an Add money button. */
+function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: string | null; className?: string }) {
+  const { money } = useFormat();
+  const { openCash } = useDialogs();
+  return (
+    <Pressable onPress={() => router.push("/cash")} accessibilityRole="button" accessibilityHint="Opens your account details" className={className}>
+      <LinearGradient
+        colors={["#4338ca", "#7c3aed", "#8b5cf6"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ borderRadius: 16, overflow: "hidden", paddingHorizontal: 18, paddingVertical: 15, shadowColor: "#7c3aed", shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}
+      >
+        <View pointerEvents="none" className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="min-w-0 flex-1">
+            <Text numberOfLines={1} className="text-[13px] font-medium text-white/85">
+              Total Balance
+              {past ? <Text className="text-[13px] font-normal text-white/70"> · as of {past}</Text> : null}
+            </Text>
+            <Text className="mt-2 text-[30px] font-bold leading-[34px] tracking-tight text-white/90">{money(0)}</Text>
+          </View>
+          <View className="h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/15">
+            <Icon as={Wallet} size={20} className="text-white" />
+          </View>
+        </View>
+        <Text className="mt-2 text-[13px] leading-[18px] text-white/75">
+          {ended ? "Your last period has ended. Add money for this one to see what's left." : "Add your salary, cash or bank balance to see what's left to spend."}
+        </Text>
+        <View className="mt-3.5 flex-row items-center justify-between gap-3">
+          <Pressable
+            onPress={() => openCash()}
+            accessibilityRole="button"
+            className="h-9 flex-row items-center gap-1.5 rounded-full bg-white px-4 active:opacity-80"
+            style={{ shadowColor: "#1e0a50", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}
+          >
+            <Icon as={Plus} size={16} color="#6d28d9" />
+            <Text className="text-[13px] font-semibold" style={{ color: "#6d28d9" }}>
+              Add money
+            </Text>
+          </Pressable>
+          <Text className="text-xs font-semibold text-white/85">Details</Text>
         </View>
       </LinearGradient>
     </Pressable>

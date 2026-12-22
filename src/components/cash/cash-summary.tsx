@@ -127,6 +127,52 @@ function Sparkline({
   );
 }
 
+/** The dashboard's balance card before any money is added: a ₹0, one line of help and an Add money button. */
+function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: string | null; className?: string }) {
+  const { money } = useFormat();
+  const { openCash } = useDialogs();
+  return (
+    <div
+      className={cn(
+        "relative isolate flex flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 px-4 py-3.5 text-white shadow-lg shadow-violet-600/25 xs:px-5 xs:py-4 sm:rounded-3xl sm:px-6 sm:py-5",
+        className,
+      )}
+    >
+      <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 -z-10 h-56 w-56 rounded-full bg-white/15 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-24 -left-10 -z-10 h-48 w-48 rounded-full bg-indigo-400/30 blur-3xl" />
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-medium text-white/85 sm:text-sm">
+            Total Balance
+            {past && <span className="font-normal text-white/70"> · as of {past}</span>}
+          </p>
+          <p className="mt-2 text-[26px] font-bold leading-none tracking-tight text-white/90 xs:text-[30px] sm:text-[34px]">{money(0)}</p>
+        </div>
+        <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20 backdrop-blur-sm sm:h-12 sm:w-12">
+          <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />
+        </span>
+      </div>
+      <p className="mt-2.5 max-w-sm text-[13px] leading-snug text-white/75 sm:text-sm">
+        {ended
+          ? "Your last period has ended. Add money for this one to see what's left."
+          : "Add your salary, cash or bank balance to see what's left to spend."}
+      </p>
+      <div className="mt-auto flex items-center justify-between gap-3 pt-3.5">
+        <button
+          type="button"
+          onClick={() => openCash()}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-[13px] font-semibold text-violet-700 shadow-[0_6px_16px_-6px_rgba(30,10,80,0.5)] transition hover:-translate-y-px hover:bg-white/95"
+        >
+          <Plus className="h-4 w-4" /> Add money
+        </button>
+        <Link href="/cash" className="shrink-0 text-xs font-semibold text-white/85 hover:text-white hover:underline">
+          Details
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 /** "Total Balance" card (spans two grid columns). */
 export function CashInHandCard({
   position,
@@ -173,6 +219,9 @@ export function CashInHandCard({
       position.state !== "active" ||
       (position.overspent === 0 && (leftShare ?? 0) >= 50);
     const toneColor = healthy ? "#86efac" : "#fca5a5"; // green-300 / red-300
+    if (!loading && amount === null) {
+      return <EmptyBalanceCard ended={position.state === "inactive"} past={past ? date(asOf!) : null} className={className} />;
+    }
     return (
       <div
         className={cn(
