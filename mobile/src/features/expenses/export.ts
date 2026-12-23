@@ -3,6 +3,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 import type { ExportTable } from "@/lib/export";
+import { amountLast } from "@/lib/export-order";
 import { A4, PDF_FOOTER_CSS, PDF_FRAME_CSS, pdfBrand, pdfFramed } from "~/features/data/files";
 
 /*
@@ -100,6 +101,7 @@ const MIME = {
 
 /** Builds the file and opens the share sheet (save to Files, mail, WhatsApp…). */
 export async function runExport(format: ExportFormat, tables: ExportTable[], filename: string, opts: { formatMoney: (n: number) => string; currencySymbol: string; heading: string; period?: string }) {
+  tables = amountLast(tables);
   let uri: string;
   if (format === "pdf") {
     const out = await Print.printToFileAsync({ html: html(tables, opts.formatMoney, opts.heading, opts.period), ...A4 });

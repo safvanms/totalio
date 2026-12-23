@@ -3,6 +3,7 @@ import * as Sharing from "expo-sharing";
 import * as Print from "expo-print";
 import * as XLSX from "xlsx";
 import type { ExportTable } from "@/lib/export";
+import { amountLast } from "@/lib/export-order";
 import { SITE } from "@/lib/site";
 import { LOGO_LOCKUP_PNG } from "@/lib/logo-png";
 
@@ -144,7 +145,7 @@ export function pdfPage(heading: string, body: string, period?: string) {
 
 /** The website's exportPDF tables (lib/export.ts) as HTML. */
 export function tablesToHtml(tables: ExportTable[], money: (n: number) => string) {
-  return tables
+  return amountLast(tables)
     .map((t) => {
       const head = t.columns.map((c) => `<th class="${c.money || c.numeric ? "num" : ""}">${esc(c.header)}</th>`).join("");
       const cell = (r: Record<string, unknown>, c: ExportTable["columns"][number]) => {

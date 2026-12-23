@@ -6,6 +6,8 @@
  * as an auto-paginated table. Heavy libraries are loaded on demand.
  */
 
+import { amountLast } from "./export-order";
+
 export interface ExportColumn {
   key: string;
   header: string;
@@ -131,6 +133,7 @@ export async function exportPDF(tables: ExportTable[], filename: string, formatM
 
 /** The report PDF: A4 portrait, the Totalio letterhead, each table starting on its own page. */
 export async function reportPdf(tables: ExportTable[], formatMoney: (n: number) => string, heading = "Totalio report", look: PdfLook = {}) {
+  tables = amountLast(tables);
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   // Always A4 portrait; wide tables get a smaller font instead of a landscape page.
@@ -199,6 +202,7 @@ export async function runExport(
   filename: string,
   opts: { formatMoney: (n: number) => string; currencySymbol: string; heading?: string } & PdfLook,
 ) {
+  tables = amountLast(tables);
   if (format === "csv") return exportCSV(tables, filename);
   if (format === "xlsx") return exportExcel(tables, filename, opts.currencySymbol);
   return exportPDF(tables, filename, opts.formatMoney, opts.heading, { period: opts.period, business: opts.business });

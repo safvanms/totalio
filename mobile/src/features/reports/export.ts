@@ -3,6 +3,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 import type { ExportColumn, ExportFormat, ExportTable } from "@/lib/export";
+import { amountLast } from "@/lib/export-order";
 import { A4, PDF_FOOTER_CSS, PDF_FRAME_CSS, pdfBrand, pdfFramed } from "~/features/data/files";
 
 /*
@@ -136,6 +137,7 @@ export async function runExport(
   opts: { formatMoney: (n: number) => string; currencySymbol: string; heading?: string; period?: string; business?: boolean },
 ) {
   const heading = opts.heading ?? "Totalio report";
+  tables = amountLast(tables);
   if (format === "csv") {
     const f = cacheFile(`${filename}.csv`);
     await f.write("﻿" + toCSV(tables));
