@@ -4,7 +4,7 @@ import * as Print from "expo-print";
 import * as XLSX from "xlsx";
 import type { ExportTable } from "@/lib/export";
 import { SITE } from "@/lib/site";
-import { LOGO_PNG } from "@/lib/logo-png";
+import { LOGO_LOCKUP_PNG } from "@/lib/logo-png";
 
 /*
  * Files on the phone: where the website downloads a file, the app writes it to
@@ -35,8 +35,11 @@ export async function saveAndShare(name: string, kind: FileKind, content: string
   await share(file, kind, title);
 }
 
+/** Every PDF the app makes is A4 portrait, in points. */
+export const A4 = { width: 595, height: 842 };
+
 /** HTML → PDF (the phone's own print engine) → share sheet. */
-export async function shareHtmlAsPdf(html: string, name: string, title = "Save or share", page?: { width: number; height: number }) {
+export async function shareHtmlAsPdf(html: string, name: string, title = "Save or share", page: { width: number; height: number } = A4) {
   const { uri } = await Print.printToFileAsync({ html, base64: false, ...page });
   const printed = new File(uri);
   const file = new File(Paths.cache, `${safeName(name)}.pdf`);
@@ -61,21 +64,18 @@ export const PDF_FOOTER_CSS = `
   .pdf-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
   .pdf-foot > * { flex: 1; }
   .pdf-foot .l { color: #78788a; font-weight: 700; font-size: 7.5px; }
-  .pdf-foot .m { display: flex; align-items: center; justify-content: center; gap: 5px; font-weight: 700; font-size: 12.5px; color: #111118; letter-spacing: -0.01em; }
-  .pdf-foot .m img { width: 16px; height: 16px; border-radius: 4px; }
-  .pdf-foot .m i { font-style: normal; color: #7c32f9; }
+  .pdf-foot .m { display: flex; align-items: center; justify-content: center; }
+  .pdf-foot .m img { height: 16px; width: auto; }
   .pdf-foot .r { text-align: right; color: #7c32f9; font-size: 8px; }
   .pdf-foot.fixed { position: fixed; left: 0; right: 0; bottom: 0; }`;
 
 /**
  * The footer of every PDF the app makes, like the website's: `left` (small, grey, bold), the Totalio logo
- * with "Total" + violet "io" in the middle, and the website (small, violet) on the right.
+ * and wordmark (an image, as the app shows it) in the middle, and the website (small, violet) on the right.
  * `fixed` repeats it at the bottom of every page of a long document.
  */
 export function pdfFooter(left: string = PDF_FOOTER_LEFT, fixed = false) {
-  const name = SITE.name;
-  const split = /io$/i.test(name) ? name.length - 2 : name.length;
-  return `<div class="pdf-foot${fixed ? " fixed" : ""}"><span class="l">${esc(left)}</span><span class="m"><img src="${LOGO_PNG}"/><span>${esc(name.slice(0, split))}<i>${esc(name.slice(split))}</i></span></span><span class="r">${esc(SITE.url.replace(/^https?:\/\//, ""))}</span></div>`;
+  return `<div class="pdf-foot${fixed ? " fixed" : ""}"><span class="l">${esc(left)}</span><span class="m"><img src="${LOGO_LOCKUP_PNG}" alt="${esc(SITE.name)}"/></span><span class="r">${esc(SITE.url.replace(/^https?:\/\//, ""))}</span></div>`;
 }
 
 /** Styles for pdfFramed(): the frame table stays invisible whatever the page's own table styles. */
@@ -83,7 +83,18 @@ export const PDF_FRAME_CSS = `
   table.pdf-frame { width: 100%; border-collapse: collapse; margin: 0 !important; }
   table.pdf-frame > tbody > tr > td, table.pdf-frame > tfoot > tr > td { padding: 0 !important; border: 0 !important; background: none !important; font-weight: inherit; }
   table.pdf-frame > tbody > tr, table.pdf-frame > tfoot > tr { page-break-inside: auto !important; break-inside: auto !important; }
-  table.pdf-frame > tfoot .space { height: 40px; }`;
+  table.pdf-frame > tfoot .space { height: 40px; }
+  .pdf-brand { display: flex; justify-content: space-between; align-items: center; border-bottom: 2.5px solid #7c32f9; padding-bottom: 8px; margin-bottom: 16px; }
+  .pdf-brand img { height: 22px; width: auto; }
+  .pdf-brand span { color: #80808c; font-size: 9px; }
+  /* Each report table after the first starts on a fresh page; a long one flows on to the next pages. */
+  .pdf-table + .pdf-table { break-before: page; page-break-before: always; }
+  .pdf-table tr { break-inside: avoid; page-break-inside: avoid; }`;
+
+/** The letterhead at the top of a report: the Totalio logo and wordmark, the date on the right. Needs PDF_FRAME_CSS. */
+export function pdfBrand(when: Date = new Date()) {
+  return `<div class="pdf-brand"><img src="${LOGO_LOCKUP_PNG}" alt="${esc(SITE.name)}"/><span>${esc(when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))}</span></div>`;
+}
 
 /**
  * A flowing document with the footer on every page: the frame's table footer repeats on each printed page
@@ -100,22 +111,18 @@ export function pdfPage(heading: string, body: string) {
   body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #111118; font-size: 11px; }
   ${PDF_FOOTER_CSS}
   ${PDF_FRAME_CSS}
-  .brand { display:flex; justify-content:space-between; align-items:center; border-bottom: 3px solid #4f46e5; padding-bottom: 8px; margin-bottom: 16px; }
-  .brand b { font-size: 16px; color: #4f46e5; letter-spacing: -0.02em; }
-  .brand span { color: #6e6e78; font-size: 10px; }
   h1 { font-size: 18px; margin: 0 0 4px; }
   h2 { font-size: 13px; margin: 18px 0 4px; }
   .sub { color: #6e6e78; margin: 0 0 6px; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  th { background: #4f46e5; color: #fff; text-align: left; padding: 6px 8px; font-weight: 600; }
+  th { background: #7c32f9; color: #fff; text-align: left; padding: 6px 8px; font-weight: 600; }
   td { padding: 5px 8px; border-bottom: 1px solid #e6e6ec; vertical-align: top; }
   tr:nth-child(even) td { background: #f7f7fb; }
   tfoot td { background: #f3ecfe !important; font-weight: 700; }
   .num { text-align: right; white-space: nowrap; }
   .muted { color: #6e6e78; }
   </style></head><body>
-  <div class="brand"><b>${esc(SITE.name)}</b><span>${esc(SITE.url.replace(/^https?:\/\//, ""))} · ${esc(new Date().toLocaleString("en-GB"))}</span></div>
-  ${pdfFramed(`<h1>${esc(heading)}</h1>${body}`)}</body></html>`;
+  ${pdfFramed(`${pdfBrand()}<h1>${esc(heading)}</h1>${body}`)}</body></html>`;
 }
 
 /** The website's exportPDF tables (lib/export.ts) as HTML. */
@@ -130,7 +137,7 @@ export function tablesToHtml(tables: ExportTable[], money: (n: number) => string
       };
       const rows = t.rows.map((r) => `<tr>${t.columns.map((c) => cell(r as Record<string, unknown>, c)).join("")}</tr>`).join("");
       const foot = t.footer ? `<tfoot><tr>${t.columns.map((c) => cell(t.footer as Record<string, unknown>, c)).join("")}</tr></tfoot>` : "";
-      return `<h2>${esc(t.title)}</h2>${t.subtitle ? `<p class="sub">${esc(t.subtitle)}</p>` : ""}<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${foot}</table>`;
+      return `<section class="pdf-table"><h2>${esc(t.title)}</h2>${t.subtitle ? `<p class="sub">${esc(t.subtitle)}</p>` : ""}<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${foot}</table></section>`;
     })
     .join("");
 }

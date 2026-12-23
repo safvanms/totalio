@@ -1,7 +1,7 @@
 import * as React from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { Check, Download, FileSpreadsheet, FileText, Filter, Plus, Receipt, Search, SlidersHorizontal, Table2, Trash2, Upload, X, type LucideIcon } from "lucide-react-native";
+import { Calculator, Check, Download, FileSpreadsheet, FileText, Filter, Plus, Receipt, Search, SlidersHorizontal, Table2, Trash2, Upload, X, type LucideIcon } from "lucide-react-native";
 import { Badge, Button, Card, Checkbox, Dialog, Field, Icon, Input, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { CategoryIcon, EmptyState, ErrorState } from "~/components/shared/common";
 import { DateField } from "~/components/shared/date-field";
@@ -13,6 +13,7 @@ import { useAddExpenses } from "~/hooks/use-add-expenses";
 import { errorMessage } from "~/lib/api";
 import { cn, pluralize } from "~/lib/utils";
 import { retentionCutoffKey, todayKey } from "@/lib/dates";
+import { normalLeaves } from "@/lib/formula";
 import type { ExportTable } from "@/lib/export";
 import type { Expense } from "@/lib/types";
 import { ExpenseRow, RowActionsSheet, TotalRow } from "./expense-list";
@@ -78,6 +79,7 @@ export function ExpenseHistoryScreen() {
   const onScroll = useCompactOnScroll();
   const { data: categories = [] } = useCategories();
   const normal = React.useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
+  const grouped = React.useMemo(() => categories.filter((c) => c.type === "CALCULATED"), [categories]);
   const t = useTerms();
   const byId = React.useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const { money, date } = useFormat();
@@ -100,12 +102,21 @@ export function ExpenseHistoryScreen() {
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [actionsFor, setActionsFor] = React.useState<Expense | null>(null);
 
+  // A grouped ledger (e.g. Salary = Person A + Person B) lists the entries of the ledgers it is built from.
+  const expandedIds = React.useMemo(() => {
+    if (!categoryIds.some((id) => byId.get(id)?.type === "CALCULATED")) return categoryIds;
+    const nodes = categories.map((c) => ({ id: c.id, type: c.type, formula: c.formula }));
+    const ids = [...new Set(categoryIds.flatMap((id) => normalLeaves(nodes, id)))];
+    // A grouped ledger with no ledgers in it matches nothing, rather than everything.
+    return ids.length ? ids : ["none"];
+  }, [categoryIds, categories, byId]);
+
   const rangeError = from && to && from > to ? "Start date is after end date" : null;
   const amountError = min && max && Number(min) > Number(max) ? "Min is greater than max" : null;
 
   const query: ExpenseQuery = {
     q: q || undefined,
-    categoryIds,
+    categoryIds: expandedIds,
     from: rangeError ? undefined : from || undefined,
     to: rangeError ? undefined : to || undefined,
     min: amountError || min === "" ? null : Number(min),
@@ -402,7 +413,7 @@ export function ExpenseHistoryScreen() {
       <Dialog
         open={catOpen}
         onOpenChange={setCatOpen}
-        size={normal.length > 8 ? "full" : "md"}
+        size={normal.length + grouped.length > 8 ? "full" : "md"}
         title={`Filter by ${t.category}`}
         footer={
           <>
@@ -416,11 +427,13 @@ export function ExpenseHistoryScreen() {
         }
         bodyClassName="gap-0"
       >
-        {normal.map((c) => {
+        {[...normal, ...grouped].map((c, i) => {
           const on = categoryIds.includes(c.id);
+          const first = c.type === "CALCULATED" && i === normal.length;
           return (
+            <React.Fragment key={c.id}>
+            {first && <Text className="mt-3 px-1 pb-1 text-xs font-medium text-muted-foreground">Grouped {t.categories}</Text>}
             <Pressable
-              key={c.id}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
               onPress={() => setCategoryIds((ids) => (on ? ids.filter((i) => i !== c.id) : [...ids, c.id]))}
@@ -431,7 +444,9 @@ export function ExpenseHistoryScreen() {
               <Text numberOfLines={1} className="flex-1 text-[15px]">
                 {c.name}
               </Text>
+              {c.type === "CALCULATED" && <Icon as={Calculator} size={14} className="text-primary" />}
             </Pressable>
+            </React.Fragment>
           );
         })}
       </Dialog>

@@ -6,7 +6,7 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery } from "@tanstack/react-query";
 import {
-  BarChart3, BookOpen, BookUser, CalendarClock, ChevronRight, Coins, Cookie, FileText,
+  ArrowLeftRight, BarChart3, BookOpen, BookUser, CalendarClock, ChevronRight, Coins, Cookie, FileText,
   FlaskConical, Heart, LifeBuoy, Lock, LogOut, Mail, Pencil, PiggyBank, ReceiptIndianRupee, ReceiptText, Scale, Settings, Share2,
   ShieldCheck, Sigma, Tag, Truck, type LucideIcon,
 } from "lucide-react-native";
@@ -26,7 +26,7 @@ import { cn } from "~/lib/utils";
 import { useAuth, useUser } from "~/stores/auth-store";
 
 const ICONS: Record<MoreIcon, LucideIcon> = {
-  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, invoices: ReceiptIndianRupee, builder: Sigma,
+  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, invoices: ReceiptIndianRupee, incomeExpense: ArrowLeftRight, builder: Sigma,
   contact: LifeBuoy, guide: BookOpen, feedback: Mail,
   share: Share2, pricing: Tag, shield: ShieldCheck, privacy: Lock, terms: FileText, refund: ReceiptText, delivery: Truck, cookie: Cookie, rules: Scale,
   settings: Settings, exitDemo: FlaskConical, signOut: LogOut,
@@ -172,8 +172,9 @@ export function MoreScreen() {
         </Glass>
       </Pressable>
       <View className="mt-3 flex-row flex-wrap" style={{ marginHorizontal: -6 }}>
-        {tools.grid.map((item) => (
-          <View key={item.key} style={{ width: "50%", padding: 6 }}>
+        {tools.grid.map((item, i) => (
+          // With an odd number of tiles the last one spans the whole row.
+          <View key={item.key} style={{ width: tools.grid.length % 2 === 1 && i === tools.grid.length - 1 ? "100%" : "50%", padding: 6 }}>
             <Pressable accessibilityRole="button" accessibilityLabel={item.label} onPress={() => void open(item)} style={pressed}>
               <Glass radius={22} interactive>
                 <View className="h-[108px] justify-between p-4">

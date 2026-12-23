@@ -122,14 +122,20 @@ export async function exportExcel(tables: ExportTable[], filename: string, curre
 }
 
 export async function exportPDF(tables: ExportTable[], filename: string, formatMoney: (n: number) => string, heading = "Totalio report") {
+  const doc = await reportPdf(tables, formatMoney, heading);
+  doc.save(`${filename}.pdf`);
+}
+
+/** The report PDF: A4 portrait, the Totalio letterhead, each table starting on its own page. */
+export async function reportPdf(tables: ExportTable[], formatMoney: (n: number) => string, heading = "Totalio report") {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
-  const doc = new jsPDF({ orientation: tables.some((t) => t.columns.length > 5) ? "landscape" : "portrait", unit: "pt" });
-  const { applyPdfTemplate, PDF_BRAND, PDF_CONTENT_BOTTOM, PDF_CONTENT_TOP, PDF_MARGIN, PDF_TABLE_MARGIN } = await import("./pdf-template");
-  const pageH = doc.internal.pageSize.getHeight();
+  // Always A4 portrait; wide tables get a smaller font instead of a landscape page.
+  const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+  const { applyPdfTemplate, PDF_BRAND, PDF_CONTENT_TOP, PDF_MARGIN, PDF_TABLE_MARGIN } = await import("./pdf-template");
   const M = PDF_MARGIN;
   // Built-in PDF fonts can't render some currency glyphs (e.g. ₹); use the ISO-safe fallback.
-  const safe = (s: string) => s.replace(/₹/g, "Rs.").replace(/[^\x00-\xFF]/g, "");
+  const safe = (s: string) => s.replace(/₹/g, "Rs.").replace(/[–—]/g, "-").replace(/−/g, "-").replace(/[^\x00-\xFF]/g, "");
 
   // Document title under the letterhead
   doc.setTextColor(17, 17, 24);
@@ -143,8 +149,9 @@ export async function exportPDF(tables: ExportTable[], filename: string, formatM
   doc.setTextColor(30, 30, 40);
 
   let y = PDF_CONTENT_TOP + 50;
-  for (const t of tables) {
-    if (y > pageH - PDF_CONTENT_BOTTOM - 80) {
+  for (const [ti, t] of tables.entries()) {
+    // Every table after the first starts on a fresh page; a long one flows on to the next pages.
+    if (ti > 0) {
       doc.addPage();
       y = PDF_CONTENT_TOP + 8;
     }
@@ -160,22 +167,27 @@ export async function exportPDF(tables: ExportTable[], filename: string, formatM
     }
     const cell = (c: ExportColumn, v: string | number | null | undefined) =>
       v === null || v === undefined ? "" : c.money && typeof v === "number" ? safe(formatMoney(v)) : safe(String(v));
+    const halign = (c: ExportColumn) => (c.money || c.numeric ? ("right" as const) : ("left" as const));
+    const wide = t.columns.length > 6;
     autoTable(doc, {
       startY: y + (t.subtitle ? 22 : 10),
-      head: [t.columns.map((c) => safe(c.header))],
+      // Headings line up with their column (numbers on the right).
+      head: [t.columns.map((c) => ({ content: safe(c.header), styles: { halign: halign(c) } }))],
       body: t.rows.map((r) => t.columns.map((c) => cell(c, r[c.key]))),
-      foot: t.footer ? [t.columns.map((c) => cell(c, t.footer![c.key]))] : undefined,
+      foot: t.footer ? [t.columns.map((c) => ({ content: cell(c, t.footer![c.key]), styles: { halign: halign(c) } }))] : undefined,
       theme: "striped",
-      styles: { fontSize: 8.5, cellPadding: 5, overflow: "linebreak" },
+      styles: { fontSize: wide ? 7.5 : 8.5, cellPadding: wide ? 4 : 5, overflow: "linebreak" },
+      rowPageBreak: "avoid",
+      showFoot: "lastPage", // the totals row only once, at the end of the table
       headStyles: { fillColor: PDF_BRAND, textColor: 255 },
       footStyles: { fillColor: [243, 236, 254], textColor: [20, 20, 30], fontStyle: "bold" },
-      columnStyles: Object.fromEntries(t.columns.map((c, i) => [i, { halign: c.money || c.numeric ? "right" : "left" }])),
+      columnStyles: Object.fromEntries(t.columns.map((c, i) => [i, { halign: halign(c) }])),
       margin: PDF_TABLE_MARGIN,
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 32;
   }
   applyPdfTemplate(doc);
-  doc.save(`${filename}.pdf`);
+  return doc;
 }
 
 export async function runExport(

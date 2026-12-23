@@ -475,7 +475,7 @@ export function BusinessDetailsDialog({ open, profile, onClose }: { open: boolea
                 <StateSelect id="biz-state" value={state} onChange={setState} />
               </Field>
             </div>
-            <Field label="Signature" hint="Sign on white paper and take a photo. It's printed above “Authorized Signatory”. Without one, the invoice shows a “Digitally generated” stamp there.">
+            <Field label="Signature" hint="Sign on white paper and take a photo. It's printed above “Authorized Signatory”. Without one, the invoice shows a “Digitally Signed” stamp there.">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex h-16 w-40 shrink-0 items-center justify-center rounded-xl border bg-white p-1.5">
                   {signature ? (

@@ -14,7 +14,7 @@ const INK: RGB = [20, 20, 24];
 const MUTED: RGB = [110, 110, 118];
 const LINE: RGB = [60, 60, 66];
 const FILL: RGB = [238, 238, 241];
-/** The "Digitally generated" stamp shown when no signature was added */
+/** The "Digitally Signed" stamp shown when no signature was added */
 const STAMP: RGB = [21, 112, 74];
 
 /**
@@ -309,7 +309,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
       /* an unreadable signature is left out */
     }
   } else {
-    // No signature added: a "Digitally generated" stamp in its place.
+    // No signature added: a "Digitally Signed" stamp in its place.
     const cx = (R + W - M) / 2;
     const sw = 150;
     const sh = 32;
@@ -320,12 +320,19 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
     doc.roundedRect(sx, sy, sw, sh, 5, 5, "S");
     const ox = sx + 16;
     const oy = sy + sh / 2;
-    doc.circle(ox, oy, 8, "S");
-    doc.setLineWidth(1.4);
-    doc.line(ox - 3.6, oy + 0.2, ox - 1, oy + 2.8);
-    doc.line(ox - 1, oy + 2.8, ox + 4, oy - 2.6);
+    // A filled badge with a bold white tick, drawn as one rounded stroke.
+    doc.setFillColor(...STAMP);
+    doc.circle(ox, oy, 8.5, "F");
+    doc.setDrawColor(255, 255, 255);
+    doc.setLineWidth(1.8);
+    doc.setLineCap("round");
+    doc.setLineJoin("round");
+    doc.lines([[2.9, 2.9], [5.6, -6]], ox - 4.2, oy + 0.3, [1, 1], "S", false);
+    doc.setLineCap("butt");
+    doc.setLineJoin("miter");
+    doc.setDrawColor(...STAMP);
     doc.setLineWidth(0.8);
-    write("Digitally generated", sx + 30, sy + 13, { size: 9, bold: true, color: STAMP });
+    write("Digitally Signed", sx + 30, sy + 13, { size: 9, bold: true, color: STAMP });
     // A long name is shortened ("Century Universal Cri… · 22 Dec 2026") so the date always shows.
     const tail = ` · ${date(p.date)}`;
     let who = s.name || "Totalio";

@@ -122,3 +122,24 @@ export function resolveAll(nodes: GraphNode[], baseTotals: Map<string, number>):
   for (const n of nodes) resolve(n.id);
   return memo;
 }
+
+/**
+ * The normal categories a calculated category is built from, following calculated categories inside it
+ * (Salary = Person A + Person B + … gives the people's ledgers). A normal category gives itself.
+ * Lets a list of entries be filtered by a calculated category as if it were one ledger.
+ */
+export function normalLeaves(nodes: GraphNode[], id: string): string[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out = new Set<string>();
+  const seen = new Set<string>();
+  const walk = (cur: string) => {
+    if (seen.has(cur)) return;
+    seen.add(cur);
+    const n = byId.get(cur);
+    if (!n) return;
+    if (n.type === "NORMAL") out.add(cur);
+    else for (const ref of referencedCategoryIds(n.formula)) walk(ref);
+  };
+  walk(id);
+  return [...out];
+}

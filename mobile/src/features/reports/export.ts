@@ -3,7 +3,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 import type { ExportColumn, ExportFormat, ExportTable } from "@/lib/export";
-import { PDF_FOOTER_CSS, PDF_FRAME_CSS, pdfFramed } from "~/features/data/files";
+import { A4, PDF_FOOTER_CSS, PDF_FRAME_CSS, pdfBrand, pdfFramed } from "~/features/data/files";
 
 /*
  * The website's src/lib/export.ts on the phone: the same tables become a CSV,
@@ -93,7 +93,7 @@ function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: num
   const body = tables
     .map(
       (t) => `
-      <section>
+      <section class="pdf-table">
         <h2>${esc(t.title)}</h2>
         ${t.subtitle ? `<p class="sub">${esc(t.subtitle)}</p>` : ""}
         <table>
@@ -109,21 +109,18 @@ function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: num
     ${PDF_FOOTER_CSS}
     ${PDF_FRAME_CSS}
     body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e1e28; font-size: 10px; }
-    .brand { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #4F46E5; padding-bottom: 8px; margin-bottom: 14px; }
-    .brand b { color: #4F46E5; font-size: 14px; letter-spacing: -0.2px; }
     h1 { font-size: 18px; margin: 0 0 2px; color: #111118; }
     .gen { color: #6e6e78; font-size: 9px; margin: 0 0 18px; }
-    section { margin-bottom: 22px; page-break-inside: auto; }
+    section { page-break-inside: auto; }
     h2 { font-size: 12.5px; margin: 0 0 2px; }
     .sub { color: #6e6e78; font-size: 9px; margin: 0 0 6px; }
     table { width: 100%; border-collapse: collapse; }
-    th { background: #4F46E5; color: #fff; font-weight: 600; padding: 5px 6px; }
+    th { background: #7c32f9; color: #fff; font-weight: 600; padding: 5px 6px; }
     td { padding: 5px 6px; border-bottom: 1px solid #eceef3; }
     tbody tr:nth-child(even) td { background: #f7f7fb; }
     tfoot td { background: #f3ecfe; font-weight: 700; color: #14141e; }
-    tr { page-break-inside: avoid; }
   </style></head><body>
-    ${pdfFramed(`<div class="brand"><b>Totalio</b><span class="gen">www.totalio.in</span></div>
+    ${pdfFramed(`${pdfBrand()}
     <h1>${esc(heading)}</h1>
     <p class="gen">Generated ${esc(new Date().toLocaleString())}</p>
     ${body}`)}
@@ -149,8 +146,8 @@ export async function runExport(
     await f.write(b64, { encoding: "base64" });
     return share(f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "org.openxmlformats.spreadsheetml.sheet", heading);
   }
-  const landscape = tables.some((t) => t.columns.length > 5);
-  const { uri } = await Print.printToFileAsync({ html: reportHtml(tables, heading, opts.formatMoney), width: landscape ? 842 : 595, height: landscape ? 595 : 842 });
+  // Always A4 portrait, like every Totalio PDF.
+  const { uri } = await Print.printToFileAsync({ html: reportHtml(tables, heading, opts.formatMoney), ...A4 });
   const printed = new File(uri);
   const f = cacheFile(`${filename}.pdf`);
   await printed.move(f);

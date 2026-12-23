@@ -386,7 +386,7 @@ function BusinessDetailsBody({ open, profile, onClose }: { open: boolean; profil
       <Field label="State">
         <StateSelect value={state} onChange={setState} />
       </Field>
-      <Field label="Signature" hint="Sign on white paper, take a photo, then crop it to just the signature. It's printed above “Authorized Signatory”. Without one, the invoice shows a “Digitally generated” stamp there.">
+      <Field label="Signature" hint="Sign on white paper, take a photo, then crop it to just the signature. It's printed above “Authorized Signatory”. Without one, the invoice shows a “Digitally Signed” stamp there.">
         <View className="flex-row flex-wrap items-center gap-3">
           <View className="h-16 w-40 items-center justify-center rounded-xl border border-border bg-white p-1.5">
             {signature ? (

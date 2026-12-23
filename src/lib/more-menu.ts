@@ -5,7 +5,7 @@ import { LEGAL_LINKS } from "@/lib/site";
  * Each platform maps `icon` to its own icon component and opens `to` its own way.
  */
 export type MoreIcon =
-  | "reports" | "budgets" | "emis" | "savings" | "creditBook" | "invoices" | "builder"
+  | "reports" | "budgets" | "emis" | "savings" | "creditBook" | "invoices" | "incomeExpense" | "builder"
   | "contact" | "guide" | "feedback"
   | "share" | "pricing" | "shield" | "privacy" | "terms" | "refund" | "delivery" | "cookie" | "rules"
   | "settings" | "exitDemo" | "signOut";
@@ -56,7 +56,10 @@ export type MoreFlags = {
 };
 
 /** The tool cards at the top: one wide card, then a grid. */
-/** Every tool is listed for every plan: Business-only pages (Credit Book, Tax invoices) show an upgrade card inside. */
+/**
+ * Every tool is listed for every plan: Business-only pages (Credit Book, Tax invoices, Income & Expense) show an
+ * upgrade card inside. With an odd number of tiles the last one spans the whole row.
+ */
 export function moreTools(f: Pick<MoreFlags, "builder">): { wide: MoreItem; grid: MoreItem[] } {
   return {
     wide: { key: "reports", label: "Reports & Analytics", hint: "Charts, trends and PDF reports", icon: "reports", color: TILE.indigo, to: { page: "/reports" } },
@@ -67,6 +70,7 @@ export function moreTools(f: Pick<MoreFlags, "builder">): { wide: MoreItem; grid
       { key: "credit-book", label: "Credit Book", icon: "creditBook", color: TILE.blue, to: { page: "/credit-book" } },
       { key: "invoices", label: "Tax invoices", icon: "invoices", color: TILE.pink, to: { page: "/invoices" } },
       { key: "builder", label: f.builder, icon: "builder", color: TILE.purple, to: { page: "/formula-builder" } },
+      { key: "income-expense", label: "Income & Expense", icon: "incomeExpense", color: TILE.green, to: { page: "/income-expense" } },
     ],
   };
 }

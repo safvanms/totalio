@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Filter, Plus, Receipt, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Calculator, Check, Filter, Plus, Receipt, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Field, Input, Skeleton } from "@/components/ui/primitives";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/overlays";
@@ -20,6 +20,7 @@ import { useAddExpenses } from "@/hooks/use-add-expenses";
 import type { ExportTable } from "@/lib/export";
 import type { Expense } from "@/lib/types";
 import { useTerms } from "@/hooks/use-terms";
+import { normalLeaves } from "@/lib/formula";
 
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
@@ -51,6 +52,7 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
 export default function ExpenseHistoryPage() {
   const { data: categories = [] } = useCategories();
   const normal = useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
+  const grouped = useMemo(() => categories.filter((c) => c.type === "CALCULATED"), [categories]);
   const t = useTerms();
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const { money, date } = useFormat();
@@ -73,12 +75,21 @@ export default function ExpenseHistoryPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<{ ids: string[]; label: string } | null>(null);
 
+  const expandedIds = useMemo(() => {
+    if (!categoryIds.some((id) => byId.get(id)?.type === "CALCULATED")) return categoryIds;
+    const nodes = categories.map((c) => ({ id: c.id, type: c.type, formula: c.formula }));
+    const ids = [...new Set(categoryIds.flatMap((id) => normalLeaves(nodes, id)))];
+    // A grouped ledger with no ledgers in it matches nothing, rather than everything.
+    return ids.length ? ids : ["none"];
+  }, [categoryIds, categories, byId]);
+
   const rangeError = from && to && from > to ? "Start date is after end date" : null;
   const amountError = min && max && Number(min) > Number(max) ? "Min is greater than max" : null;
 
   const query: ExpenseQuery = {
     q: q || undefined,
-    categoryIds,
+    // A grouped ledger (e.g. Salary = Person A + Person B) lists the entries of the ledgers it is built from.
+    categoryIds: expandedIds,
     from: rangeError ? undefined : from || undefined,
     to: rangeError ? undefined : to || undefined,
     min: amountError || min === "" ? null : Number(min),
@@ -202,6 +213,24 @@ export default function ExpenseHistoryPage() {
                       <span className="truncate">{c.name}</span>
                     </DropdownMenuCheckboxItem>
                   ))}
+                  {grouped.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Grouped {t.categories}</DropdownMenuLabel>
+                      {grouped.map((c) => (
+                        <DropdownMenuCheckboxItem
+                          key={c.id}
+                          checked={categoryIds.includes(c.id)}
+                          onSelect={(e) => e.preventDefault()}
+                          onCheckedChange={(v) => setCategoryIds((ids) => (v ? [...ids, c.id] : ids.filter((i) => i !== c.id)))}
+                        >
+                          <CategoryIcon icon={c.icon} color={c.color} size="xs" />
+                          <span className="truncate">{c.name}</span>
+                          <Calculator className="ml-auto h-3.5 w-3.5 shrink-0 text-primary" aria-label="Grouped" />
+                        </DropdownMenuCheckboxItem>
+                      ))}
+                    </>
+                  )}
                   {categoryIds.length > 0 && (
                     <>
                       <DropdownMenuSeparator />

@@ -139,7 +139,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
     <div class="bd">${
       s.signature
         ? `<img src="${s.signature}"/>`
-        : `<div class="stamp"><svg viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6.2 10.2l2.6 2.6 5-5.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Digitally generated</b><small><span class="who">${esc(s.name || "Totalio")}</span><span class="when">&nbsp;· ${esc(date(p.date))}</span></small></div></div>`
+        : `<div class="stamp"><svg viewBox="0 0 20 20" width="19" height="19" style="flex-shrink:0"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.8 10.3l2.9 2.9 5.6-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Digitally Signed</b><small><span class="who">${esc(s.name || "Totalio")}</span><span class="when">&nbsp;· ${esc(date(p.date))}</span></small></div></div>`
     }<span>Authorized Signatory</span></div>
   </div>
   ${pdfFooter(p.footer.left)}

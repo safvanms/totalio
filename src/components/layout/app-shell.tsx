@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Banknote, BarChart3, BookUser, ChevronsLeft, Ellipsis, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, ReceiptText, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Banknote, BarChart3, BookUser, ChevronsLeft, Ellipsis, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, ReceiptText, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,7 @@ const NAV: NavItem[] = [
   { href: "/categories", label: "Categories", icon: Shapes },
   { href: "/credit-book", label: "Credit Book", icon: BookUser },
   { href: "/invoices", label: "Tax invoices", short: "Invoices", icon: ReceiptText },
+  { href: "/income-expense", label: "Income & Expense", short: "Income", icon: ArrowLeftRight },
   { href: "/formula-builder", label: "Formula Builder", icon: Sigma },
   { href: "/reports", label: "Reports & Analytics", short: "Reports", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -91,6 +92,7 @@ const SKELETONS: [string, PageSkeletonKind][] = [
   ["/budgets", "cards"],
   ["/credit-book", "cash"],
   ["/invoices", "list"],
+  ["/income-expense", "reports"],
   ["/formula-builder", "builder"],
   ["/reports", "reports"],
   ["/settings", "form"],
@@ -350,7 +352,7 @@ function AddFab() {
     return () => window.clearTimeout(id);
   }, [expanded, loading]);
   // The formula builder has its own sticky save bar there; the Credit Book has its own add buttons; More is a menu.
-  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book") || pathname.startsWith("/invoices") || pathname === "/more") return null;
+  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book") || pathname.startsWith("/invoices") || pathname.startsWith("/income-expense") || pathname === "/more") return null;
   const action = pathname.startsWith("/cash")
     ? { label: "Add Money", run: () => openCash() }
     : pathname === "/categories"

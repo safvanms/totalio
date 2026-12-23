@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  BarChart3, BookOpen, BookUser, CalendarClock, ChevronRight, Coins, Cookie, FileText, FlaskConical,
+  ArrowLeftRight, BarChart3, BookOpen, BookUser, CalendarClock, ChevronRight, Coins, Cookie, FileText, FlaskConical,
   Heart, LifeBuoy, LogOut, Mail, Pencil, PiggyBank, ReceiptIndianRupee, ReceiptText, Scale, Settings, Share2, ShieldCheck, Sigma, Tag,
   Truck, Lock, type LucideIcon,
 } from "lucide-react";
@@ -23,7 +23,7 @@ import { exitDemo } from "./demo";
 import { signOut } from "./user-menu";
 
 const ICONS: Record<MoreIcon, LucideIcon> = {
-  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, invoices: ReceiptIndianRupee, builder: Sigma,
+  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, invoices: ReceiptIndianRupee, incomeExpense: ArrowLeftRight, builder: Sigma,
   contact: LifeBuoy, guide: BookOpen, feedback: Mail,
   share: Share2, pricing: Tag, shield: ShieldCheck, privacy: Lock, terms: FileText, refund: ReceiptText, delivery: Truck, cookie: Cookie, rules: Scale,
   settings: Settings, exitDemo: FlaskConical, signOut: LogOut,
@@ -185,8 +185,8 @@ export function MoreView() {
         <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
       </Target>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        {tools.grid.map((item) => (
-          <Target key={item.key} item={item} onAction={act} busy={busy === item.key} className={cn("flex min-h-[104px] flex-col justify-between rounded-[22px] p-4", GLASS, PRESS)}>
+        {tools.grid.map((item, i) => (
+          <Target key={item.key} item={item} onAction={act} busy={busy === item.key} className={cn("flex min-h-[104px] flex-col justify-between rounded-[22px] p-4", GLASS, PRESS, tools.grid.length % 2 === 1 && i === tools.grid.length - 1 && "col-span-2")}>
             <Tile icon={item.icon} color={item.color} size="lg" />
             <span className="mt-3 block truncate text-[15px] font-semibold">{item.label}</span>
           </Target>

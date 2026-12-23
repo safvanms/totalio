@@ -2,7 +2,7 @@
 
 import type { jsPDF } from "jspdf";
 import { SITE } from "@/lib/site";
-import { LOGO_PNG } from "@/lib/logo-png";
+import { LOGO_LOCKUP_PNG, LOGO_LOCKUP_RATIO } from "@/lib/logo-png";
 
 /**
  * Letterhead used by every PDF Totalio creates (reports, exports, payment
@@ -24,9 +24,11 @@ export const PDF_CONTENT_BOTTOM = 58;
 /** autoTable margins that keep tables clear of the letterhead on every page. */
 export const PDF_TABLE_MARGIN = { top: PDF_CONTENT_TOP, bottom: PDF_CONTENT_BOTTOM, left: PDF_MARGIN, right: PDF_MARGIN };
 
-/** The Totalio logo (the same artwork as the app icon). */
-function logo(doc: jsPDF, x: number, y: number, s: number) {
-  doc.addImage(LOGO_PNG, "PNG", x, y, s, s, "totalio-logo", "FAST");
+/** The Totalio logo with its "Totalio" wordmark, as the app shows it, `h` points tall. Returns its width. */
+function lockup(doc: jsPDF, x: number, y: number, h: number) {
+  const w = h * LOGO_LOCKUP_RATIO;
+  doc.addImage(LOGO_LOCKUP_PNG, "PNG", x, y, w, h, "totalio-lockup", "FAST");
+  return w;
 }
 
 /** The footer's left text on PDFs for everyone; Business-only PDFs (tax invoices) pass their own. */
@@ -34,7 +36,7 @@ export const PDF_FOOTER_LEFT = `${SITE.name} - Privacy by Design`;
 
 /**
  * The footer on the current page, along the bottom: `left` (small, grey, bold) on the left, the Totalio logo
- * with "Total" + violet "io" in the middle, and the website (small, violet) on the right.
+ * with its "Totalio" wordmark (an image, as the app shows it) in the middle, and the website (small, violet) on the right.
  */
 export function drawPdfFooter(doc: jsPDF, o: { left?: string; font?: string; margin?: number } = {}) {
   const W = doc.internal.pageSize.getWidth();
@@ -47,22 +49,9 @@ export function drawPdfFooter(doc: jsPDF, o: { left?: string; font?: string; mar
   doc.setTextColor(120, 120, 130);
   doc.text(o.left ?? PDF_FOOTER_LEFT, M, y);
 
-  // Middle: logo + wordmark, centred together.
-  const s = 16;
-  doc.setFont(font, "bold");
-  doc.setFontSize(12.5);
-  const name = SITE.name;
-  const split = /io$/i.test(name) ? name.length - 2 : name.length;
-  const head = name.slice(0, split);
-  const tail = name.slice(split);
-  const tw = doc.getTextWidth(name);
-  const gap = 5;
-  const x0 = W / 2 - (s + gap + tw) / 2;
-  logo(doc, x0, y - s / 2 - 4.4, s);
-  doc.setTextColor(17, 17, 24);
-  doc.text(head, x0 + s + gap, y);
-  doc.setTextColor(...PDF_BRAND);
-  doc.text(tail, x0 + s + gap + doc.getTextWidth(head), y);
+  // Middle: the logo and wordmark, centred.
+  const h = 16;
+  lockup(doc, W / 2 - (h * LOGO_LOCKUP_RATIO) / 2, y - h / 2 - 2.6, h);
 
   doc.setFont(font, "normal");
   doc.setFontSize(8);
@@ -80,20 +69,11 @@ export function applyPdfTemplate(doc: jsPDF, date: Date = new Date()) {
 
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    // Header: logo + "Total" + violet "io", date on the right.
+    // Header: the logo and wordmark, the date on the right.
     const s = 22;
     const top = 30;
-    logo(doc, M, top, s);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(15);
-    const name = SITE.name;
-    const split = /io$/i.test(name) ? name.length - 2 : name.length;
-    const tx = M + s + 8;
-    const ty = top + s / 2 + 5.2;
-    doc.setTextColor(17, 17, 24);
-    doc.text(name.slice(0, split), tx, ty);
-    doc.setTextColor(...PDF_BRAND);
-    doc.text(name.slice(split), tx + doc.getTextWidth(name.slice(0, split)), ty);
+    lockup(doc, M, top, s);
+    const ty = top + s / 2 + 3.2;
 
     // Date: gray and a little smaller than the name.
     doc.setFont("helvetica", "normal");

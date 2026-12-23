@@ -54,6 +54,7 @@ export default function AppLayout() {
         <Stack.Screen name="budgets" options={{ title: "Budgets" }} />
         <Stack.Screen name="credit-book" options={{ title: "Credit Book" }} />
         <Stack.Screen name="invoices" options={{ title: "Tax invoices" }} />
+        <Stack.Screen name="income-expense" options={{ title: "Income & Expense" }} />
         <Stack.Screen name="formula-builder" options={{ title: "Formula Builder" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="plans" options={{ title: "Plans & pricing" }} />
