@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, Calculator, Crown, Landmark, ListOrdered, Lock, PiggyBank, Scale, Tags, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Calculator, Crown, Landmark, ListOrdered, Lock, PiggyBank, Scale, Tags } from "lucide-react";
 import { CategoryIcon, EmptyState, ErrorState, PageHeader, SectionHeader } from "@/components/shared/common";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { ExportMenu } from "@/components/shared/export-menu";
@@ -15,7 +15,9 @@ import { useDateRange } from "@/hooks/use-date-range";
 import { useFormat } from "@/hooks/use-settings";
 import { useIsBusiness } from "@/hooks/use-terms";
 import { describeRange } from "@/lib/dates";
-import { accountUsage, incomeExpense, incomeExpenseTables, totalUsage, type IncomeExpense, type StatementLine, type Usage } from "@/lib/income-expense";
+import { incomeExpense, incomeExpenseTables, type AccountRow, type IncomeExpense, type StatementLine } from "@/lib/income-expense";
+import { AccountTile } from "@/components/cash/source-balances";
+import { useSourceStyle } from "@/components/cash/source-style";
 import { cn } from "@/lib/utils";
 
 /* Income & Expense (Totalio Business): money in, money out, every account and ledger for one period, and the download. */
@@ -87,7 +89,7 @@ function IncomeExpenseSection() {
     <PageHeader
       title={TITLE}
       description={DESCRIPTION}
-      actions={<ExportMenu getTables={() => incomeExpenseTables(s, period, date)} filename="totalio-income-expense" heading={`${TITLE} – ${period}`} label="Download" variant="default" disabled={loading || empty} />}
+      actions={<ExportMenu getTables={() => incomeExpenseTables(s, period, date)} filename="totalio-income-expense" heading={`${TITLE} – ${period}`} business label="Download" variant="default" disabled={loading || empty} />}
     >
       <DateRangeFilter state={state} range={range} onChange={setState} />
     </PageHeader>
@@ -123,7 +125,7 @@ function IncomeExpenseSection() {
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <Card>
             <SectionHeader icon={Landmark} title="Accounts" description="Cash in hand and each bank in this period" />
-            <CardContent className="p-0">{loading ? <ListSkeleton /> : <AccountsPanel s={s} money={money} />}</CardContent>
+            <CardContent className="p-4 sm:p-6">{loading ? <TileSkeleton /> : <AccountsGrid rows={s.accounts} />}</CardContent>
           </Card>
 
           <Card>
@@ -315,73 +317,36 @@ function Flow({ icon: Icon, label, value, sub, loading, tint }: { icon: React.Co
   );
 }
 
-const TONE: Record<Usage["tone"], string> = { ok: "bg-primary", warn: "bg-warning", over: "bg-destructive" };
-
-/** A spent-share bar with "₹x spent" and "y% of ₹z" under it, as on the Account page. */
-function UsageBar({ u, money, thin, what = "spent" }: { u: Usage; money: (n: number) => string; thin?: boolean; what?: string }) {
+/** Cash in hand and each bank for the period, in the Account page's tiles. Spent includes money put into Savings. */
+function AccountsGrid({ rows }: { rows: AccountRow[] }) {
+  const styleOf = useSourceStyle();
+  if (!rows.length) return <p className="py-6 text-center text-sm text-muted-foreground">No account had money in this period.</p>;
   return (
-    <div>
-      <div className={cn("overflow-hidden rounded-full bg-muted", thin ? "h-1.5" : "h-2")} role="meter" aria-label="Share spent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, u.pct)}>
-        <div className={cn("h-full rounded-full transition-[width] duration-700", TONE[u.tone])} style={{ width: `${u.used > 0 ? Math.max(2, Math.min(100, u.pct)) : 0}%` }} />
-      </div>
-      <p className="mt-2 flex justify-between gap-3 text-xs text-muted-foreground">
-        <span className="truncate">
-          <span className="tabular font-medium text-foreground">{money(u.used)}</span> {what}
-        </span>
-        <span className={cn("tabular shrink-0", u.tone === "over" && "font-medium text-destructive")}>{u.available > 0 ? `${u.pct}% of ${money(u.available)}` : "Nothing came in"}</span>
-      </p>
-    </div>
+    <ul className="grid grid-cols-2 gap-3">
+      {rows.map((a, i) => (
+        // Odd count: the last tile takes the whole row instead of leaving a gap.
+        <li key={a.key} className={cn(rows.length % 2 === 1 && i === rows.length - 1 && "col-span-2")}>
+          <AccountTile
+            label={a.label}
+            tone={styleOf({ sourceType: a.sourceType, bankName: a.sourceType === "BANK" ? a.label : null })}
+            balance={a.net}
+            added={a.moneyIn}
+            moved={a.transferIn - a.transferOut}
+            spent={a.spent + a.saved}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** "Left in accounts" in the Account page's Total Balance style, then cash in hand and each bank with its own bar. */
-function AccountsPanel({ s, money }: { s: IncomeExpense; money: (n: number) => string }) {
-  if (!s.accounts.length) return <p className="px-6 py-8 text-center text-sm text-muted-foreground">No account had money in this period.</p>;
+function TileSkeleton() {
   return (
-    <>
-      <div className="mx-4 mb-4 rounded-2xl border bg-gradient-to-br from-primary/[0.06] to-transparent p-4 sm:mx-6 sm:p-5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Wallet className="h-[18px] w-[18px]" aria-hidden />
-          </span>
-          <p className="truncate text-[13px] font-medium text-muted-foreground">Left in accounts</p>
-        </div>
-        <p className={cn("tabular mt-4 text-3xl font-semibold leading-none tracking-tight sm:text-[36px]", s.left < 0 && "text-destructive", s.left === 0 && "text-muted-foreground")}>{money(s.left)}</p>
-        <div className="mt-4">
-          <UsageBar u={totalUsage(s)} money={money} what={s.saved ? "spent + saved" : "spent"} />
-        </div>
-      </div>
-      <ul className="divide-y border-t">
-        {s.accounts.map((a) => {
-          const moved = a.transferIn - a.transferOut;
-          const cashRow = a.sourceType === "CASH";
-          const Icon = cashRow ? Wallet : Landmark;
-          return (
-            <li key={a.key} className="px-4 py-4 sm:px-6">
-              <div className="flex items-center gap-3">
-                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", cashRow ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-sky-500/10 text-sky-600 dark:text-sky-400")}>
-                  <Icon className="h-[18px] w-[18px]" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{a.label}</p>
-                  <p className="tabular truncate text-[11px] text-muted-foreground sm:text-xs">
-                    In {money(a.moneyIn)}
-                    {moved !== 0 && ` · Transfers ${moved > 0 ? "+" : ""}${money(moved)}`}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className={cn("tabular text-base font-semibold tracking-tight", a.net < 0 && "text-destructive")}>{money(a.net)}</p>
-                  <p className="text-[11px] text-muted-foreground">left</p>
-                </div>
-              </div>
-              <div className="mt-3 pl-12">
-                <UsageBar u={accountUsage(a)} money={money} thin what={a.saved ? "spent + saved" : "spent"} />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+    <div className="grid grid-cols-2 gap-3">
+      {[0, 1].map((i) => (
+        <Skeleton key={i} className="h-36 rounded-2xl" />
+      ))}
+    </div>
   );
 }
 

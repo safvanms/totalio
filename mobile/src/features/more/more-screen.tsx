@@ -157,7 +157,21 @@ export function MoreScreen() {
       </Glass>
 
       {/* Tools */}
-      <View className="mt-4 flex-row flex-wrap" style={{ marginHorizontal: -6 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={tools.wide.label} onPress={() => void open(tools.wide)} style={pressed} className="mt-5">
+        <Glass radius={22} interactive>
+          <View className="flex-row items-center gap-3.5 p-4">
+            <Tile icon={tools.wide.icon} color={tools.wide.color} size={44} />
+            <View className="min-w-0 flex-1">
+              <Text className="text-[15px] font-semibold">{tools.wide.label}</Text>
+              <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
+                {tools.wide.hint}
+              </Text>
+            </View>
+            <Icon as={ChevronRight} size={20} className="text-muted-foreground" />
+          </View>
+        </Glass>
+      </Pressable>
+      <View className="mt-3 flex-row flex-wrap" style={{ marginHorizontal: -6 }}>
         {tools.grid.map((item, i) => (
           // With an odd number of tiles the last one spans the whole row.
           <View key={item.key} style={{ width: tools.grid.length % 2 === 1 && i === tools.grid.length - 1 ? "100%" : "50%", padding: 6 }}>
@@ -174,22 +188,6 @@ export function MoreScreen() {
           </View>
         ))}
       </View>
-      {tools.rows.map((item) => (
-        <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => void open(item)} style={pressed} className="mt-3">
-          <Glass radius={22} interactive>
-            <View className="flex-row items-center gap-3.5 p-4">
-              <Tile icon={item.icon} color={item.color} size={44} />
-              <View className="min-w-0 flex-1">
-                <Text className="text-[15px] font-semibold">{item.label}</Text>
-                <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
-                  {item.hint}
-                </Text>
-              </View>
-              <Icon as={ChevronRight} size={20} className="text-muted-foreground" />
-            </View>
-          </Glass>
-        </Pressable>
-      ))}
 
       {/* Settings, support, policies, account */}
       {groups.map((g) => (

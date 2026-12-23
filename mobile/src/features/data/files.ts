@@ -58,6 +58,8 @@ export const esc = (s: unknown) =>
 
 /** The footer's left text on PDFs for everyone; Business-only PDFs (tax invoices) pass their own. */
 export const PDF_FOOTER_LEFT = `${SITE.name} - Privacy by Design`;
+/** The footer's left text on Business statements (Income & Expense). */
+export const PDF_FOOTER_LEFT_BUSINESS = `${SITE.name} Business - Privacy by Design`;
 
 /** Styles for pdfFooter(). */
 export const PDF_FOOTER_CSS = `
@@ -67,7 +69,9 @@ export const PDF_FOOTER_CSS = `
   .pdf-foot .m { display: flex; align-items: center; justify-content: center; }
   .pdf-foot .m img { height: 16px; width: auto; }
   .pdf-foot .r { text-align: right; color: #7c32f9; font-size: 8px; }
-  .pdf-foot.fixed { position: fixed; left: 0; right: 0; bottom: 0; }`;
+  .pdf-foot.fixed { position: fixed; left: 0; right: 0; bottom: 0; }
+  .pdf-bar { background: #7c32f9; color: #fff; text-align: center; font-size: 6.5px; line-height: 11px; height: 11px; font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .pdf-bar.fixed { position: fixed; left: 0; right: 0; bottom: 0; }`;
 
 /**
  * The footer of every PDF the app makes, like the website's: `left` (small, grey, bold), the Totalio logo
@@ -76,6 +80,11 @@ export const PDF_FOOTER_CSS = `
  */
 export function pdfFooter(left: string = PDF_FOOTER_LEFT, fixed = false) {
   return `<div class="pdf-foot${fixed ? " fixed" : ""}"><span class="l">${esc(left)}</span><span class="m"><img src="${LOGO_LOCKUP_PNG}" alt="${esc(SITE.name)}"/></span><span class="r">${esc(SITE.url.replace(/^https?:\/\//, ""))}</span></div>`;
+}
+
+/** The report footer: a violet bar across the bottom of the page with the website in white, centred. */
+export function pdfBar(fixed = false) {
+  return `<div class="pdf-bar${fixed ? " fixed" : ""}">${esc(SITE.url.replace(/^https?:\/\//, ""))}</div>`;
 }
 
 /** Styles for pdfFramed(): the frame table stays invisible whatever the page's own table styles. */
@@ -87,25 +96,33 @@ export const PDF_FRAME_CSS = `
   .pdf-brand { display: flex; justify-content: space-between; align-items: center; border-bottom: 2.5px solid #7c32f9; padding-bottom: 8px; margin-bottom: 16px; }
   .pdf-brand img { height: 22px; width: auto; }
   .pdf-brand span { color: #80808c; font-size: 9px; }
+  .pdf-brand.sm { border-bottom-width: 1.6px; padding-bottom: 7px; }
+  .pdf-brand.sm img { height: 16px; }
+  .pdf-brand.sm span { color: #9696a0; font-size: 7.5px; }
   /* Each report table after the first starts on a fresh page; a long one flows on to the next pages. */
   .pdf-table + .pdf-table { break-before: page; page-break-before: always; }
   .pdf-table tr { break-inside: avoid; page-break-inside: avoid; }`;
 
-/** The letterhead at the top of a report: the Totalio logo and wordmark, the date on the right. Needs PDF_FRAME_CSS. */
-export function pdfBrand(when: Date = new Date()) {
-  return `<div class="pdf-brand"><img src="${LOGO_LOCKUP_PNG}" alt="${esc(SITE.name)}"/><span>${esc(when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))}</span></div>`;
+/**
+ * The letterhead at the top of a PDF: the Totalio logo and wordmark, and on the right `period` (reports) or
+ * today's date. Reports get the small look; `business` (Income & Expense) the larger one. Needs PDF_FRAME_CSS.
+ */
+export function pdfBrand(period?: string, business = false) {
+  const right = period ? period.replace(/[–—−]/g, "-") : new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return `<div class="pdf-brand${business ? "" : " sm"}"><img src="${LOGO_LOCKUP_PNG}" alt="${esc(SITE.name)}"/><span>${esc(right)}</span></div>`;
 }
 
 /**
  * A flowing document with the footer on every page: the frame's table footer repeats on each printed page
- * to keep the bottom clear, and the footer itself is pinned there. Needs PDF_FOOTER_CSS and PDF_FRAME_CSS.
+ * to keep the bottom clear, and the footer itself is pinned there. Reports get the violet bar; `business`
+ * (Income & Expense) the tax invoice's footer. Needs PDF_FOOTER_CSS and PDF_FRAME_CSS.
  */
-export function pdfFramed(body: string, left: string = PDF_FOOTER_LEFT) {
-  return `<table class="pdf-frame"><tbody><tr><td>${body}</td></tr></tbody><tfoot><tr><td><div class="space"></div></td></tr></tfoot></table>${pdfFooter(left, true)}`;
+export function pdfFramed(body: string, business = false) {
+  return `<table class="pdf-frame"><tbody><tr><td>${body}</td></tr></tbody><tfoot><tr><td><div class="space"></div></td></tr></tfoot></table>${business ? pdfFooter(PDF_FOOTER_LEFT_BUSINESS, true) : pdfBar(true)}`;
 }
 
 /** Page frame shared by every PDF the app makes (Totalio letterhead, like the website's PDFs). */
-export function pdfPage(heading: string, body: string) {
+export function pdfPage(heading: string, body: string, period?: string) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
   @page { margin: 28px 32px 18px; }
   body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #111118; font-size: 11px; }
@@ -122,7 +139,7 @@ export function pdfPage(heading: string, body: string) {
   .num { text-align: right; white-space: nowrap; }
   .muted { color: #6e6e78; }
   </style></head><body>
-  ${pdfFramed(`${pdfBrand()}<h1>${esc(heading)}</h1>${body}`)}</body></html>`;
+  ${pdfFramed(`${pdfBrand(period)}<h1>${esc(heading)}</h1>${body}`)}</body></html>`;
 }
 
 /** The website's exportPDF tables (lib/export.ts) as HTML. */

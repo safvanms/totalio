@@ -69,7 +69,7 @@ function workbook(tables: ExportTable[], currencySymbol: string): Uint8Array {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-function html(tables: ExportTable[], formatMoney: (n: number) => string, heading: string) {
+function html(tables: ExportTable[], formatMoney: (n: number) => string, heading: string, period?: string) {
   const cell = (money: boolean | undefined, v: string | number | null | undefined) => (v === null || v === undefined ? "" : money && typeof v === "number" ? formatMoney(v) : String(v));
   const body = tables
     .map(
@@ -89,7 +89,7 @@ tfoot td{background:#f3ecfe;font-weight:bold}
 @page{margin:28px 28px 18px}
 ${PDF_FOOTER_CSS}
 ${PDF_FRAME_CSS}
-</style></head><body>${pdfFramed(`${pdfBrand()}<h1>${esc(heading)}</h1><p class="gen">Generated ${esc(new Date().toLocaleString())} · Totalio</p>${body}`)}</body></html>`;
+</style></head><body>${pdfFramed(`${pdfBrand(period)}<h1>${esc(heading)}</h1><p class="gen">Generated ${esc(new Date().toLocaleString())} · Totalio</p>${body}`)}</body></html>`;
 }
 
 const MIME = {
@@ -99,10 +99,10 @@ const MIME = {
 } as const;
 
 /** Builds the file and opens the share sheet (save to Files, mail, WhatsApp…). */
-export async function runExport(format: ExportFormat, tables: ExportTable[], filename: string, opts: { formatMoney: (n: number) => string; currencySymbol: string; heading: string }) {
+export async function runExport(format: ExportFormat, tables: ExportTable[], filename: string, opts: { formatMoney: (n: number) => string; currencySymbol: string; heading: string; period?: string }) {
   let uri: string;
   if (format === "pdf") {
-    const out = await Print.printToFileAsync({ html: html(tables, opts.formatMoney, opts.heading), ...A4 });
+    const out = await Print.printToFileAsync({ html: html(tables, opts.formatMoney, opts.heading, opts.period), ...A4 });
     const file = new File(Paths.cache, `${filename}.pdf`);
     file.create({ overwrite: true });
     await file.write(await new File(out.uri).bytes());

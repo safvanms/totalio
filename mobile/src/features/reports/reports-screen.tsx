@@ -334,10 +334,11 @@ export function ReportsScreen() {
           getTables={() => tablesFor(tab)}
           filename={`totalio-${tab}-report`}
           heading={`${terms.appName} – ${tabs.find((t) => t.value === tab)?.label} report`}
+          period={labelA}
           label="Export tab"
           disabled={!points.length && tab !== "compare"}
         />
-        <ExportMenu className="flex-1" getTables={allTables} filename="totalio-full-report" heading="Totalio – Full report" label="Full report" variant="default" disabled={!categories.length} />
+        <ExportMenu className="flex-1" getTables={allTables} filename="totalio-full-report" heading="Totalio – Full report" period={labelA} label="Full report" variant="default" disabled={!categories.length} />
       </View>
     </PageHeader>
   );

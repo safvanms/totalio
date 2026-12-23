@@ -176,7 +176,15 @@ export function MoreView() {
       </section>
 
       {/* Tools */}
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <Target item={tools.wide} onAction={act} busy={false} className={cn("mt-5 flex items-center gap-3.5 rounded-[22px] p-4", GLASS, PRESS)}>
+        <Tile icon={tools.wide.icon} color={tools.wide.color} size="lg" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold">{tools.wide.label}</span>
+          <span className="block truncate text-[13px] text-muted-foreground">{tools.wide.hint}</span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
+      </Target>
+      <div className="mt-3 grid grid-cols-2 gap-3">
         {tools.grid.map((item, i) => (
           <Target key={item.key} item={item} onAction={act} busy={busy === item.key} className={cn("flex min-h-[104px] flex-col justify-between rounded-[22px] p-4", GLASS, PRESS, tools.grid.length % 2 === 1 && i === tools.grid.length - 1 && "col-span-2")}>
             <Tile icon={item.icon} color={item.color} size="lg" />
@@ -184,16 +192,6 @@ export function MoreView() {
           </Target>
         ))}
       </div>
-      {tools.rows.map((item) => (
-        <Target key={item.key} item={item} onAction={act} busy={busy === item.key} className={cn("mt-3 flex items-center gap-3.5 rounded-[22px] p-4", GLASS, PRESS)}>
-          <Tile icon={item.icon} color={item.color} size="lg" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold">{item.label}</span>
-            <span className="block truncate text-[13px] text-muted-foreground">{item.hint}</span>
-          </span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
-        </Target>
-      ))}
 
       {/* Settings, support, policies, account */}
       {groups.map((g) => (

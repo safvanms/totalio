@@ -15,6 +15,7 @@ import { ExpensesNav } from "@/components/expenses/expenses-nav";
 import { ExpenseTable, type SortKey, type SortState } from "@/components/expenses/expense-table";
 import { fetchExpenseRows, useCategories, useDeleteExpenses, useExpenses, type ExpenseQuery } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
+import { describeRange } from "@/lib/dates";
 import { cn, pluralize } from "@/lib/utils";
 import { useAddExpenses } from "@/hooks/use-add-expenses";
 import type { ExportTable } from "@/lib/export";
@@ -55,7 +56,7 @@ export default function ExpenseHistoryPage() {
   const grouped = useMemo(() => categories.filter((c) => c.type === "CALCULATED"), [categories]);
   const t = useTerms();
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const { money, date } = useFormat();
+  const { money, date, dateFormat } = useFormat();
   const addExpenses = useAddExpenses();
   const del = useDeleteExpenses();
 
@@ -174,7 +175,7 @@ export default function ExpenseHistoryPage() {
           <ExpensesNav />
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&_button]:w-full sm:[&_button]:w-auto">
             <ImportDataButton label="Import" />
-            <ExportMenu getTables={exportTables} filename="totalio-expenses" heading="Expense history" disabled={!data?.total} />
+            <ExportMenu getTables={exportTables} filename="totalio-expenses" heading="Expense history" period={from || to ? describeRange({ from: from || null, to: to || null }, dateFormat) : undefined} disabled={!data?.total} />
           </div>
         </div>
       </PageHeader>

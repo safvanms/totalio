@@ -87,7 +87,7 @@ function workbook(tables: ExportTable[], currencySymbol: string) {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: number) => string) {
+function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: number) => string, look: { period?: string; business?: boolean } = {}) {
   const cell = (c: ExportColumn, v: string | number | null | undefined) => (v === null || v === undefined ? "" : c.money && typeof v === "number" ? formatMoney(v) : String(v));
   const align = (c: ExportColumn) => (c.money || c.numeric ? "right" : "left");
   const body = tables
@@ -120,7 +120,7 @@ function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: num
     tbody tr:nth-child(even) td { background: #f7f7fb; }
     tfoot td { background: #f3ecfe; font-weight: 700; color: #14141e; }
   </style></head><body>
-    ${pdfFramed(`${pdfBrand()}
+    ${pdfFramed(`${pdfBrand(look.business ? undefined : look.period, look.business)}
     <h1>${esc(heading)}</h1>
     <p class="gen">Generated ${esc(new Date().toLocaleString())}</p>
     ${body}`)}
@@ -132,7 +132,8 @@ export async function runExport(
   format: ExportFormat,
   tables: ExportTable[],
   filename: string,
-  opts: { formatMoney: (n: number) => string; currencySymbol: string; heading?: string },
+  /** `period` goes at the top right of the PDF; `business` is the Income & Expense statement look. */
+  opts: { formatMoney: (n: number) => string; currencySymbol: string; heading?: string; period?: string; business?: boolean },
 ) {
   const heading = opts.heading ?? "Totalio report";
   if (format === "csv") {
@@ -147,7 +148,7 @@ export async function runExport(
     return share(f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "org.openxmlformats.spreadsheetml.sheet", heading);
   }
   // Always A4 portrait, like every Totalio PDF.
-  const { uri } = await Print.printToFileAsync({ html: reportHtml(tables, heading, opts.formatMoney), ...A4 });
+  const { uri } = await Print.printToFileAsync({ html: reportHtml(tables, heading, opts.formatMoney, { period: opts.period, business: opts.business }), ...A4 });
   const printed = new File(uri);
   const f = cacheFile(`${filename}.pdf`);
   await printed.move(f);

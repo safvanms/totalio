@@ -5,9 +5,11 @@ import { SITE } from "@/lib/site";
 import { LOGO_LOCKUP_PNG, LOGO_LOCKUP_RATIO } from "@/lib/logo-png";
 
 /**
- * Letterhead used by every PDF Totalio creates (reports, exports, payment
- * slips): logo + name at the top left, the date at the top right, a violet
- * rule under the header and a footer on each page (drawPdfFooter).
+ * Letterhead used by every PDF Totalio creates. Two looks:
+ * - Reports, exports and payment slips: a small logo and wordmark at the top left, the period (or the date) at the
+ *   top right, a thin violet rule, and a violet bar with the website along the bottom of each page.
+ * - Business statements (`business`: Income & Expense), like the tax invoice: a larger logo, the date and a thicker
+ *   rule, and drawPdfFooter (text on the left, logo in the middle, website on the right).
  *
  * Lay content out between PDF_CONTENT_TOP and (page height - PDF_CONTENT_BOTTOM),
  * then call applyPdfTemplate(doc) once, just before saving, to stamp every page.
@@ -33,6 +35,8 @@ function lockup(doc: jsPDF, x: number, y: number, h: number) {
 
 /** The footer's left text on PDFs for everyone; Business-only PDFs (tax invoices) pass their own. */
 export const PDF_FOOTER_LEFT = `${SITE.name} - Privacy by Design`;
+/** The footer's left text on Business statements (Income & Expense). */
+export const PDF_FOOTER_LEFT_BUSINESS = `${SITE.name} Business - Privacy by Design`;
 
 /**
  * The footer on the current page, along the bottom: `left` (small, grey, bold) on the left, the Totalio logo
@@ -59,39 +63,72 @@ export function drawPdfFooter(doc: jsPDF, o: { left?: string; font?: string; mar
   doc.text(SITE.url.replace(/^https?:\/\//, ""), W - M, y, { align: "right" });
 }
 
-/** Stamps the letterhead on every page of the document. */
-export function applyPdfTemplate(doc: jsPDF, date: Date = new Date()) {
+/** The report footer: a violet bar across the bottom of the page with the website in white, centred. */
+function drawPdfBar(doc: jsPDF) {
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = PDF_MARGIN;
-  const stamp = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const h = 11;
+  const top = H - 26;
+  doc.setFillColor(...PDF_BRAND);
+  doc.rect(M, top, W - 2 * M, h, "F");
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text(SITE.url.replace(/^https?:\/\//, ""), W / 2, top + h / 2 + 2.3, { align: "center" });
+}
+
+export type PdfTemplateOptions = {
+  /** Shown at the top right of reports, e.g. "01 Dec 2026 - 31 Dec 2026". Defaults to today's date. */
+  period?: string;
+  /** The Business statement look (Income & Expense), like the tax invoice. */
+  business?: boolean;
+  date?: Date;
+};
+
+/** Stamps the letterhead on every page of the document. */
+export function applyPdfTemplate(doc: jsPDF, o: PdfTemplateOptions = {}) {
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = PDF_MARGIN;
+  const stamp = (o.date ?? new Date()).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   const pages = doc.getNumberOfPages();
 
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    // Header: the logo and wordmark, the date on the right.
-    const s = 22;
-    const top = 30;
-    lockup(doc, M, top, s);
-    const ty = top + s / 2 + 3.2;
+    if (o.business) {
+      // Header: the logo and wordmark, the date on the right, a thick rule.
+      const s = 22;
+      const top = 30;
+      lockup(doc, M, top, s);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(128, 128, 140);
+      doc.text(stamp, W - M - 8, top + s / 2 + 3.2, { align: "right" });
+      doc.setFillColor(...PDF_BRAND);
+      doc.rect(M, top + s + 7, W - 2 * M, 2.2, "F");
+    } else {
+      // Header: a small logo and wordmark, the period (or date) on the right, a thin rule.
+      const s = 16;
+      const top = 20;
+      lockup(doc, M, top, s);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(150, 150, 160);
+      doc.text(o.period ? o.period.replace(/[–—−]/g, "-") : stamp, W - M, top + s / 2 + 2.6, { align: "right" });
+      doc.setFillColor(...PDF_BRAND);
+      doc.rect(M, top + s + 7, W - 2 * M, 1.6, "F");
+    }
 
-    // Date: gray and a little smaller than the name.
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(128, 128, 140);
-    doc.text(stamp, W - M - 8, ty, { align: "right" });
-
-    doc.setFillColor(...PDF_BRAND);
-    doc.rect(M, top + s + 7, W - 2 * M, 2.2, "F");
-
-    // Footer: page number above the footer line.
+    // Page number above the footer.
     if (pages > 1) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(130, 130, 140);
       doc.text(`Page ${i} of ${pages}`, W - M, H - 46, { align: "right" });
     }
-    drawPdfFooter(doc);
+    if (o.business) drawPdfFooter(doc, { left: PDF_FOOTER_LEFT_BUSINESS });
+    else drawPdfBar(doc);
   }
   doc.setTextColor(25, 25, 35);
   doc.setDrawColor(0, 0, 0);

@@ -2,13 +2,14 @@ import * as React from "react";
 import { View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { ArrowDownLeft, ArrowUpRight, Calculator, ChevronLeft, ChevronRight, Crown, Landmark, ListOrdered, Lock, PiggyBank, Scale, Tags, Wallet, type LucideIcon } from "lucide-react-native";
+import { ArrowDownLeft, ArrowUpRight, Calculator, ChevronLeft, ChevronRight, Crown, Landmark, ListOrdered, Lock, PiggyBank, Scale, Tags, type LucideIcon } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Icon, Skeleton, Text } from "~/components/ui";
 import { CategoryIcon, EmptyState, ErrorState, PageHeader } from "~/components/shared/common";
 import { DateRangeFilter } from "~/components/shared/date-range-filter";
 import { Screen } from "~/components/layout/screen";
 import { ExportMenu } from "~/features/reports/export-menu";
-import { Meter } from "~/features/cash/kit";
+import { AccountTile } from "~/features/cash/source-balances";
+import { useSourceStyle } from "~/features/cash/source-style";
 import { useCash, useCategories, useExpensePoints } from "~/hooks/use-data";
 import { useDateRange } from "~/hooks/use-date-range";
 import { useFormat } from "~/hooks/use-settings";
@@ -17,7 +18,7 @@ import { PAYMENTS } from "~/lib/config";
 import { cn } from "~/lib/utils";
 import { useUser } from "~/stores/auth-store";
 import { describeRange } from "@/lib/dates";
-import { accountUsage, incomeExpense, incomeExpenseTables, totalUsage, type IncomeExpense, type StatementLine, type Usage } from "@/lib/income-expense";
+import { incomeExpense, incomeExpenseTables, type AccountRow, type IncomeExpense, type StatementLine } from "@/lib/income-expense";
 
 /* Income & Expense (Totalio Business), the app's side of src/components/business/income-expense-view.tsx. */
 
@@ -84,7 +85,7 @@ function IncomeExpenseSection() {
   const header = (
     <PageHeader title={TITLE} description={DESCRIPTION}>
       <DateRangeFilter state={state} range={range} onChange={setState} />
-      <ExportMenu getTables={() => incomeExpenseTables(s, period, date)} filename="totalio-income-expense" heading={`${TITLE} – ${period}`} label="Download" variant="default" disabled={loading || empty} />
+      <ExportMenu getTables={() => incomeExpenseTables(s, period, date)} filename="totalio-income-expense" heading={`${TITLE} – ${period}`} business label="Download" variant="default" disabled={loading || empty} />
     </PageHeader>
   );
 
@@ -117,7 +118,7 @@ function IncomeExpenseSection() {
         <View className="mt-4 gap-4">
           <Card className="overflow-hidden">
             <SectionTitle icon={Landmark} title="Accounts" description="Cash in hand and each bank in this period" />
-            {loading ? <ListSkeleton /> : <Accounts s={s} money={money} />}
+            {loading ? <TileSkeleton /> : <Accounts rows={s.accounts} />}
           </Card>
 
           <Card className="overflow-hidden">
@@ -318,71 +319,37 @@ function Flow({ icon, label, value, sub, loading, tint }: { icon: LucideIcon; la
   );
 }
 
-const TONE: Record<Usage["tone"], string> = { ok: "bg-primary", warn: "bg-warning", over: "bg-destructive" };
-
-/** A spent-share bar with "₹x spent" and "y% of ₹z" under it, as on the Account page. */
-function UsageBar({ u, money, thin, what = "spent" }: { u: Usage; money: (n: number) => string; thin?: boolean; what?: string }) {
+/** Cash in hand and each bank for the period, in the Account page's tiles. Spent includes money put into Savings. */
+function Accounts({ rows }: { rows: AccountRow[] }) {
+  const styleOf = useSourceStyle();
+  if (!rows.length) return <Text className="border-t border-border px-4 py-8 text-center text-sm text-muted-foreground">No account had money in this period.</Text>;
   return (
-    <View>
-      <Meter label="Share spent" pct={u.used > 0 ? Math.max(2, u.pct) : 0} fillClassName={TONE[u.tone]} className={thin ? "h-1.5" : undefined} />
-      <View className="mt-2 flex-row justify-between gap-3">
-        <Text numberOfLines={1} className="shrink text-xs text-muted-foreground">
-          <Text className="text-xs font-medium text-foreground">{money(u.used)}</Text> {what}
-        </Text>
-        <Text className={cn("text-xs text-muted-foreground", u.tone === "over" && "font-medium text-destructive")}>{u.available > 0 ? `${u.pct}% of ${money(u.available)}` : "Nothing came in"}</Text>
-      </View>
+    <View className="flex-row flex-wrap gap-3 border-t border-border p-4">
+      {rows.map((a, i) => {
+        // Odd count: the last tile takes the whole row instead of leaving a gap.
+        const full = rows.length === 1 || (rows.length % 2 === 1 && i === rows.length - 1);
+        return (
+          <View key={a.key} style={{ width: full ? "100%" : "48.2%" }}>
+            <AccountTile
+              label={a.label}
+              tone={styleOf({ sourceType: a.sourceType, bankName: a.sourceType === "BANK" ? a.label : null })}
+              balance={a.net}
+              added={a.moneyIn}
+              moved={a.transferIn - a.transferOut}
+              spent={a.spent + a.saved}
+            />
+          </View>
+        );
+      })}
     </View>
   );
 }
 
-/** "Left in accounts" in the Account page's Total Balance style, then cash in hand and each bank with its own bar. */
-function Accounts({ s, money }: { s: IncomeExpense; money: (n: number) => string }) {
-  if (!s.accounts.length) return <Text className="border-t border-border px-4 py-8 text-center text-sm text-muted-foreground">No account had money in this period.</Text>;
+function TileSkeleton() {
   return (
-    <View>
-      <View className="mx-4 mb-4 gap-4 rounded-2xl border border-border bg-primary/5 p-4">
-        <View className="flex-row items-center gap-2.5">
-          <View className="h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
-            <Icon as={Wallet} size={18} className="text-primary" />
-          </View>
-          <Text numberOfLines={1} className="flex-1 text-[13px] font-medium text-muted-foreground">
-            Left in accounts
-          </Text>
-        </View>
-        <Text numberOfLines={1} adjustsFontSizeToFit className={cn("text-3xl font-semibold leading-none tracking-tight", s.left < 0 && "text-destructive", s.left === 0 && "text-muted-foreground")}>
-          {money(s.left)}
-        </Text>
-        <UsageBar u={totalUsage(s)} money={money} what={s.saved ? "spent + saved" : "spent"} />
-      </View>
-      {s.accounts.map((a) => {
-        const moved = a.transferIn - a.transferOut;
-        const cashRow = a.sourceType === "CASH";
-        return (
-          <View key={a.key} className="border-t border-border px-4 py-4">
-            <View className="flex-row items-center gap-3">
-              <View className={cn("h-9 w-9 items-center justify-center rounded-xl", cashRow ? "bg-emerald-500/10" : "bg-sky-500/10")}>
-                <Icon as={cashRow ? Wallet : Landmark} size={18} className={cashRow ? "text-emerald-600 dark:text-emerald-400" : "text-sky-600 dark:text-sky-400"} />
-              </View>
-              <View className="min-w-0 flex-1">
-                <Text numberOfLines={1} className="text-sm font-medium">
-                  {a.label}
-                </Text>
-                <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
-                  In {money(a.moneyIn)}
-                  {moved !== 0 ? ` · Transfers ${moved > 0 ? "+" : ""}${money(moved)}` : ""}
-                </Text>
-              </View>
-              <View className="items-end">
-                <Text className={cn("text-base font-semibold tracking-tight", a.net < 0 && "text-destructive")}>{money(a.net)}</Text>
-                <Text className="text-[11px] text-muted-foreground">left</Text>
-              </View>
-            </View>
-            <View className="mt-3 pl-12">
-              <UsageBar u={accountUsage(a)} money={money} thin what={a.saved ? "spent + saved" : "spent"} />
-            </View>
-          </View>
-        );
-      })}
+    <View className="flex-row gap-3 border-t border-border p-4">
+      <Skeleton className="h-36 flex-1 rounded-2xl" />
+      <Skeleton className="h-36 flex-1 rounded-2xl" />
     </View>
   );
 }

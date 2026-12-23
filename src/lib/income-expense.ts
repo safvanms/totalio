@@ -196,28 +196,6 @@ export function incomeExpense(cash: Cash[], points: Point[], ledgers: Ledger[], 
   };
 }
 
-/** How much of what came in was used (spent or saved), for the progress bars: the share 0–1+, a rounded percent and a tone. */
-export interface Usage {
-  /** Money that came in (for an account: added plus transfers in, less transfers out) */
-  available: number;
-  /** Spent plus put into Savings */
-  used: number;
-  share: number;
-  pct: number;
-  tone: "ok" | "warn" | "over";
-}
-
-export function usage(available: number, used: number): Usage {
-  const share = available > 0 ? Math.max(0, used) / available : used > 0 ? Infinity : 0;
-  return { available, used, share, pct: Number.isFinite(share) ? Math.round(share * 100) : 100, tone: share > 1 ? "over" : share >= 0.85 ? "warn" : "ok" };
-}
-
-/** Usage of one account in the period. */
-export const accountUsage = (a: AccountRow): Usage => usage(fromMinor(toMinor(a.moneyIn) + toMinor(a.transferIn) - toMinor(a.transferOut)), fromMinor(toMinor(a.spent) + toMinor(a.saved)));
-
-/** Usage of all accounts together: income against expenses plus savings. */
-export const totalUsage = (s: IncomeExpense): Usage => usage(s.income, fromMinor(toMinor(s.expenses) + toMinor(s.saved)));
-
 /**
  * The statement as report tables, for the PDF, Excel and CSV downloads (each table starts on its own PDF
  * page). `date` formats a YYYY-MM-DD key; `period` is the range as text, e.g. "01 Dec 2026 – 31 Dec 2026".

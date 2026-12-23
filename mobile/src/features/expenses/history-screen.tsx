@@ -12,7 +12,7 @@ import { useTerms } from "~/hooks/use-terms";
 import { useAddExpenses } from "~/hooks/use-add-expenses";
 import { errorMessage } from "~/lib/api";
 import { cn, pluralize } from "~/lib/utils";
-import { retentionCutoffKey, todayKey } from "@/lib/dates";
+import { describeRange, retentionCutoffKey, todayKey } from "@/lib/dates";
 import { normalLeaves } from "@/lib/formula";
 import type { ExportTable } from "@/lib/export";
 import type { Expense } from "@/lib/types";
@@ -33,7 +33,7 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
 }
 
 /** The website's ExportMenu: CSV, Excel or PDF of the filtered rows. */
-function ExportButton({ getTables, filename, heading, disabled }: { getTables: () => Promise<ExportTable[]>; filename: string; heading: string; disabled?: boolean }) {
+function ExportButton({ getTables, filename, heading, period, disabled }: { getTables: () => Promise<ExportTable[]>; filename: string; heading: string; period?: string; disabled?: boolean }) {
   const { money, currency } = useFormat();
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState<ExportFormat | null>(null);
@@ -43,7 +43,7 @@ function ExportButton({ getTables, filename, heading, disabled }: { getTables: (
       const tables = await getTables();
       const stamp = todayKey();
       setOpen(false);
-      await runExport(format, tables, `${filename}-${stamp}`, { formatMoney: (n) => money(n), currencySymbol: currency.symbol, heading });
+      await runExport(format, tables, `${filename}-${stamp}`, { formatMoney: (n) => money(n), currencySymbol: currency.symbol, heading, period });
     } catch (e) {
       toast.error(`Export failed: ${errorMessage(e)}`);
     } finally {
@@ -82,7 +82,7 @@ export function ExpenseHistoryScreen() {
   const grouped = React.useMemo(() => categories.filter((c) => c.type === "CALCULATED"), [categories]);
   const t = useTerms();
   const byId = React.useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const { money, date } = useFormat();
+  const { money, date, dateFormat } = useFormat();
   const addExpenses = useAddExpenses();
   const del = useDeleteExpenses();
 
@@ -227,7 +227,7 @@ export function ExpenseHistoryScreen() {
           <Button variant="outline" size="sm" icon={Upload} className="flex-1" onPress={() => router.push("/settings?s=data")}>
             Import
           </Button>
-          <ExportButton getTables={exportTables} filename="totalio-expenses" heading="Expense history" disabled={!data?.total} />
+          <ExportButton getTables={exportTables} filename="totalio-expenses" heading="Expense history" period={from || to ? describeRange({ from: from || null, to: to || null }, dateFormat) : undefined} disabled={!data?.total} />
         </View>
       </View>
 

@@ -121,13 +121,16 @@ export async function exportExcel(tables: ExportTable[], filename: string, curre
   download(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${filename}.xlsx`);
 }
 
-export async function exportPDF(tables: ExportTable[], filename: string, formatMoney: (n: number) => string, heading = "Totalio report") {
-  const doc = await reportPdf(tables, formatMoney, heading);
+/** How the PDF looks: `period` goes at the top right; `business` is the Income & Expense statement look. */
+export type PdfLook = { period?: string; business?: boolean };
+
+export async function exportPDF(tables: ExportTable[], filename: string, formatMoney: (n: number) => string, heading = "Totalio report", look: PdfLook = {}) {
+  const doc = await reportPdf(tables, formatMoney, heading, look);
   doc.save(`${filename}.pdf`);
 }
 
 /** The report PDF: A4 portrait, the Totalio letterhead, each table starting on its own page. */
-export async function reportPdf(tables: ExportTable[], formatMoney: (n: number) => string, heading = "Totalio report") {
+export async function reportPdf(tables: ExportTable[], formatMoney: (n: number) => string, heading = "Totalio report", look: PdfLook = {}) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   // Always A4 portrait; wide tables get a smaller font instead of a landscape page.
@@ -186,7 +189,7 @@ export async function reportPdf(tables: ExportTable[], formatMoney: (n: number) 
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 32;
   }
-  applyPdfTemplate(doc);
+  applyPdfTemplate(doc, look);
   return doc;
 }
 
@@ -194,11 +197,11 @@ export async function runExport(
   format: ExportFormat,
   tables: ExportTable[],
   filename: string,
-  opts: { formatMoney: (n: number) => string; currencySymbol: string; heading?: string },
+  opts: { formatMoney: (n: number) => string; currencySymbol: string; heading?: string } & PdfLook,
 ) {
   if (format === "csv") return exportCSV(tables, filename);
   if (format === "xlsx") return exportExcel(tables, filename, opts.currencySymbol);
-  return exportPDF(tables, filename, opts.formatMoney, opts.heading);
+  return exportPDF(tables, filename, opts.formatMoney, opts.heading, { period: opts.period, business: opts.business });
 }
 
 export function downloadJSON(data: unknown, filename: string) {
