@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { incomeExpense, incomeExpenseTables } from "./income-expense";
+import { incomeExpense, incomeExpenseTables, usage } from "./income-expense";
 import { normalLeaves } from "./formula";
 
 const L = (id: string, code: string, extra: Partial<{ type: "NORMAL" | "CALCULATED"; formula: unknown }> = {}) =>
@@ -52,5 +52,15 @@ describe("incomeExpense", () => {
     const t = incomeExpenseTables(s, "Dec 2026", (k) => k);
     expect(t.map((x) => x.title)).toEqual(["Summary", "Accounts", "Ledger-wise expenses", "Grouped ledgers", "All entries"]);
     expect(t[4].rows[0]).toMatchObject({ date: "2026-12-01", in: 10000 });
+  });
+});
+
+describe("usage", () => {
+  it("gives the spent share, percent and tone for the bars", () => {
+    expect(usage(61000, 9405)).toMatchObject({ pct: 15, tone: "ok" });
+    expect(usage(1000, 900)).toMatchObject({ pct: 90, tone: "warn" });
+    expect(usage(1000, 1200)).toMatchObject({ pct: 120, tone: "over" });
+    expect(usage(0, 50)).toMatchObject({ pct: 100, tone: "over" });
+    expect(usage(0, 0)).toMatchObject({ pct: 0, tone: "ok" });
   });
 });

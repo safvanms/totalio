@@ -55,14 +55,13 @@ export type MoreFlags = {
   payments?: boolean;
 };
 
-/** The tool cards at the top: one wide card, then a grid. */
 /**
+ * The tool cards at the top: a grid of tiles, then wide rows with a hint (Income & Expense, then Reports).
  * Every tool is listed for every plan: Business-only pages (Credit Book, Tax invoices, Income & Expense) show an
  * upgrade card inside. With an odd number of tiles the last one spans the whole row.
  */
-export function moreTools(f: Pick<MoreFlags, "builder">): { wide: MoreItem; grid: MoreItem[] } {
+export function moreTools(f: Pick<MoreFlags, "builder">): { grid: MoreItem[]; rows: MoreItem[] } {
   return {
-    wide: { key: "reports", label: "Reports & Analytics", hint: "Charts, trends and PDF reports", icon: "reports", color: TILE.indigo, to: { page: "/reports" } },
     grid: [
       { key: "budgets", label: "Budgets", icon: "budgets", color: TILE.green, to: { page: "/budgets" } },
       { key: "emis", label: "EMIs & bills", icon: "emis", color: TILE.orange, to: { page: "/budgets#emis", app: "/budgets?section=emis" } },
@@ -70,7 +69,10 @@ export function moreTools(f: Pick<MoreFlags, "builder">): { wide: MoreItem; grid
       { key: "credit-book", label: "Credit Book", icon: "creditBook", color: TILE.blue, to: { page: "/credit-book" } },
       { key: "invoices", label: "Tax invoices", icon: "invoices", color: TILE.pink, to: { page: "/invoices" } },
       { key: "builder", label: f.builder, icon: "builder", color: TILE.purple, to: { page: "/formula-builder" } },
-      { key: "income-expense", label: "Income & Expense", icon: "incomeExpense", color: TILE.green, to: { page: "/income-expense" } },
+    ],
+    rows: [
+      { key: "income-expense", label: "Income & Expense", hint: "Money in, money out and every account", icon: "incomeExpense", color: TILE.green, to: { page: "/income-expense" } },
+      { key: "reports", label: "Reports & Analytics", hint: "Charts, trends and PDF reports", icon: "reports", color: TILE.indigo, to: { page: "/reports" } },
     ],
   };
 }
