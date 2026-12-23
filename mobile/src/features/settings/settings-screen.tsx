@@ -527,7 +527,7 @@ function SettingsFooter() {
           <BrandLogo size={24} />
           <BrandWordmark />
         </View>
-        <Text className="text-center text-xs text-muted-foreground">Personal and business expense tracking, private by design.</Text>
+        <Text className="text-center text-xs text-muted-foreground">Personal and business expense tracker and money manager, Privacy by design.</Text>
       </View>
       {guide?.url ? (
         <Button

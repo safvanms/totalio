@@ -610,7 +610,7 @@ function SettingsFooter() {
           <BrandLogo className="h-6 w-6 rounded-md" />
           <BrandWordmark />
         </span>
-        <p>Personal and business expense tracking, private by design.</p>
+        <p>Personal and business expense tracker and money manager, Privacy by design.</p>
       </div>
       <LegalLinks className="mt-4" />
       <div className="mt-5 flex flex-col items-center gap-1.5 border-t pt-4 text-center sm:flex-row sm:justify-between sm:text-left">
