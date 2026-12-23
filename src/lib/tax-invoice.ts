@@ -30,7 +30,7 @@ import type { BusinessProfile } from "@/lib/types";
  *                                │ For Company:            │
  *                                │    Authorized Signatory │
  *                                └─────────────────────────┘
- *   Totalio - Privacy By Design                      [logo]
+ *   Totalio Business - Privacy by Design   [logo] Totalio   www.totalio.in
  */
 
 /** GST state codes (the first two digits of a GSTIN). */
@@ -317,7 +317,7 @@ export function invoicePage(inv: TaxInvoice, profile: BusinessProfile | null | u
     totals,
     words: rupeesInWords(totals.total),
     notes: inv.notes,
-    footer: { left: "Totalio - Privacy By Design" },
+    footer: { left: "Totalio Business - Privacy by Design" },
     fileName: `${inv.number}-${inv.customer.name.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "customer"}`,
   };
 }

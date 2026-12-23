@@ -149,8 +149,7 @@ function NavLinks({ compact }: { compact?: boolean }) {
   const t = useTerms();
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {/* Tax invoices are listed for Business accounts only. */}
-      {NAV.filter((n) => n.href !== "/invoices" || t.business).map((item) => {
+      {NAV.map((item) => {
         const { href, icon: Icon } = item;
         const label = navLabel(item, t);
         const active = isActive(href);

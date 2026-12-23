@@ -96,7 +96,7 @@ export function MoreView() {
 
   const plan = planLine(billing?.billing, !!user.isDemo);
   const flags = { builder: t.builder, demo: !!user.isDemo, guide: !!guideUrl };
-  const tools = moreTools({ ...flags, business: t.business });
+  const tools = moreTools(flags);
   const groups = moreGroups(flags);
 
   const run = async (item: MoreItem) => {

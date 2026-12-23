@@ -3,7 +3,7 @@ import { Image, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Building2, Crown, Download, FileText, ImagePlus, Lock, Pencil, PenLine, Plus, ReceiptText, Trash2, X } from "lucide-react-native";
+import { Building2, ChevronLeft, ChevronRight, Crown, Download, Eye, FileText, ImagePlus, Info, Lock, Pencil, PenLine, Plus, ReceiptText, Trash2, X } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Dialog, Field, Icon, Input, Select, Skeleton, Text, Textarea, confirm, toast } from "~/components/ui";
 import { PageHeader } from "~/components/shared/common";
 import { DateField } from "~/components/shared/date-field";
@@ -18,9 +18,10 @@ import { useUser } from "~/stores/auth-store";
 import { MoneyInput } from "~/features/expenses/parts";
 import { FormAlert, useOpenSession } from "~/features/cash/kit";
 import { shareTaxInvoice } from "./pdf";
+import { InvoicePreviewDialog } from "./preview";
 import { todayKey } from "@/lib/dates";
 import { formatMoneyFixed } from "@/lib/money";
-import { GST_RATES, GST_STATES, GSTIN_RE, invoicePage, invoiceTotals, stateLabel, stateOfGstin, taxInvoiceInputSchema, type TaxInvoice } from "@/lib/tax-invoice";
+import { GST_RATES, GST_STATES, GSTIN_RE, invoicePage, invoiceTotals, stateLabel, stateOfGstin, taxInvoiceInputSchema, type InvoicePage, type TaxInvoice } from "@/lib/tax-invoice";
 import type { BusinessProfile } from "@/lib/types";
 
 /* Tax invoices (Totalio Business), the app's side of src/components/invoices/invoices-view.tsx. */
@@ -58,6 +59,9 @@ function InvoicesLocked() {
   );
 }
 
+/** Invoices per page in the list */
+const PAGE_SIZE = 10;
+
 function useShare() {
   const { data: profile } = useBusinessProfile();
   const { date, currency } = useFormat();
@@ -93,8 +97,15 @@ function InvoicesSection() {
   const share = useShare();
   const [editingProfile, setEditingProfile] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
+  const [previewing, setPreviewing] = React.useState<TaxInvoice | null>(null);
+  const [pageNo, setPageNo] = React.useState(0);
   const ready = !!profile?.name && !!profile.address && !!profile.phone;
   const sellerState = profile?.state || stateOfGstin(profile?.gstin);
+  const pages = Math.max(1, Math.ceil((invoices?.length ?? 0) / PAGE_SIZE));
+  // After a delete the last page can empty out: stay on the last one there is.
+  const current = Math.min(pageNo, pages - 1);
+  const shown = (invoices ?? []).slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const previewPage = React.useMemo(() => (previewing ? invoicePage(previewing, profile) : null), [previewing, profile]);
 
   const startNew = () => {
     if (!ready) {
@@ -143,9 +154,13 @@ function InvoicesSection() {
         </Pressable>
       )}
 
-      <Button size="lg" icon={Plus} onPress={startNew}>
-        New invoice
-      </Button>
+      {loadingProfile ? (
+        <Skeleton className="h-12 rounded-lg" />
+      ) : (
+        <Button size="lg" icon={Plus} onPress={startNew}>
+          New invoice
+        </Button>
+      )}
 
       <View className="gap-2">
         <Text accessibilityRole="header" className="text-sm font-semibold text-muted-foreground">
@@ -169,11 +184,9 @@ function InvoicesSection() {
             <Text className="text-center text-sm text-muted-foreground">Invoices you make show here. Save any of them again as a PDF.</Text>
           </Card>
         ) : (
-          invoices.map((inv) => (
-            <View key={inv.id} className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3">
-              <View className="h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
-                <Icon as={ReceiptText} size={20} className="text-primary" />
-              </View>
+          <>
+          {shown.map((inv) => (
+            <View key={inv.id} className="flex-row items-center gap-2 rounded-2xl border border-border bg-card p-3">
               <View className="min-w-0 flex-1">
                 <Text numberOfLines={1} className="font-semibold">
                   {inv.customer.name || "Customer"}
@@ -185,15 +198,43 @@ function InvoicesSection() {
                   {money(invoiceTotals(inv, sellerState).total)}
                 </Text>
               </View>
+              <Button variant="ghost" size="icon" icon={Eye} accessibilityLabel={`Preview ${inv.number}`} onPress={() => setPreviewing(inv)} />
               <Button variant="ghost" size="icon" icon={Download} loading={share.busy === inv.id} accessibilityLabel={`Save ${inv.number} as PDF`} onPress={() => void share.run(inv)} />
               <Button variant="ghost" size="icon" icon={Trash2} textClassName="text-muted-foreground" accessibilityLabel={`Delete ${inv.number}`} onPress={() => void remove(inv)} />
             </View>
-          ))
+          ))}
+          {pages > 1 ? (
+            <View className="flex-row items-center justify-between gap-2 pt-1">
+              <Button variant="outline" size="sm" icon={ChevronLeft} disabled={current === 0} onPress={() => setPageNo(current - 1)}>
+                Newer
+              </Button>
+              <Text className="text-xs text-muted-foreground">
+                {current * PAGE_SIZE + 1}–{Math.min(invoices.length, (current + 1) * PAGE_SIZE)} of {invoices.length}
+              </Text>
+              <Button variant="outline" size="sm" iconRight={ChevronRight} disabled={current >= pages - 1} onPress={() => setPageNo(current + 1)}>
+                Older
+              </Button>
+            </View>
+          ) : null}
+          <View className="flex-row items-start gap-1.5 px-1 pt-1">
+            <Icon as={Info} size={12} className="mt-px text-muted-foreground" />
+            <Text className="flex-1 text-[11px] leading-4 text-muted-foreground">Keep your own copy: save each invoice PDF on your phone or drive for future reference.</Text>
+          </View>
+          </>
         )}
       </View>
 
       <BusinessDetailsDialog open={editingProfile} profile={profile ?? null} onClose={() => setEditingProfile(false)} />
-      <InvoiceFormDialog open={creating} profile={profile ?? null} onClose={() => setCreating(false)} onCreated={(inv, p) => void share.run(inv, p)} />
+      <InvoiceFormDialog
+        open={creating}
+        profile={profile ?? null}
+        onClose={() => setCreating(false)}
+        onCreated={(inv, p) => {
+          setPageNo(0);
+          void share.run(inv, p);
+        }}
+      />
+      <InvoicePreviewDialog page={previewPage} onClose={() => setPreviewing(null)} save />
     </View>
   );
 }
@@ -423,19 +464,33 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
     profile?.state || stateOfGstin(profile?.gstin),
   );
 
-  const submit = async () => {
+  /** The checked form, or null after showing what's wrong. */
+  const check = () => {
     const v = taxInvoiceInputSchema.safeParse({ date, customer, items: parsedItems, received: receivedNum, notes });
-    if (!v.success) {
-      const issue = v.error.issues[0];
-      const where = issue.path[0] === "items" && typeof issue.path[1] === "number" ? `Item ${issue.path[1] + 1}: ` : "";
-      const msg = where + (issue.path.includes("qty") && issue.code === "invalid_type" ? "Enter the quantity" : issue.path.includes("price") && issue.code === "invalid_type" ? "Enter the price" : issue.message);
-      setError(msg);
-      toast.error(msg);
-      return;
+    if (v.success) {
+      setError(null);
+      return v.data;
     }
-    setError(null);
+    const issue = v.error.issues[0];
+    const where = issue.path[0] === "items" && typeof issue.path[1] === "number" ? `Item ${issue.path[1] + 1}: ` : "";
+    const msg = where + (issue.path.includes("qty") && issue.code === "invalid_type" ? "Enter the quantity" : issue.path.includes("price") && issue.code === "invalid_type" ? "Enter the price" : issue.message);
+    setError(msg);
+    toast.error(msg);
+    return null;
+  };
+
+  const [preview, setPreview] = React.useState<InvoicePage | null>(null);
+  const showPreview = () => {
+    const data = check();
+    // The real number is given on save.
+    if (data) setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile));
+  };
+
+  const submit = async () => {
+    const data = check();
+    if (!data) return;
     try {
-      const inv = await create.mutateAsync(v.data);
+      const inv = await create.mutateAsync(data);
       toast.success(`${inv.number} made`);
       onClose();
       onCreated(inv, profile);
@@ -446,6 +501,7 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
   };
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
@@ -454,8 +510,8 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
       description="The invoice number is given when you save."
       footer={
         <>
-          <Button variant="outline" size="lg" onPress={onClose}>
-            Cancel
+          <Button variant="outline" size="lg" icon={Eye} onPress={showPreview}>
+            Preview
           </Button>
           <Button size="lg" icon={Download} loading={create.isPending} onPress={() => void submit()}>
             Save & PDF
@@ -571,6 +627,8 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
       </Field>
       <FormAlert message={error} />
     </Dialog>
+    <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
+    </>
   );
 }
 

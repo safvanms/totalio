@@ -1,5 +1,4 @@
-import { API_URL } from "~/lib/config";
-import { esc, shareHtmlAsPdf } from "~/features/data/files";
+import { esc, PDF_FOOTER_CSS, pdfFooter, shareHtmlAsPdf } from "~/features/data/files";
 import type { InvoicePage } from "@/lib/tax-invoice";
 
 /*
@@ -11,31 +10,7 @@ import type { InvoicePage } from "@/lib/tax-invoice";
 
 const A4 = { width: 595, height: 842 };
 
-/** A drawn Totalio mark, used when the real logo can't be fetched (offline). */
-const MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="17" height="17"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="translate(14 14) scale(1.5)"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></g></svg>`;
-
-let brandOnce: Promise<string | null> | null = null;
-/** The Totalio logo from the website, as a data: URL (null offline). */
-function loadBrand(): Promise<string | null> {
-  brandOnce ??= fetch(`${API_URL}/brand/logo-128.png`)
-    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
-    .then(
-      (b) =>
-        new Promise<string>((resolve, reject) => {
-          const fr = new FileReader();
-          fr.onload = () => resolve(String(fr.result));
-          fr.onerror = () => reject(new Error("read"));
-          fr.readAsDataURL(b);
-        }),
-    )
-    .catch(() => {
-      brandOnce = null;
-      return null;
-    });
-  return brandOnce;
-}
-
-export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: (key: string) => string, brand: string | null) {
+export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: (key: string) => string) {
   const amt = (n: number) => esc(`${n < 0 ? "-" : ""}${money(Math.abs(n))}`);
   const s = p.seller;
   const c = p.customer;
@@ -79,7 +54,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   h1 { text-align: center; font-size: 15px; margin: 0 0 10px; }
   .box { border: 0.8px solid #3c3c42; }
   .seller { display: flex; gap: 14px; padding: 12px; }
-  .seller img.logo { width: 96px; max-height: 60px; object-fit: contain; }
+  .seller img.logo { width: auto; height: auto; max-width: 96px; max-height: 60px; align-self: flex-start; }
   .seller .name { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
   .seller .addr { white-space: pre-line; margin-bottom: 3px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; row-gap: 1px; }
@@ -114,11 +89,12 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   .sign .bd img { max-width: 140px; max-height: 36px; object-fit: contain; margin-bottom: 4px; }
   .stamp { display: flex; align-items: center; gap: 7px; width: 150px; height: 32px; padding: 0 8px; margin-bottom: 6px; border: 1px solid #15704a; border-radius: 5px; color: #15704a; }
   .stamp b { display: block; font-size: 9px; }
-  .stamp small { display: block; font-size: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 112px; }
-  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
-  .foot .l { color: #6e6e76; font-weight: 700; font-size: 9px; }
-  .foot .brand { display: flex; align-items: center; gap: 5px; font-weight: 700; font-size: 11px; }
-  .foot .brand img { width: 17px; height: 17px; border-radius: 4px; }
+  .stamp > div { min-width: 0; }
+  .stamp small { display: flex; font-size: 7px; white-space: nowrap; max-width: 112px; }
+  .stamp small .who { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .stamp small .when { flex-shrink: 0; }
+  ${PDF_FOOTER_CSS}
+  .pdf-foot { margin-top: 14px; }
   </style></head><body><div class="sheet">
   <h1>${esc(p.title)}</h1>
   <div class="box seller">
@@ -126,7 +102,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
     <div style="flex:1">
       <div class="name">${esc(s.name)}</div>
       ${s.address ? `<div class="addr">${esc(s.address)}</div>` : ""}
-      <div class="grid2">${kv("Phone", s.phone)}${kv("Email", s.email)}${kv("GSTIN", s.gstin)}${kv("State", s.state)}</div>
+      <div class="grid2">${kv("Phone", s.phone)}${kv("Email", s.email)}<div>GSTIN: <b>${esc(s.gstin)}</b></div>${kv("State", s.state)}</div>
     </div>
   </div>
   <div class="box bill">
@@ -163,14 +139,21 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
     <div class="bd">${
       s.signature
         ? `<img src="${s.signature}"/>`
-        : `<div class="stamp"><svg viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6.2 10.2l2.6 2.6 5-5.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Digitally generated</b><small>${esc(s.name || "Totalio")} · ${esc(date(p.date))}</small></div></div>`
+        : `<div class="stamp"><svg viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6.2 10.2l2.6 2.6 5-5.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Digitally generated</b><small><span class="who">${esc(s.name || "Totalio")}</span><span class="when">&nbsp;· ${esc(date(p.date))}</span></small></div></div>`
     }<span>Authorized Signatory</span></div>
   </div>
-  <div class="foot">
-    <span class="l">${esc(p.footer.left)}</span>
-    <span class="brand">${brand ? `<img src="${brand}"/>` : MARK_SVG}Totalio</span>
-  </div>
+  ${pdfFooter(p.footer.left)}
   </div></body></html>`;
+}
+
+/**
+ * The same page the PDF prints, for the in-app preview: scaled to the screen's width (pinch to zoom),
+ * on a grey backdrop like a sheet of paper.
+ */
+export async function invoicePreviewHtml(p: InvoicePage, money: (n: number) => string, date: (key: string) => string) {
+  return invoiceHtml(p, money, date)
+    .replace('<meta charset="utf-8"/>', `<meta charset="utf-8"/><meta name="viewport" content="width=${A4.width + 24}, user-scalable=yes"/>`)
+    .replace("</style>", `html { background: #e4e4e8; } body { padding: 12px; } .sheet { background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.18); }</style>`);
 }
 
 /**
@@ -178,6 +161,5 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
  * @param money formats with the usual decimals, e.g. ₹10,500.00
  */
 export async function shareTaxInvoice(p: InvoicePage, money: (n: number) => string, date: (key: string) => string) {
-  const brand = await loadBrand();
-  return shareHtmlAsPdf(invoiceHtml(p, money, date, brand), p.fileName, `Save invoice ${p.number}`, A4);
+  return shareHtmlAsPdf(invoiceHtml(p, money, date), p.fileName, `Save invoice ${p.number}`, A4);
 }

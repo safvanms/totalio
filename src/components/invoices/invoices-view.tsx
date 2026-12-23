@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Building2, Crown, Download, FileText, ImagePlus, Lock, Pencil, PenLine, Plus, ReceiptText, Trash2, X } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, Crown, Download, Eye, FileText, ImagePlus, Info, Loader2, Lock, Pencil, PenLine, Plus, ReceiptText, Trash2, X } from "lucide-react";
+import { InvoicePreviewDialog } from "./invoice-preview";
 import { PageHeader } from "@/components/shared/common";
 import { DateField } from "@/components/shared/date-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -20,7 +21,7 @@ import { errorMessage } from "@/lib/api-client";
 import { todayKey } from "@/lib/dates";
 import { formatMoneyFixed } from "@/lib/money";
 import { downloadBlob } from "@/lib/party-invoice-pdf";
-import { GST_RATES, GST_STATES, GSTIN_RE, invoicePage, invoiceTotals, stateLabel, stateOfGstin, taxInvoiceInputSchema, type TaxInvoice } from "@/lib/tax-invoice";
+import { GST_RATES, GST_STATES, GSTIN_RE, invoicePage, invoiceTotals, stateLabel, stateOfGstin, taxInvoiceInputSchema, type InvoicePage, type TaxInvoice } from "@/lib/tax-invoice";
 import type { BusinessProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -61,6 +62,9 @@ function InvoicesLocked() {
   );
 }
 
+/** Invoices per page in the list */
+const PAGE_SIZE = 10;
+
 /** Makes the PDF for an invoice and saves it. */
 function useDownload() {
   const { data: profile } = useBusinessProfile();
@@ -90,7 +94,14 @@ function InvoicesSection() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<TaxInvoice | null>(null);
+  const [previewing, setPreviewing] = useState<TaxInvoice | null>(null);
+  const [pageNo, setPageNo] = useState(0);
   const ready = !!profile?.name && !!profile.address && !!profile.phone;
+  const pages = Math.max(1, Math.ceil((invoices?.length ?? 0) / PAGE_SIZE));
+  // After a delete the last page can empty out: stay on the last one there is.
+  const current = Math.min(pageNo, pages - 1);
+  const shown = (invoices ?? []).slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const previewPage = useMemo(() => (previewing ? invoicePage(previewing, profile) : null), [previewing, profile]);
 
   const startNew = () => {
     if (!ready) {
@@ -136,9 +147,13 @@ function InvoicesSection() {
         </button>
       )}
 
-      <Button size="lg" className="w-full sm:w-auto" onClick={startNew}>
-        <Plus /> New invoice
-      </Button>
+      {loadingProfile ? (
+        <Skeleton className="h-11 w-full rounded-lg sm:w-40" />
+      ) : (
+        <Button size="lg" className="w-full sm:w-auto" onClick={startNew}>
+          <Plus /> New invoice
+        </Button>
+      )}
 
       {/* History */}
       <section aria-labelledby="invoice-history" className="space-y-2">
@@ -162,12 +177,14 @@ function InvoicesSection() {
             <p className="max-w-xs text-sm text-muted-foreground">Invoices you make show here. Download any of them again as a PDF.</p>
           </Card>
         ) : (
+          <>
           <ul className="space-y-2">
-            {invoices.map((inv) => {
+            {shown.map((inv) => {
               const total = invoiceTotals(inv, profile?.state || stateOfGstin(profile?.gstin)).total;
+              const downloading = download.busy === inv.id;
               return (
-                <li key={inv.id} className="flex items-center gap-3 rounded-2xl border bg-card p-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <li key={inv.id} className="flex items-center gap-3 rounded-2xl border bg-card p-3 max-sm:gap-2">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary max-sm:hidden">
                     <ReceiptText className="h-5 w-5" aria-hidden />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -178,8 +195,20 @@ function InvoicesSection() {
                   </div>
                   <p className="tabular shrink-0 text-sm font-semibold">{money(total)}</p>
                   <div className="flex shrink-0 items-center">
-                    <Button variant="ghost" size="icon-sm" onClick={() => void download.run(inv)} loading={download.busy === inv.id} aria-label={`Download ${inv.number} as PDF`} title="Download PDF">
-                      <Download />
+                    <Button variant="ghost" size="icon-sm" onClick={() => setPreviewing(inv)} aria-label={`Preview ${inv.number}`} title="Preview">
+                      <Eye />
+                    </Button>
+                    {/* While the PDF is made, the spinner takes the icon's place. */}
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => void download.run(inv)}
+                      disabled={downloading}
+                      aria-busy={downloading}
+                      aria-label={downloading ? `Making ${inv.number} PDF` : `Download ${inv.number} as PDF`}
+                      title="Download PDF"
+                    >
+                      {downloading ? <Loader2 className="animate-spin" /> : <Download />}
                     </Button>
                     <Button
                       variant="ghost"
@@ -196,11 +225,38 @@ function InvoicesSection() {
               );
             })}
           </ul>
+          {pages > 1 && (
+            <nav aria-label="Invoice pages" className="flex items-center justify-between gap-2 pt-1">
+              <Button variant="outline" size="sm" disabled={current === 0} onClick={() => setPageNo(current - 1)}>
+                <ChevronLeft /> Newer
+              </Button>
+              <span className="tabular text-xs text-muted-foreground">
+                {current * PAGE_SIZE + 1}–{Math.min(invoices.length, (current + 1) * PAGE_SIZE)} of {invoices.length}
+              </span>
+              <Button variant="outline" size="sm" disabled={current >= pages - 1} onClick={() => setPageNo(current + 1)}>
+                Older <ChevronRight />
+              </Button>
+            </nav>
+          )}
+          <p className="flex items-start gap-1.5 px-1 pt-1 text-[11px] leading-snug text-muted-foreground">
+            <Info className="mt-px h-3 w-3 shrink-0" aria-hidden />
+            Keep your own copy: download each invoice and save it on your device or drive for future reference.
+          </p>
+          </>
         )}
       </section>
 
       <BusinessDetailsDialog open={editingProfile} profile={profile ?? null} onClose={() => setEditingProfile(false)} />
-      <InvoiceFormDialog open={creating} profile={profile ?? null} onClose={() => setCreating(false)} onCreated={(inv, p) => void download.run(inv, p)} />
+      <InvoiceFormDialog
+        open={creating}
+        profile={profile ?? null}
+        onClose={() => setCreating(false)}
+        onCreated={(inv, p) => {
+          setPageNo(0);
+          void download.run(inv, p);
+        }}
+      />
+      <InvoicePreviewDialog page={previewPage} onClose={() => setPreviewing(null)} download />
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -545,19 +601,35 @@ function InvoiceFormDialog({
     [items, received, gstin, state, profile],
   );
 
+  /** The checked form, or null after showing what's wrong. */
+  const check = () => {
+    const v = taxInvoiceInputSchema.safeParse(input);
+    if (v.success) {
+      setError(null);
+      return v.data;
+    }
+    const issue = v.error.issues[0];
+    const where = issue.path[0] === "items" && typeof issue.path[1] === "number" ? `Item ${issue.path[1] + 1}: ` : "";
+    const msg = where + (issue.path.includes("qty") && issue.code === "invalid_type" ? "Enter the quantity" : issue.path.includes("price") && issue.code === "invalid_type" ? "Enter the price" : issue.message);
+    setError(msg);
+    toast.error(msg);
+    return null;
+  };
+
+  const [preview, setPreview] = useState<InvoicePage | null>(null);
+  const showPreview = () => {
+    const data = check();
+    if (!data) return;
+    // The real number is given on save.
+    setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile));
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const v = taxInvoiceInputSchema.safeParse(input);
-    if (!v.success) {
-      const issue = v.error.issues[0];
-      const where = issue.path[0] === "items" && typeof issue.path[1] === "number" ? `Item ${issue.path[1] + 1}: ` : "";
-      const msg = where + (issue.path.includes("qty") && issue.code === "invalid_type" ? "Enter the quantity" : issue.path.includes("price") && issue.code === "invalid_type" ? "Enter the price" : issue.message);
-      setError(msg);
-      toast.error(msg);
-      return;
-    }
+    const data = check();
+    if (!data) return;
     try {
-      const inv = await create.mutateAsync(v.data);
+      const inv = await create.mutateAsync(data);
       toast.success(`${inv.number} made. Downloading the PDF…`);
       onClose();
       onCreated(inv, profile);
@@ -711,8 +783,11 @@ function InvoiceFormDialog({
             )}
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" className="max-sm:hidden" onClick={onClose}>
               Cancel
+            </Button>
+            <Button type="button" variant="outline" onClick={showPreview}>
+              <Eye /> Preview
             </Button>
             <Button type="submit" loading={create.isPending}>
               <Download /> Save &amp; download
@@ -720,6 +795,7 @@ function InvoiceFormDialog({
           </DialogFooter>
         </form>
       </DialogContent>
+      <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
     </Dialog>
   );
 }

@@ -3,6 +3,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 import type { ExportColumn, ExportFormat, ExportTable } from "@/lib/export";
+import { PDF_FOOTER_CSS, PDF_FRAME_CSS, pdfFramed } from "~/features/data/files";
 
 /*
  * The website's src/lib/export.ts on the phone: the same tables become a CSV,
@@ -104,7 +105,9 @@ function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: num
     )
     .join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
-    @page { margin: 36px 32px; }
+    @page { margin: 36px 32px 18px; }
+    ${PDF_FOOTER_CSS}
+    ${PDF_FRAME_CSS}
     body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e1e28; font-size: 10px; }
     .brand { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #4F46E5; padding-bottom: 8px; margin-bottom: 14px; }
     .brand b { color: #4F46E5; font-size: 14px; letter-spacing: -0.2px; }
@@ -120,10 +123,10 @@ function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: num
     tfoot td { background: #f3ecfe; font-weight: 700; color: #14141e; }
     tr { page-break-inside: avoid; }
   </style></head><body>
-    <div class="brand"><b>Totalio</b><span class="gen">www.totalio.in</span></div>
+    ${pdfFramed(`<div class="brand"><b>Totalio</b><span class="gen">www.totalio.in</span></div>
     <h1>${esc(heading)}</h1>
     <p class="gen">Generated ${esc(new Date().toLocaleString())}</p>
-    ${body}
+    ${body}`)}
   </body></html>`;
 }
 

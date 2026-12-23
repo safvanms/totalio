@@ -17,27 +17,6 @@ const FILL: RGB = [238, 238, 241];
 /** The "Digitally generated" stamp shown when no signature was added */
 const STAMP: RGB = [21, 112, 74];
 
-let brandOnce: Promise<string | null> | null = null;
-/** The Totalio logo for the footer, as a data: URL. */
-function loadBrand(): Promise<string | null> {
-  brandOnce ??= fetch("/brand/logo-128.png")
-    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
-    .then(
-      (b) =>
-        new Promise<string>((resolve, reject) => {
-          const fr = new FileReader();
-          fr.onload = () => resolve(String(fr.result));
-          fr.onerror = () => reject(fr.error);
-          fr.readAsDataURL(b);
-        }),
-    )
-    .catch(() => {
-      brandOnce = null;
-      return null;
-    });
-  return brandOnce;
-}
-
 /**
  * @param money formats with the usual decimals, e.g. ₹10,500.00
  * @param date formats a YYYY-MM-DD for the page
@@ -51,7 +30,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
   const M = 30;
   const CW = W - M * 2;
 
-  const [f, brand] = await Promise.all([fonts === undefined ? loadFonts() : Promise.resolve(fonts), loadBrand()]);
+  const [f, { drawPdfFooter }] = await Promise.all([fonts === undefined ? loadFonts() : Promise.resolve(fonts), import("@/lib/pdf-template")]);
   let FONT = "helvetica";
   let safe = (s: string) => s.replace(/₹\s?/g, "Rs. ").replace(/[^\x00-\xFF€]/g, "");
   if (f) {
@@ -97,7 +76,8 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
       const w = props.width * k;
       logoH = props.height * k;
       doc.addImage(s.logo, props.fileType, M + 12, top + 12, w, logoH);
-      textX = M + 12 + maxW + 14;
+      // The details start right after the logo as drawn, so a square logo leaves no gap.
+      textX = M + 12 + w + 14;
     } catch {
       /* an unreadable logo is left out */
     }
@@ -128,7 +108,8 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
     y += 12.5;
   };
   pair(s.phone ? ["Phone", s.phone] : null, s.email ? ["Email", s.email] : null);
-  pair(s.gstin ? ["GSTIN", s.gstin] : null, s.state ? ["State", s.state] : null);
+  // GSTIN is always listed, left empty when there is none.
+  pair(["GSTIN", s.gstin], s.state ? ["State", s.state] : null);
   const sellerBottom = Math.max(y + 2, top + 12 + logoH + 12);
   stroke();
   doc.rect(M, top, CW, sellerBottom - top);
@@ -345,23 +326,26 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
     doc.line(ox - 1, oy + 2.8, ox + 4, oy - 2.6);
     doc.setLineWidth(0.8);
     write("Digitally generated", sx + 30, sy + 13, { size: 9, bold: true, color: STAMP });
-    const by = wrap(`${s.name || "Totalio"} · ${date(p.date)}`, sw - 36, 7)[0] ?? "";
-    write(by, sx + 30, sy + 24, { size: 7, color: STAMP });
+    // A long name is shortened ("Century Universal Cri… · 22 Dec 2026") so the date always shows.
+    const tail = ` · ${date(p.date)}`;
+    let who = s.name || "Totalio";
+    doc.setFont(FONT, "normal");
+    doc.setFontSize(7);
+    const room = sw - 38;
+    if (doc.getTextWidth(safe(who + tail)) > room) {
+      const dots = FONT === "helvetica" ? "..." : "…"; // Helvetica has no "…"
+      while (who.length > 1 && doc.getTextWidth(safe(`${who}${dots}${tail}`)) > room) who = who.slice(0, -1);
+      who = `${who.trimEnd()}${dots}`;
+    }
+    write(who + tail, sx + 30, sy + 24, { size: 7, color: STAMP });
   }
   write("Authorized Signatory", (R + W - M) / 2, y + 16 + 56, { size: 8.5, align: "center" });
 
-  /* Footer on every page: "Totalio - Privacy By Design" on the left, the Totalio logo on the right. */
+  /* Footer on every page, the same as every Totalio PDF. */
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    const fy = H - 26;
-    write(p.footer.left, M, fy + 4, { size: 9, bold: true, color: MUTED });
-    doc.setFont(FONT, "bold");
-    doc.setFontSize(11);
-    const word = "Totalio";
-    const ww = doc.getTextWidth(word);
-    write(word, W - M, fy + 4.5, { size: 11, bold: true, align: "right" });
-    if (brand) doc.addImage(brand, "PNG", W - M - ww - 22, fy - 9, 17, 17);
+    drawPdfFooter(doc, { left: safe(p.footer.left), font: FONT, margin: M });
   }
 
   return doc.output("blob");

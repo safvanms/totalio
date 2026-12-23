@@ -72,7 +72,7 @@ export function MoreScreen() {
 
   const plan = planLine(billing?.billing, !!user.isDemo, PAYMENTS);
   const flags = { builder: t.builder, demo: !!user.isDemo, guide: !!guide?.url, payments: PAYMENTS };
-  const tools = moreTools({ ...flags, business: t.business });
+  const tools = moreTools(flags);
   const groups = moreGroups(flags);
 
   const open = async (item: MoreItem) => {

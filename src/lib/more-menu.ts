@@ -56,7 +56,8 @@ export type MoreFlags = {
 };
 
 /** The tool cards at the top: one wide card, then a grid. */
-export function moreTools(f: Pick<MoreFlags, "builder"> & { business?: boolean }): { wide: MoreItem; grid: MoreItem[] } {
+/** Every tool is listed for every plan: Business-only pages (Credit Book, Tax invoices) show an upgrade card inside. */
+export function moreTools(f: Pick<MoreFlags, "builder">): { wide: MoreItem; grid: MoreItem[] } {
   return {
     wide: { key: "reports", label: "Reports & Analytics", hint: "Charts, trends and PDF reports", icon: "reports", color: TILE.indigo, to: { page: "/reports" } },
     grid: [
@@ -64,7 +65,7 @@ export function moreTools(f: Pick<MoreFlags, "builder"> & { business?: boolean }
       { key: "emis", label: "EMIs & bills", icon: "emis", color: TILE.orange, to: { page: "/budgets#emis", app: "/budgets?section=emis" } },
       { key: "savings", label: "Savings", icon: "savings", color: TILE.teal, to: { page: "/budgets#savings", app: "/budgets?section=savings" } },
       { key: "credit-book", label: "Credit Book", icon: "creditBook", color: TILE.blue, to: { page: "/credit-book" } },
-      ...(f.business ? [{ key: "invoices", label: "Tax invoices", icon: "invoices", color: TILE.pink, to: { page: "/invoices" } } as MoreItem] : []),
+      { key: "invoices", label: "Tax invoices", icon: "invoices", color: TILE.pink, to: { page: "/invoices" } },
       { key: "builder", label: f.builder, icon: "builder", color: TILE.purple, to: { page: "/formula-builder" } },
     ],
   };

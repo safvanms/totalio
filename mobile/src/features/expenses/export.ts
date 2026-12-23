@@ -3,6 +3,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 import type { ExportTable } from "@/lib/export";
+import { PDF_FOOTER_CSS, PDF_FRAME_CSS, pdfFramed } from "~/features/data/files";
 
 /*
  * The website's src/lib/export.ts for phones: the same report tables become a CSV,
@@ -79,13 +80,16 @@ ${t.footer ? `<tfoot><tr>${t.columns.map((c) => `<td class="${c.money || c.numer
     )
     .join("");
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-body{font-family:-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#111118;margin:28px;font-size:11px}
+body{font-family:-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#111118;margin:0;font-size:11px}
 h1{font-size:18px;margin:0}.gen{color:#6e6e78;font-size:9px;margin:4px 0 20px}
 h2{font-size:13px;margin:18px 0 2px}.sub{color:#6e6e78;font-size:9px;margin:0 0 6px}
 table{width:100%;border-collapse:collapse}th{background:#4f46e5;color:#fff;text-align:left;padding:5px}
 td{padding:5px;border-bottom:1px solid #eee}tbody tr:nth-child(even){background:#f7f7fb}.r{text-align:right}
 tfoot td{background:#f3ecfe;font-weight:bold}
-</style></head><body><h1>${esc(heading)}</h1><p class="gen">Generated ${esc(new Date().toLocaleString())} · Totalio</p>${body}</body></html>`;
+@page{margin:28px 28px 18px}
+${PDF_FOOTER_CSS}
+${PDF_FRAME_CSS}
+</style></head><body>${pdfFramed(`<h1>${esc(heading)}</h1><p class="gen">Generated ${esc(new Date().toLocaleString())} · Totalio</p>${body}`)}</body></html>`;
 }
 
 const MIME = {
