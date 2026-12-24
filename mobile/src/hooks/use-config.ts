@@ -11,6 +11,8 @@ export interface MobileConfig {
   pause: { paused: boolean; message: string };
   notices: PublicNotice[];
   minVersion: string | null;
+  /** Changes whenever the logo does (festival logo on, changed or off); older servers leave it out. */
+  logoVersion?: string;
 }
 
 export function useMobileConfig() {

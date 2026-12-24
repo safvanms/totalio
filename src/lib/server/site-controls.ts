@@ -162,6 +162,18 @@ export async function liveFestivalLogo(): Promise<{ data: Buffer; mime: string; 
   return { data: Buffer.from(row.data), mime: row.mime, updatedAt: row.updatedAt };
 }
 
+/**
+ * Which logo is showing, as a short tag that changes whenever it does: the
+ * festival logo's save time while one is live, otherwise "default". The app
+ * puts it in the logo URL, so its image cache picks up a new logo at once.
+ */
+export async function logoVersion(): Promise<string> {
+  const row = await prisma.festivalLogo
+    .findUnique({ where: { id: LOGO_ID }, select: { startsAt: true, endsAt: true, updatedAt: true } })
+    .catch(() => null);
+  return row && isLive(row) ? String(row.updatedAt.getTime()) : "default";
+}
+
 /** The uploaded image whatever its dates (for the admin preview). */
 export async function festivalLogoImage(): Promise<{ data: Buffer; mime: string } | null> {
   const row = await prisma.festivalLogo.findUnique({ where: { id: LOGO_ID }, select: { data: true, mime: true } });

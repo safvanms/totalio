@@ -48,4 +48,6 @@ export const KEYS = {
   outbox: "totalio.outbox",
   prefs: "totalio.prefs",
   pushToken: "totalio.push-token",
+  /** The last logo version seen, so the right logo shows at launch before the config loads */
+  logoVersion: "totalio.logo-version",
 } as const;

@@ -2,7 +2,7 @@ import { json, route } from "@/lib/server/http";
 import { getCurrentUser } from "@/lib/server/auth";
 import { nativeProviders } from "@/lib/server/oauth";
 import { emailAvailable } from "@/lib/server/email";
-import { getSignInPause, liveNotices } from "@/lib/server/site-controls";
+import { getSignInPause, liveNotices, logoVersion } from "@/lib/server/site-controls";
 import { billingEnabled } from "@/lib/server/billing";
 import { signupsAllowed } from "@/lib/server/accounts";
 
@@ -14,10 +14,11 @@ export const dynamic = "force-dynamic";
  *  - providers: Google / Apple buttons to show (native sign-in configured)
  *  - canReset: "Forgot password?" works (an email provider is set up)
  *  - minVersion: older app builds are asked to update (MOBILE_MIN_VERSION)
+ *  - logoVersion: changes when the festival logo starts, changes or ends
  */
 export const GET = route(async () => {
   const signedIn = !!(await getCurrentUser().catch(() => null));
-  const [pause, notices] = await Promise.all([getSignInPause(), liveNotices(signedIn)]);
+  const [pause, notices, logo] = await Promise.all([getSignInPause(), liveNotices(signedIn), logoVersion()]);
   return json(
     {
       providers: nativeProviders(),
@@ -27,6 +28,7 @@ export const GET = route(async () => {
       pause,
       notices,
       minVersion: process.env.MOBILE_MIN_VERSION?.trim() || null,
+      logoVersion: logo,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
