@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { VerifyEmailForm } from "@/components/auth/verify-email-form";
 import { BrandLogo } from "@/components/shared/brand-logo";
+import { getEmergency } from "@/lib/server/site-controls";
+import { EmergencyScreen } from "@/components/shared/emergency-screen";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Verify your email", robots: { index: false } };
@@ -14,6 +16,9 @@ export const metadata: Metadata = { title: "Verify your email", robots: { index:
  * (?email=…), or, for accounts created before that, to confirm the address.
  */
 export default async function VerifyEmailPage({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
+  // Emergency mode (admin › Site): only its message, nothing else on this page.
+  const emergency = await getEmergency();
+  if (emergency.on) return <EmergencyScreen title={emergency.title} message={emergency.message} />;
   const user = await getCurrentUser();
   if (user && (!user.emailPending || user.viaAdmin)) redirect("/dashboard");
 

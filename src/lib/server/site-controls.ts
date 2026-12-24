@@ -2,13 +2,18 @@ import "server-only";
 import { prisma } from "./db";
 import { HttpError, badRequest, notFound } from "./http";
 import {
+  DEFAULT_EMERGENCY_MESSAGE,
+  DEFAULT_EMERGENCY_TITLE,
   DEFAULT_PAUSE_MESSAGE,
+  EMERGENCY_STATUS,
+  emergencySchema,
   LOGO_MAX_BYTES,
   LOGO_TYPES,
   festivalLogoSchema,
   noticeSchema,
   signInPauseSchema,
   type AdminNotice,
+  type Emergency,
   type FestivalLogoInfo,
   type NoticeAudience,
   type NoticeTone,
@@ -20,7 +25,8 @@ import {
  * Site-wide controls from /admin/site and /admin/messages:
  *  - pausing new sign-ins (people already signed in carry on),
  *  - messages shown as a banner to signed-in people, or to everyone,
- *  - a festival logo that replaces the Totalio logo while it's set.
+ *  - a festival logo that replaces the Totalio logo while it's set,
+ *  - emergency mode: one message in place of every page and a closed API.
  * None of this touches anyone's entries.
  */
 
@@ -74,6 +80,62 @@ export async function signedInNow(): Promise<{ sessions: number; people: number 
     select: { userId: true },
   });
   return { sessions: rows.length, people: new Set(rows.map((r) => r.userId)).size };
+}
+
+/* ------------------------------------------------------------------ */
+/* Emergency mode                                                       */
+/* ------------------------------------------------------------------ */
+
+const EMERGENCY = "emergency";
+const OFF: Emergency = { on: false, title: DEFAULT_EMERGENCY_TITLE, message: DEFAULT_EMERGENCY_MESSAGE, since: null };
+
+async function readEmergency(): Promise<Emergency> {
+  const row = await prisma.siteSetting.findUnique({ where: { key: EMERGENCY } });
+  if (!row) return OFF;
+  try {
+    const v = JSON.parse(row.value) as Partial<Emergency>;
+    return { on: !!v.on, title: v.title?.trim() || DEFAULT_EMERGENCY_TITLE, message: v.message?.trim() || DEFAULT_EMERGENCY_MESSAGE, since: v.since ?? null };
+  } catch {
+    return OFF;
+  }
+}
+
+// Every API request asks, so each server keeps the answer for a few seconds.
+let cached: { at: number; value: Emergency } | null = null;
+const CACHE_MS = 5_000;
+
+export async function getEmergency(): Promise<Emergency> {
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  // If the database can't be read, keep the last answer (or off), never block the site by mistake.
+  const value = await readEmergency().catch(() => cached?.value ?? OFF);
+  cached = { at: Date.now(), value };
+  return value;
+}
+
+export async function setEmergency(input: unknown): Promise<Emergency> {
+  const { on, title, message } = emergencySchema.parse(input);
+  const before = await readEmergency().catch(() => OFF);
+  const value: Emergency = {
+    on,
+    title: title?.trim() || DEFAULT_EMERGENCY_TITLE,
+    message: message?.trim() || DEFAULT_EMERGENCY_MESSAGE,
+    since: on ? (before.on && before.since ? before.since : new Date().toISOString()) : null,
+  };
+  await prisma.siteSetting.upsert({ where: { key: EMERGENCY }, create: { key: EMERGENCY, value: JSON.stringify(value) }, update: { value: JSON.stringify(value) } });
+  cached = { at: Date.now(), value };
+  console.info(`[admin] emergency mode ${on ? "on" : "off"}`);
+  return value;
+}
+
+/** API paths that keep working in emergency mode: the admin area, and what the screens need to show the message. */
+const OPEN_DURING_EMERGENCY = ["/api/admin/", "/api/emergency", "/api/mobile/config", "/api/brand/"];
+
+/** Throws (status 423) while emergency mode is on, for every API path but the few above. */
+export async function assertNoEmergency(req: Request) {
+  const path = new URL(req.url).pathname;
+  if (OPEN_DURING_EMERGENCY.some((p) => path.startsWith(p))) return;
+  const e = await getEmergency();
+  if (e.on) throw new HttpError(EMERGENCY_STATUS, e.message, { emergency: { on: true, title: e.title, message: e.message } });
 }
 
 /* ------------------------------------------------------------------ */

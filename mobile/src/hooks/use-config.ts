@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "~/lib/api";
-import type { PublicNotice } from "@/lib/notices";
+import type { PublicEmergency, PublicNotice } from "@/lib/notices";
 
 /** GET /api/mobile/config: sign-in options, admin notices, minimum app version. */
 export interface MobileConfig {
@@ -13,10 +13,16 @@ export interface MobileConfig {
   minVersion: string | null;
   /** Changes whenever the logo does (festival logo on, changed or off); older servers leave it out. */
   logoVersion?: string;
+  /** Emergency mode: the app shows only its message while it's on (older servers leave it out). */
+  emergency?: PublicEmergency;
 }
 
 export function useMobileConfig() {
-  return useQuery({ queryKey: ["mobile-config"], queryFn: () => api<MobileConfig>("/api/mobile/config"), staleTime: 5 * 60_000 });
+  return useQuery({ queryKey: ["mobile-config"], queryFn: () => api<MobileConfig>("/api/mobile/config"),
+    staleTime: 5 * 60_000,
+    // Emergency mode: checked every 20 s while on (to come back quickly), every 2 min otherwise (only while the app is open).
+    refetchInterval: (q) => (q.state.data?.emergency?.on ? 20_000 : 120_000),
+  });
 }
 
 /** "1.2.10" < "1.10.0" aware comparison. */

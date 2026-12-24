@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import * as Crypto from "expo-crypto";
 import { api, ApiRequestError } from "./api";
+import { EMERGENCY_STATUS } from "@/lib/notices";
 import { emit } from "./events";
 import { isOnline } from "./query-client";
 import { kv, KEYS } from "./storage";
@@ -136,6 +137,7 @@ export function flushOutbox(): Promise<number> {
             break; // try again later
           }
           if (e instanceof ApiRequestError && e.status === 401) break; // signed out: keep it for the next sign-in
+          if (e instanceof ApiRequestError && e.status === EMERGENCY_STATUS) break; // emergency mode: keep it, send it afterwards
           // Refused by the server (e.g. plan ended, date too old): drop it and tell the person.
           save(rest);
           useOutbox.setState((s) => ({ failures: [...s.failures, { label: item.label, error: e instanceof Error ? e.message : "Failed", at: new Date().toISOString() }] }));

@@ -104,6 +104,33 @@ export const signInPauseSchema = z.object({
   message: z.string().trim().max(200, "Keep the message under 200 characters").optional(),
 });
 
+/**
+ * Emergency mode (admin › Site): while it's on, every page except the landing
+ * page shows only this title and message with the logo, on the website and in
+ * the apps, and the API refuses every request (the admin area keeps working).
+ */
+export interface Emergency {
+  on: boolean;
+  title: string;
+  message: string;
+  /** ISO time it was turned on */
+  since: string | null;
+}
+
+/** The public part (no start time), as /api/emergency and the app config give it. */
+export type PublicEmergency = Pick<Emergency, "on" | "title" | "message">;
+
+export const DEFAULT_EMERGENCY_TITLE = "We'll be back soon";
+export const DEFAULT_EMERGENCY_MESSAGE = "Totalio is down for maintenance right now. Your data is safe. Please check back in a little while.";
+/** The API's status while emergency mode is on (not retried, unlike 503). */
+export const EMERGENCY_STATUS = 423;
+
+export const emergencySchema = z.object({
+  on: z.boolean(),
+  title: z.string().trim().max(80, "Keep the title under 80 characters").optional(),
+  message: z.string().trim().max(600, "Keep the description under 600 characters").optional(),
+});
+
 export interface FestivalLogoInfo {
   name: string | null;
   startsAt: string | null;

@@ -1,5 +1,6 @@
 import { API_URL, CLIENT_ID } from "./config";
 import { emit } from "./events";
+import { EMERGENCY_STATUS } from "@/lib/notices";
 import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retryStatus, wait } from "@/lib/retry-policy";
 
 /*
@@ -8,7 +9,8 @@ import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retrySta
  * ApiRequestError with the server's message. Differences on the phone:
  *  - the session token goes in an Authorization header (from the secure store);
  *  - X-Totalio-Client marks the app, so sign-in answers carry the token;
- *  - 401 → "session-expired" (back to sign-in), 402 → "billing" (payment screen).
+ *  - 401 → "session-expired" (back to sign-in), 402 → "billing" (payment screen),
+ *    423 → "emergency" (emergency mode: the app shows only its message).
  * Status 0 means no network: callers may queue the write (lib/outbox.ts).
  */
 export class ApiRequestError extends Error {
@@ -109,6 +111,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   if (!res.ok) {
     if (res.status === 401 && !quiet401 && !path.startsWith("/api/auth/") && token) emit("session-expired");
     if (res.status === 402) emit("billing");
+    if (res.status === EMERGENCY_STATUS) emit("emergency");
     const msg = (data as { error?: string } | null)?.error ?? `Request failed (${res.status})`;
     throw new ApiRequestError(res.status, msg, (data as { details?: unknown } | null)?.details, url);
   }

@@ -7,11 +7,16 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { SITE } from "@/lib/site";
 import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { LegalNav } from "@/components/legal/legal-nav";
+import { getEmergency } from "@/lib/server/site-controls";
+import { EmergencyScreen } from "@/components/shared/emergency-screen";
 
 export const dynamic = "force-dynamic";
 
 /** Public pages (pricing and policies): readable without signing in. */
 export default async function LegalLayout({ children }: { children: React.ReactNode }) {
+  // Emergency mode (admin › Site): only its message, nothing else on this page.
+  const emergency = await getEmergency();
+  if (emergency.on) return <EmergencyScreen title={emergency.title} message={emergency.message} />;
   const user = await getCurrentUser();
   return (
     <div className="flex min-h-dvh flex-col">

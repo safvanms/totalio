@@ -33,6 +33,7 @@ import { cancelEmiReminders } from "~/features/emis/emi-notifications";
 import { Toaster, toast } from "~/components/ui";
 import { LockOverlay } from "~/components/layout/lock-screen";
 import { LaunchAnimation } from "~/components/layout/launch-animation";
+import { EmergencyGate } from "~/components/layout/emergency-screen";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 applyThemePreference();
@@ -72,12 +73,15 @@ export default function RootLayout() {
   React.useEffect(() => {
     void bootstrap();
     const stopLock = watchAppLock();
+    // A request refused for emergency mode: fetch the config now, so the message shows straight away.
+    const stopEmergency = on("emergency", () => void queryClient.invalidateQueries({ queryKey: ["mobile-config"] }));
     const stopExpired = on("session-expired", () => {
       toast.info("Your session ended. Please sign in again.");
       void signOut({ local: true });
     });
     return () => {
       stopLock();
+      stopEmergency();
       stopExpired();
     };
   }, [bootstrap, signOut]);
@@ -124,20 +128,23 @@ export default function RootLayout() {
         <ThemeProvider value={navTheme}>
           <View className={dark ? "dark flex-1 bg-background" : "flex-1 bg-background"}>
             <StatusBar style={dark ? "light" : "dark"} />
-            {ready ? (
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-              <Stack.Protected guard={status === "signedIn"}>
-                <Stack.Screen name="(app)" />
-              </Stack.Protected>
-              <Stack.Protected guard={status === "verify"}>
-                <Stack.Screen name="verify-email" />
-              </Stack.Protected>
-              <Stack.Protected guard={status === "signedOut"}>
-                <Stack.Screen name="(auth)" />
-              </Stack.Protected>
-            </Stack>
-            ) : null}
-            <LockOverlay />
+            {/* Emergency mode: only its message, no screens (so nothing to navigate to). */}
+            <EmergencyGate>
+              {ready ? (
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+                <Stack.Protected guard={status === "signedIn"}>
+                  <Stack.Screen name="(app)" />
+                </Stack.Protected>
+                <Stack.Protected guard={status === "verify"}>
+                  <Stack.Screen name="verify-email" />
+                </Stack.Protected>
+                <Stack.Protected guard={status === "signedOut"}>
+                  <Stack.Screen name="(auth)" />
+                </Stack.Protected>
+              </Stack>
+              ) : null}
+              <LockOverlay />
+            </EmergencyGate>
             <Toaster />
             {launching ? <LaunchAnimation ready={ready} dark={dark} onDone={endLaunch} /> : null}
           </View>

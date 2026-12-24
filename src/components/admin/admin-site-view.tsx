@@ -4,21 +4,22 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BookOpen, CalendarClock, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, Smartphone, Trash2, Upload, Users } from "lucide-react";
+import { BookOpen, CalendarClock, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, ShieldCheck, Siren, Smartphone, Trash2, Upload, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Switch, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageHeader } from "@/components/shared/common";
-import { BrandWordmark } from "@/components/shared/brand-logo";
+import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { DateTimeField } from "@/components/shared/date-time-field";
 import { api, errorMessage } from "@/lib/api-client";
-import { DEFAULT_PAUSE_MESSAGE, LOGO_MAX_BYTES, type FestivalLogoInfo, type SignInPause } from "@/lib/notices";
+import { DEFAULT_EMERGENCY_MESSAGE, DEFAULT_EMERGENCY_TITLE, DEFAULT_PAUSE_MESSAGE, LOGO_MAX_BYTES, type Emergency, type FestivalLogoInfo, type SignInPause } from "@/lib/notices";
 import { formatWhen, fromLocalInput, toLocalInput } from "@/lib/local-datetime";
 import { cn, pluralize } from "@/lib/utils";
 import { GUIDE_MAX_BYTES, type UserGuideInfo } from "@/lib/user-guide";
 import type { WaitlistSummary } from "@/lib/server/waitlist";
 
 interface SiteData {
+  emergency: Emergency;
   signins: SignInPause;
   signedIn: { sessions: number; people: number };
   logo: FestivalLogoInfo | null;
@@ -31,7 +32,7 @@ export function AdminSiteView() {
   const { data, isLoading } = useQuery({ queryKey: KEY, queryFn: () => api<SiteData>("/api/admin/site") });
   return (
     <div className="space-y-6">
-      <PageHeader title="Site" description="Pause sign-ins when you need to, show a festival logo in place of the Totalio logo, and share the user guide." />
+      <PageHeader title="Site" description="Emergency mode for maintenance, pause sign-ins when you need to, show a festival logo in place of the Totalio logo, and share the user guide." />
       {isLoading || !data ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <Skeleton className="h-80 rounded-2xl" />
@@ -39,6 +40,7 @@ export function AdminSiteView() {
         </div>
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-2">
+          <EmergencyCard emergency={data.emergency} />
           <SignInsCard data={data} />
           <FestivalLogoCard logo={data.logo} />
           <UserGuideCard guide={data.guide} />
@@ -46,6 +48,101 @@ export function AdminSiteView() {
         </div>
       )}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Emergency mode                                                       */
+/* ------------------------------------------------------------------ */
+
+function EmergencyCard({ emergency }: { emergency: Emergency }) {
+  const qc = useQueryClient();
+  const [title, setTitle] = useState(emergency.title === DEFAULT_EMERGENCY_TITLE ? "" : emergency.title);
+  const [message, setMessage] = useState(emergency.message === DEFAULT_EMERGENCY_MESSAGE ? "" : emergency.message);
+  const [confirmOn, setConfirmOn] = useState(false);
+  const shownTitle = title.trim() || DEFAULT_EMERGENCY_TITLE;
+  const shownMessage = message.trim() || DEFAULT_EMERGENCY_MESSAGE;
+
+  const save = useMutation({
+    mutationFn: (on: boolean) => api<Emergency>("/api/admin/emergency", { method: "PUT", json: { on, title: title.trim() || undefined, message: message.trim() || undefined } }),
+    onSuccess: (v, on) => {
+      qc.invalidateQueries({ queryKey: KEY });
+      toast.success(on === emergency.on ? "Emergency message updated" : v.on ? "Emergency mode is on" : "Emergency mode is off. Everyone can use Totalio again");
+      setConfirmOn(false);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const changed = emergency.on && (shownTitle !== emergency.title || shownMessage !== emergency.message);
+
+  return (
+    <Card className={cn("lg:col-span-2", emergency.on && "border-destructive/50 ring-1 ring-destructive/30")}>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2">
+            {emergency.on ? <Siren className="h-5 w-5 text-destructive" /> : <ShieldCheck className="h-5 w-5 text-success" />}
+            Emergency message
+          </CardTitle>
+          {emergency.on ? <Badge variant="destructive">On since {formatWhen(emergency.since)}</Badge> : <Badge variant="success">Off</Badge>}
+        </div>
+        <CardDescription>
+          For rare updates and maintenance. While it&apos;s on, every page except the landing page shows only this message with the Totalio logo, on the website and in the iPhone and Android apps.
+          Nobody can open another page or do anything: every save, edit and sign-in is refused. The admin area keeps working so you can turn it off. Entries the apps saved offline wait and are sent afterwards.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-4 rounded-xl border p-3.5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Turn on emergency mode</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Open pages switch to the message within a couple of minutes, or as soon as someone tries to do anything.</p>
+              </div>
+              <Switch checked={emergency.on} disabled={save.isPending} aria-label="Emergency mode" onCheckedChange={(on) => (on ? setConfirmOn(true) : save.mutate(false))} />
+            </div>
+            <Field label="Title" htmlFor="emergency-title-input" hint={`Leave empty for: “${DEFAULT_EMERGENCY_TITLE}”`}>
+              <Input id="emergency-title-input" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={DEFAULT_EMERGENCY_TITLE} />
+            </Field>
+            <Field label="Description" htmlFor="emergency-message-input" hint="What's happening and when you expect to be back. Leave empty for the default text.">
+              <Textarea id="emergency-message-input" rows={4} maxLength={600} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={DEFAULT_EMERGENCY_MESSAGE} />
+            </Field>
+            {changed && (
+              <Button size="sm" variant="outline" loading={save.isPending} onClick={() => save.mutate(true)}>
+                Update the message
+              </Button>
+            )}
+          </div>
+
+          {/* What people will see */}
+          <div className="flex flex-col">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+            <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border bg-muted/30 px-6 py-8 text-center">
+              <BrandLogo className="h-11 w-11" />
+              <BrandWordmark className="mt-2 text-lg" />
+              <p className="mt-6 text-balance text-lg font-semibold tracking-tight">{shownTitle}</p>
+              <p className="mt-2 whitespace-pre-line text-pretty text-sm leading-relaxed text-muted-foreground">{shownMessage}</p>
+            </div>
+          </div>
+        </div>
+      </CardContent>
+
+      <ConfirmDialog
+        open={confirmOn}
+        onOpenChange={setConfirmOn}
+        title="Turn on emergency mode?"
+        description={
+          <>
+            Everyone, on the website and in the apps, will see only this message until you turn it off. Nobody will be able to open a page, save, edit or sign in. The landing page stays open.
+            <span className="mt-2 block rounded-lg bg-muted px-3 py-2 text-foreground">
+              <span className="block font-medium">{shownTitle}</span>
+              <span className="mt-1 block whitespace-pre-line">{shownMessage}</span>
+            </span>
+          </>
+        }
+        confirmLabel="Turn on emergency mode"
+        loading={save.isPending}
+        onConfirm={() => save.mutate(true)}
+      />
+    </Card>
   );
 }
 

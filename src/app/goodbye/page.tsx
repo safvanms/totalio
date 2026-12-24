@@ -6,11 +6,18 @@ import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { SITE } from "@/lib/site";
 import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
+import { getEmergency } from "@/lib/server/site-controls";
+import { EmergencyScreen } from "@/components/shared/emergency-screen";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Account deleted", robots: { index: false } };
 
 /** Shown right after someone deletes their account (Settings → Danger zone). */
-export default function GoodbyePage() {
+export default async function GoodbyePage() {
+  // Emergency mode (admin › Site): only its message.
+  const emergency = await getEmergency();
+  if (emergency.on) return <EmergencyScreen title={emergency.title} message={emergency.message} />;
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden">
       <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-violet-500/15 blur-3xl" aria-hidden />

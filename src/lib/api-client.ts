@@ -1,3 +1,4 @@
+import { EMERGENCY_STATUS } from "./notices";
 import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retryStatus, wait } from "./retry-policy";
 
 /** Typed fetch wrapper for the app's own API. Throws ApiRequestError with the server's message. */
@@ -60,6 +61,11 @@ export async function api<T>(url: string, init: RequestInit & { json?: unknown; 
         window.location.assign("/login?reason=expired");
         return new Promise<T>(() => {}); // never settles; the page is navigating away
       }
+    }
+    // Emergency mode (admin › Site): the page swaps to its message.
+    if (res.status === EMERGENCY_STATUS && typeof window !== "undefined") {
+      const e = (data as { details?: { emergency?: unknown } } | null)?.details?.emergency;
+      if (e) window.dispatchEvent(new CustomEvent("totalio:emergency", { detail: e }));
     }
     // Plan ended: let the app swap to the payment screen.
     if (res.status === 402 && typeof window !== "undefined") window.dispatchEvent(new Event("totalio:billing"));

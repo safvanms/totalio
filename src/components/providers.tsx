@@ -7,6 +7,7 @@ import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/overlays";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
 import { ApiRequestError } from "@/lib/api-client";
+import { EmergencyGate } from "@/components/shared/emergency-screen";
 
 function ThemedToaster() {
   const { resolvedTheme } = useTheme();
@@ -39,7 +40,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <Suspense fallback={null}>
             <NavigationProgress />
           </Suspense>
-          {children}
+          <EmergencyGate>{children}</EmergencyGate>
           <ThemedToaster />
         </TooltipProvider>
       </QueryClientProvider>

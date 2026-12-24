@@ -46,6 +46,9 @@ export function route<C = unknown>(fn: Handler<C>): Handler<C> {
   return async (req, ctx) => {
     try {
       assertSameOrigin(req);
+      // Emergency mode (admin › Site) closes the API; loaded only here so http.ts stays light.
+      const { assertNoEmergency } = await import("./site-controls");
+      await assertNoEmergency(req);
       return await fn(req, ctx);
     } catch (e) {
       if (e instanceof HttpError) {
