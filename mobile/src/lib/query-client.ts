@@ -1,10 +1,11 @@
 import { AppState, Platform } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
-import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
+import { focusManager, MutationCache, onlineManager, QueryClient } from "@tanstack/react-query";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { ApiRequestError } from "./api";
 import { APP_VERSION } from "./config";
 import { kv, KEYS } from "./storage";
+import { useVaultStore } from "@/stores/vault-store";
 
 /*
  * React Query, as on the website, plus what a phone needs:
@@ -25,6 +26,13 @@ focusManager.setEventListener((handleFocus) => {
 });
 
 export const queryClient = new QueryClient({
+  // Encrypted accounts: after any save the decrypted copy is out of date (marked only;
+  // the lists refetch it). Runs before each mutation's own onSuccess, as on the website.
+  mutationCache: new MutationCache({
+    onSuccess: () => {
+      if (useVaultStore.getState().mode === "encrypted") void queryClient.invalidateQueries({ queryKey: ["vault-data"], refetchType: "none" });
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -37,6 +45,9 @@ export const queryClient = new QueryClient({
   },
 });
 
+/** Holds nothing private: safe to keep on disk for an encrypted account. */
+const KEEP_WHEN_ENCRYPTED = ["vault-status", "billing", "settings", "mobile-config"];
+
 export const persister = createSyncStoragePersister({
   key: KEYS.queryCache,
   storage: { getItem: kv.get, setItem: kv.set, removeItem: kv.remove },
@@ -48,9 +59,12 @@ export const persistOptions = {
   maxAge: 7 * 24 * 3_600_000,
   buster: APP_VERSION,
   dehydrateOptions: {
-    // Only data that loaded fine, and never one-off lookups.
+    // Only data that loaded fine, and never one-off lookups. An end-to-end encrypted
+    // account's decrypted data stays in memory only: just its (locked) status is kept.
     shouldDehydrateQuery: (q: { state: { status: string }; queryKey: readonly unknown[] }) =>
-      q.state.status === "success" && !["auth-methods", "reset-token"].includes(String(q.queryKey[0])),
+      q.state.status === "success" &&
+      !["auth-methods", "reset-token", "vault-data"].includes(String(q.queryKey[0])) &&
+      (useVaultStore.getState().mode !== "encrypted" || KEEP_WHEN_ENCRYPTED.includes(String(q.queryKey[0]))),
   },
 };
 

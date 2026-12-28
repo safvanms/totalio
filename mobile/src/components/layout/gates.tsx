@@ -49,15 +49,16 @@ export function UpdateRequired() {
 }
 
 /**
- * Totalio Business end-to-end encryption: the data is decrypted with a key that only
- * lives in the person's browser, so the app can't read it. Open the account on the website.
+ * Totalio Business end-to-end encryption, the cases the app leaves to the website:
+ * the account moved to the General plan (the website turns the data back into
+ * normal form once), or it's opened from the admin area.
  */
-export function VaultNotice() {
+export function VaultNotice({ downgrade }: { downgrade?: boolean }) {
   const signOut = useAuth((s) => s.signOut);
   return (
     <Gate
       icon={ShieldCheck}
-      title="This account is end-to-end encrypted"
+      title={downgrade ? "Finish on the website" : "This account is end-to-end encrypted"}
       actions={
         <>
           <Button size="lg" className="w-full" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/dashboard`).catch(() => {})}>
@@ -69,7 +70,9 @@ export function VaultNotice() {
         </>
       }
     >
-      Your data is locked with a key that stays in your browser, so the mobile app can't open it yet. Use Totalio on the web for this account.
+      {downgrade
+        ? "Your account is on the General plan now, which doesn't use end-to-end encryption. Open Totalio on the website once and unlock it: your data is turned back into normal form, then the app opens it as usual."
+        : "Only the account owner's passphrase unlocks this data."}
     </Gate>
   );
 }

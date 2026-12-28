@@ -1,3 +1,4 @@
+import { useVaultStore } from "@/stores/vault-store";
 import * as React from "react";
 import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
@@ -31,8 +32,8 @@ export async function cancelEmiReminders() {
 async function run(given?: Emi[]) {
   const emis = given ?? queryClient.getQueryData<Emi[]>(["emis"]);
   const vault = queryClient.getQueryData<{ state?: string }>(["vault-status"]);
-  // Encrypted accounts are opened on the website only: their names and amounts can't be read here.
-  if (vault?.state === "encrypted" || !getNotificationPrefs().emi) return cancelEmiReminders();
+  // Encrypted accounts: names and amounts can only be read while unlocked on this phone.
+  if ((vault?.state === "encrypted" && !useVaultStore.getState().key) || !getNotificationPrefs().emi) return cancelEmiReminders();
   // Nothing loaded yet: keep what was scheduled last time.
   if (!emis) return;
   if (!(await permissionGranted(false).catch(() => false))) return cancelEmiReminders();

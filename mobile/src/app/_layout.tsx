@@ -1,3 +1,4 @@
+import "~/lib/crypto-polyfill"; // Web Crypto for end-to-end encrypted accounts (before anything that encrypts)
 import "../global.css";
 import "~/lib/sync"; // defines the background sync task (must run at startup)
 import * as React from "react";
@@ -35,6 +36,7 @@ import { LockOverlay } from "~/components/layout/lock-screen";
 import { LaunchAnimation } from "~/components/layout/launch-animation";
 import { EmergencyGate } from "~/components/layout/emergency-screen";
 import { WelcomeLoader } from "~/components/layout/welcome-loader";
+import { endVaultSession } from "~/lib/vault";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 applyThemePreference();
@@ -48,6 +50,7 @@ onSignOut(async () => {
   queryClient.clear();
   persister.removeClient();
   useLock.setState({ locked: false });
+  await endVaultSession();
 });
 
 export default function RootLayout() {

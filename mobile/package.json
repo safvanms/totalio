@@ -56,6 +56,9 @@
     "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-gifted-charts": "^1.4.83",
+    "react-native-nitro-modules": "^0.37.2",
+    "react-native-quick-base64": "^3.0.3",
+    "react-native-quick-crypto": "^1.1.12",
     "react-native-razorpay": "^3.0.0",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
@@ -110,6 +113,7 @@
     ],
     "moduleNameMapper": {
       "^~/(.*)$": "<rootDir>/src/$1",
+      "^@/lib/api-client$": "<rootDir>/src/lib/api.ts",
       "^@/(.*)$": "<rootDir>/../src/$1",
       "^lucide-react$": "<rootDir>/node_modules/lucide-react-native"
     },

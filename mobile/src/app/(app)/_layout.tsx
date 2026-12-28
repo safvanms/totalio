@@ -1,5 +1,5 @@
 import * as React from "react";
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Stack } from "expo-router";
 import { useAuth } from "~/stores/auth-store";
 import { useLocked, usePlan, useBillingEvents, useVaultStatus } from "~/hooks/use-billing";
@@ -12,10 +12,14 @@ import { GlobalDialogs } from "~/components/layout/global-dialogs";
 import { UpdateRequired, VaultNotice } from "~/components/layout/gates";
 import { Paywall } from "~/features/billing/paywall";
 import { useEmiReminderSync } from "~/features/emis/emi-notifications";
+import { VaultUnlockScreen } from "~/features/vault/unlock-screen";
+import { startVaultSession } from "~/lib/vault";
+import { useVaultStore } from "@/stores/vault-store";
 
 /**
  * The signed-in app (the website's (app) layout + AppShell): plan lock → payment
- * screen; end-to-end encrypted account → open it on the website; otherwise the
+ * screen; end-to-end encrypted account → its passphrase unlocks it (same keys as
+ * the website and every other device); otherwise the
  * tabs and pages, with the dialogs that can open from anywhere.
  */
 export default function AppLayout() {
@@ -24,9 +28,19 @@ export default function AppLayout() {
   const locked = useLocked();
   const vault = useVaultStatus();
   const config = useMobileConfig();
+  const vaultUser = useVaultStore((s) => s.userId);
+  const vaultKey = useVaultStore((s) => s.key);
+  const restoring = useVaultStore((s) => s.restoring);
   useBillingEvents();
-  // EMI & bill reminders on this phone (not for encrypted accounts, which open on the website).
-  useEmiReminderSync(!!user && !user.viaAdmin && !!vault.data && vault.data.state !== "encrypted");
+  const encrypted = vault.data?.state === "encrypted";
+  // The store knows this account's encryption before any data query runs (they decrypt when it's on).
+  const vaultLoaded = !!user && vaultUser === user.id && !restoring;
+  const vaultReady = !!vault.data && vaultLoaded && (!encrypted || !!vaultKey);
+  React.useEffect(() => {
+    if (user && vault.data) void startVaultSession(user.id, vault.data);
+  }, [user?.id, vault.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // EMI & bill reminders on this phone (encrypted accounts: once unlocked).
+  useEmiReminderSync(!!user && !user.viaAdmin && vaultReady);
 
   React.useEffect(() => {
     if (!user || user.viaAdmin) return;
@@ -37,7 +51,20 @@ export default function AppLayout() {
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (config.data?.minVersion && versionBelow(APP_VERSION, config.data.minVersion)) return <UpdateRequired />;
-  if (vault.data?.state === "encrypted") return <VaultNotice />;
+  if (encrypted) {
+    if (user?.viaAdmin || vault.data?.downgrade) return <VaultNotice downgrade={vault.data?.downgrade} />;
+    if (!vaultLoaded) {
+      return (
+        <View className="flex-1 items-center justify-center bg-background">
+          <ActivityIndicator />
+        </View>
+      );
+    }
+    if (!vaultKey) return <VaultUnlockScreen />;
+  } else if (vault.data && !vaultLoaded) {
+    // Plain account: the store learns that in the same render pass.
+    return <View className="flex-1 bg-background" />;
+  }
   if (locked && plan) {
     return (
       <View className="flex-1 bg-background">

@@ -1,3 +1,4 @@
+import type { VaultStatusDto } from "@/stores/vault-store";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "~/lib/api";
@@ -46,13 +47,7 @@ export function useLocked(): boolean {
   return !!plan && plan.state === "locked" && !user?.viaAdmin;
 }
 
-export interface VaultStatusLite {
-  state: "off" | "setup" | "encrypted";
-  pending: number;
-  downgrade: boolean;
-}
-
-/** Totalio Business end-to-end encryption: the app can't decrypt, so encrypted accounts are opened on the website. */
+/** Totalio Business end-to-end encryption: the account's status and its locked keys (opened with the passphrase, see lib/vault.ts). */
 export function useVaultStatus() {
-  return useQuery({ queryKey: ["vault-status"], queryFn: () => api<VaultStatusLite>("/api/vault"), staleTime: 10 * 60_000 });
+  return useQuery({ queryKey: ["vault-status"], queryFn: () => api<VaultStatusDto>("/api/vault"), staleTime: 10 * 60_000 });
 }

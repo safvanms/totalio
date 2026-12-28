@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { api, errorMessage, qs } from "~/lib/api";
+import { api, ApiRequestError, errorMessage, qs } from "~/lib/api";
 import { toast } from "~/components/ui/toast";
 import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue, takeQueuedAfterFailure } from "~/lib/outbox";
 import { isOnline } from "~/lib/query-client";
@@ -10,6 +10,11 @@ import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expe
 import { normalizeSource } from "@/lib/sources";
 import { roundMoney } from "@/lib/money";
 import type { TaxInvoice, TaxInvoiceInput } from "@/lib/tax-invoice";
+import { requireKey, vaultOn } from "@/stores/vault-store";
+import { loadPlainData, VAULT_DATA_KEY } from "~/lib/vault";
+import * as local from "@/lib/vault/local";
+import * as sealed from "@/lib/vault/ops";
+import { importIntoVault } from "@/lib/vault/import";
 
 /*
  * The website's data hooks (src/hooks/use-data.ts), against the same API, with
@@ -17,9 +22,19 @@ import type { TaxInvoice, TaxInvoiceInput } from "@/lib/tax-invoice";
  * to expenses, money, borrow/lend and budgets also work offline: they're queued
  * (lib/outbox.ts) and shown at once with a temporary id, then sent when online.
  *
- * End-to-end encrypted accounts (Totalio Business vault) are opened on the
- * website; the app shows a notice instead (components/shared/vault-notice).
+ * End-to-end encrypted accounts (Totalio Business), as on the website: every
+ * query is answered from the decrypted rows (fetched once and shared, kept in
+ * memory only), and every write is sealed on the phone first (src/lib/vault/ops.ts)
+ * and needs a connection. Same keys as the website, so the data is the same on
+ * every device once unlocked with the passphrase (lib/vault.ts).
  */
+
+const plainData = (qc: QueryClient) => qc.fetchQuery({ queryKey: VAULT_DATA_KEY, queryFn: loadPlainData, staleTime: 2_000 });
+
+/** Encrypted writes are sealed here and need the server's answer straight away (no offline queue). */
+function sealedOnline() {
+  if (!isOnline()) throw new Error("You are offline. Connect to the internet to save changes to your encrypted data.");
+}
 
 const toPoint = (e: Expense): ExpensePoint => ({
   id: e.id,
@@ -135,17 +150,33 @@ export const keys = {
 /* Queries ------------------------------------------------------------- */
 
 export function useCategories() {
-  return useQuery({ queryKey: keys.categories, queryFn: () => api<Category[]>("/api/categories") });
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.categories,
+    queryFn: async () => (vaultOn() ? local.categoriesWithTotals(await plainData(qc)) : api<Category[]>("/api/categories")),
+  });
 }
 
 export function useCategory(id: string | null) {
-  return useQuery({ queryKey: keys.category(id ?? ""), queryFn: () => api<Category>(`/api/categories/${id}`), enabled: !!id });
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.category(id ?? ""),
+    queryFn: async () => {
+      if (!vaultOn()) return api<Category>(`/api/categories/${id}`);
+      const c = local.categoriesWithTotals(await plainData(qc)).find((x) => x.id === id);
+      if (!c) throw new ApiRequestError(404, "Category not found");
+      return c;
+    },
+    enabled: !!id,
+  });
 }
 
 export function useExpensePoints(range: DateRange, opts: { enabled?: boolean } = {}) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: keys.points(range),
-    queryFn: () => api<ExpensePoint[]>(`/api/data${qs({ from: range.from, to: range.to })}`),
+    queryFn: async () =>
+      vaultOn() ? local.expensePoints(await plainData(qc), range) : api<ExpensePoint[]>(`/api/data${qs({ from: range.from, to: range.to })}`),
     placeholderData: keepPreviousData,
     enabled: opts.enabled ?? true,
   });
@@ -180,14 +211,24 @@ export function expenseQueryString(q: ExpenseQuery) {
 }
 
 export function useExpenses(q: ExpenseQuery) {
-  return useQuery({ queryKey: keys.expenses(q), queryFn: () => api<Paginated<Expense>>(`/api/expenses${expenseQueryString(q)}`), placeholderData: keepPreviousData });
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.expenses(q),
+    queryFn: async () => (vaultOn() ? local.listExpenses(await plainData(qc), q) : api<Paginated<Expense>>(`/api/expenses${expenseQueryString(q)}`)),
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useExpense(id: string | null) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: keys.expense(id ?? ""),
-    queryFn: () => api<Expense>(`/api/expenses/${id}`),
+    queryFn: async () => {
+      if (!vaultOn()) return api<Expense>(`/api/expenses/${id}`);
+      const e = (await plainData(qc)).expenses.find((x) => x.id === id);
+      if (!e) throw new ApiRequestError(404, "Expense not found");
+      return e;
+    },
     enabled: !!id && !isLocalId(id),
     // A row still waiting to sync: show what the lists hold.
     initialData: () => {
@@ -229,7 +270,11 @@ export function useCreateCategory() {
   const invalidate = useInvalidateAll();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CategoryInput) => api<Category>("/api/categories", { method: "POST", json: input }),
+    mutationFn: async (input: CategoryInput) => {
+      if (!vaultOn()) return api<Category>("/api/categories", { method: "POST", json: input });
+      sealedOnline();
+      return sealed.createCategory(await plainData(qc), input);
+    },
     onSuccess: (c) => {
       patchCategory(qc, c);
       toast.success(`Category "${c.name}" created`);
@@ -242,7 +287,11 @@ export function useUpdateCategory() {
   const invalidate = useInvalidateAll();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Partial<CategoryInput> }) => api<Category>(`/api/categories/${id}`, { method: "PATCH", json: input }),
+    mutationFn: async ({ id, input }: { id: string; input: Partial<CategoryInput> }) => {
+      if (!vaultOn()) return api<Category>(`/api/categories/${id}`, { method: "PATCH", json: input });
+      sealedOnline();
+      return sealed.updateCategory(await plainData(qc), id, input);
+    },
     onSuccess: (c) => {
       patchCategory(qc, c);
       toast.success(`Category "${c.name}" saved`);
@@ -267,8 +316,12 @@ export function useCreateExpenses() {
   const invalidate = useInvalidateAll();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (rows: ExpenseInput[]) =>
-      sendOrQueue<Expense[]>(
+    mutationFn: async (rows: ExpenseInput[]) => {
+      if (vaultOn()) {
+        sealedOnline();
+        return sealed.createExpenses(rows);
+      }
+      return sendOrQueue<Expense[]>(
         {
           method: "POST",
           path: "/api/expenses",
@@ -276,7 +329,8 @@ export function useCreateExpenses() {
           label: rows.length === 1 ? `Add "${rows[0].particular}"` : `Add ${rows.length} expenses`,
         },
         () => rows.map((r) => localExpense(r)),
-      ),
+      );
+    },
     onSuccess: (rows) => {
       patchPoints(qc, rows);
       if (rows.some((r) => isLocalId(r.id))) prependToLists(qc, rows);
@@ -290,11 +344,16 @@ export function useUpdateExpense() {
   const invalidate = useInvalidateAll();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Partial<ExpenseInput> }) =>
-      sendOrQueue<Expense>(
+    mutationFn: async ({ id, input }: { id: string; input: Partial<ExpenseInput> }) => {
+      if (vaultOn()) {
+        sealedOnline();
+        return sealed.updateExpense(await plainData(qc), id, input);
+      }
+      return sendOrQueue<Expense>(
         { method: "PATCH", path: `/api/expenses/${id}`, json: input, label: `Edit "${input.particular ?? "expense"}"` },
         () => localExpense(input as ExpenseInput, id, qc.getQueryData<Expense>(keys.expense(id))),
-      ),
+      );
+    },
     onSuccess: (saved) => {
       patchPoints(qc, [saved]);
       toast.success("Expense updated", { description: offlineNote() });
@@ -353,8 +412,13 @@ export type DataActionResult = {
 export function useDataAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { action: "restore" | "merge"; backup: unknown } | { action: "sample" } | { action: "clear" }) =>
-      api<DataActionResult>("/api/backup", { method: "POST", json: body, timeoutMs: 90_000 }),
+    mutationFn: async (body: { action: "restore" | "merge"; backup: unknown } | { action: "sample" } | { action: "clear" }): Promise<DataActionResult> => {
+      if (!vaultOn() || body.action === "clear") return api<DataActionResult>("/api/backup", { method: "POST", json: body, timeoutMs: 90_000 });
+      // Encrypted: the file is matched and sealed on the phone.
+      if (body.action === "sample") throw new Error("Sample data isn't available on end-to-end encrypted accounts.");
+      sealedOnline();
+      return importIntoVault(requireKey(), body.backup as Backup, body.action === "restore" ? "replace" : "merge", await plainData(qc));
+    },
     onSuccess: () => void qc.invalidateQueries(),
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -363,7 +427,8 @@ export function useDataAction() {
 /* Borrowing & lending ------------------------------------------------- */
 
 export function useLoans() {
-  return useQuery({ queryKey: keys.loans, queryFn: () => api<LoanEntry[]>("/api/loans") });
+  const qc = useQueryClient();
+  return useQuery({ queryKey: keys.loans, queryFn: async () => (vaultOn() ? local.sortLoans(await plainData(qc)) : api<LoanEntry[]>("/api/loans")) });
 }
 
 function localLoan(input: LoanInput, id = newLocalId()): LoanEntry {
@@ -389,8 +454,12 @@ function localLoan(input: LoanInput, id = newLocalId()): LoanEntry {
 export function useSaveLoan() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...input }: LoanInput & { id?: string }) =>
-      sendOrQueue<LoanEntry>(
+    mutationFn: async ({ id, ...input }: LoanInput & { id?: string }) => {
+      if (vaultOn()) {
+        sealedOnline();
+        return sealed.saveLoan({ id, ...input });
+      }
+      return sendOrQueue<LoanEntry>(
         id
           ? { method: "PATCH", path: `/api/loans/${id}`, json: input, label: `Edit entry for ${input.person}` }
           : { method: "POST", path: "/api/loans", json: input, label: `${input.type === "LENT" ? "Lent to" : "Borrowed from"} ${input.person}` },
@@ -399,7 +468,8 @@ export function useSaveLoan() {
           qc.setQueryData<LoanEntry[]>(keys.loans, (list) => (list ? [row, ...list.filter((l) => l.id !== row.id)] : [row]));
           return row;
         },
-      ),
+      );
+    },
     onSuccess: () => void (isOnline() && qc.invalidateQueries({ queryKey: keys.loans })),
   });
 }
@@ -420,14 +490,19 @@ export function useDeleteLoan() {
 /* Budgets ------------------------------------------------------------- */
 
 export function useBudgets() {
-  return useQuery({ queryKey: keys.budgets, queryFn: () => api<Budget[]>("/api/budgets") });
+  const qc = useQueryClient();
+  return useQuery({ queryKey: keys.budgets, queryFn: async () => (vaultOn() ? (await plainData(qc)).budgets : api<Budget[]>("/api/budgets")) });
 }
 
 export function useSaveBudget() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...input }: BudgetInput & { id?: string }) =>
-      sendOrQueue<Budget>(
+    mutationFn: async ({ id, ...input }: BudgetInput & { id?: string }) => {
+      if (vaultOn()) {
+        sealedOnline();
+        return sealed.saveBudget({ id, ...input });
+      }
+      return sendOrQueue<Budget>(
         id ? { method: "PATCH", path: `/api/budgets/${id}`, json: input, label: "Edit a budget" } : { method: "POST", path: "/api/budgets", json: input, label: "Set a budget" },
         () => {
           const now = new Date().toISOString();
@@ -443,7 +518,8 @@ export function useSaveBudget() {
             updatedAt: now,
           };
         },
-      ),
+      );
+    },
     onSuccess: (saved) => {
       qc.setQueryData<Budget[]>(keys.budgets, (list) => (list ? [...list.filter((b) => b.id !== saved.id), saved] : list));
       if (isOnline()) void qc.invalidateQueries({ queryKey: keys.budgets });
@@ -466,14 +542,19 @@ export function useDeleteBudget() {
 /* Cash in hand ------------------------------------------------------- */
 
 export function useCash() {
-  return useQuery({ queryKey: keys.cash, queryFn: () => api<CashEntry[]>("/api/cash") });
+  const qc = useQueryClient();
+  return useQuery({ queryKey: keys.cash, queryFn: async () => (vaultOn() ? local.sortCash(await plainData(qc)) : api<CashEntry[]>("/api/cash")) });
 }
 
 export function useSaveCash() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...input }: CashInput & { id?: string }) =>
-      sendOrQueue<CashEntry>(
+    mutationFn: async ({ id, ...input }: CashInput & { id?: string }) => {
+      if (vaultOn()) {
+        sealedOnline();
+        return sealed.saveCash({ id, ...input });
+      }
+      return sendOrQueue<CashEntry>(
         id ? { method: "PATCH", path: `/api/cash/${id}`, json: input, label: `Edit "${input.title}"` } : { method: "POST", path: "/api/cash", json: input, label: `Add money "${input.title}"` },
         () => {
           const now = new Date().toISOString();
@@ -493,7 +574,8 @@ export function useSaveCash() {
           qc.setQueryData<CashEntry[]>(keys.cash, (list) => (list ? [row, ...list.filter((c) => c.id !== row.id)] : [row]));
           return row;
         },
-      ),
+      );
+    },
     onSuccess: () => {
       if (isOnline()) void Promise.all([qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]);
     },
@@ -504,8 +586,9 @@ export function useSaveCash() {
 export function useChangeBank() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: BankChangeInput) => {
+    mutationFn: async (input: BankChangeInput) => {
       if (!isOnline()) throw new Error("You are offline. Connect to the internet to rename or delete a bank.");
+      if (vaultOn()) return sealed.changeBank(await plainData(qc), input);
       return api<{ cash: number; expenses: number; deleted: number }>("/api/cash/bank", { method: "POST", json: input });
     },
     // Expenses change too (their source), so everything that shows them is refreshed.
@@ -542,7 +625,8 @@ function useInvalidateMoney() {
 }
 
 export function useEmis(opts: { enabled?: boolean } = {}) {
-  return useQuery({ queryKey: keys.emis, queryFn: () => api<Emi[]>("/api/emis"), enabled: opts.enabled ?? true });
+  const qc = useQueryClient();
+  return useQuery({ queryKey: keys.emis, queryFn: async () => (vaultOn() ? (await plainData(qc)).emis : api<Emi[]>("/api/emis")), enabled: opts.enabled ?? true });
 }
 
 /** Puts a saved EMI into the cached list straight away; the refresh confirms it. */
@@ -578,11 +662,16 @@ function localEmi(input: EmiInput, id: string, base?: Emi): Emi {
 export function useSaveEmi() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...input }: EmiInput & { id?: string }) =>
-      sendOrQueue<Emi>(
+    mutationFn: async ({ id, ...input }: EmiInput & { id?: string }) => {
+      if (vaultOn()) {
+        sealedOnline();
+        return sealed.saveEmi({ id, ...input });
+      }
+      return sendOrQueue<Emi>(
         id ? { method: "PATCH", path: `/api/emis/${id}`, json: input, label: `Edit "${input.name}"` } : { method: "POST", path: "/api/emis", json: input, label: `Add "${input.name}"` },
         () => localEmi(input, id ?? newLocalId(), id ? qc.getQueryData<Emi[]>(keys.emis)?.find((e) => e.id === id) : undefined),
-      ),
+      );
+    },
     onSuccess: (saved) => {
       patchEmi(qc, saved);
       if (isOnline()) void qc.invalidateQueries({ queryKey: keys.emis });
@@ -610,6 +699,7 @@ export function usePayEmi() {
     mutationFn: async ({ emi, input }: { emi: Emi; input: EmiPayInput }) => {
       needOnline("mark it paid");
       if (isLocalId(emi.id)) throw new Error(`"${emi.name}" is still waiting to sync. Try again in a moment.`);
+      if (vaultOn()) return sealed.payEmi(emi, input);
       return api<Emi>(`/api/emis/${emi.id}/pay`, { method: "POST", json: input });
     },
     onSuccess: (saved, { input }) => {
@@ -625,7 +715,9 @@ export function useUnpayEmi() {
   return useMutation({
     mutationFn: async ({ emi, month, removeExpense }: { emi: Emi; month: string; removeExpense: boolean }) => {
       needOnline("undo the payment");
-      return api<Emi>(`/api/emis/${emi.id}/pay${qs({ month, expense: removeExpense ? "1" : undefined })}`, { method: "DELETE" });
+      const saved = await api<Emi>(`/api/emis/${emi.id}/pay${qs({ month, expense: removeExpense ? "1" : undefined })}`, { method: "DELETE" });
+      // Encrypted: the server answers with placeholders; the readable fields are the ones already shown.
+      return vaultOn() ? { ...saved, name: emi.name, amount: emi.amount, note: emi.note, sourceType: emi.sourceType, bankName: emi.bankName } : saved;
     },
     onSuccess: (saved, { removeExpense }) => {
       patchEmi(qc, saved);
@@ -657,7 +749,8 @@ export function useTakeInvoiceNumber() {
 
 /** Only fetch for Business accounts (the server refuses the others). */
 export function useParties(opts: { enabled?: boolean } = {}) {
-  return useQuery({ queryKey: keys.parties, queryFn: () => api<Party[]>("/api/parties"), enabled: opts.enabled ?? true });
+  const qc = useQueryClient();
+  return useQuery({ queryKey: keys.parties, queryFn: async () => (vaultOn() ? (await plainData(qc)).parties : api<Party[]>("/api/parties")), enabled: opts.enabled ?? true });
 }
 
 function patchParty(qc: QueryClient, saved: Party) {
@@ -667,8 +760,15 @@ function patchParty(qc: QueryClient, saved: Party) {
 export function useSaveParty() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...input }: PartyInput & { id?: string }) =>
-      sendOrQueue<Party>(
+    mutationFn: async ({ id, ...input }: PartyInput & { id?: string }) => {
+      if (vaultOn()) {
+        sealedOnline();
+        const saved = await sealed.saveParty({ id, ...input });
+        // Encrypted saves come back without the (sealed) entries: keep the ones already shown.
+        const old = qc.getQueryData<Party[]>(keys.parties)?.find((p) => p.id === saved.id);
+        return old ? { ...saved, entries: old.entries } : saved;
+      }
+      return sendOrQueue<Party>(
         id ? { method: "PATCH", path: `/api/parties/${id}`, json: input, label: `Edit ${input.name}` } : { method: "POST", path: "/api/parties", json: input, label: `Add ${input.name}` },
         () => {
           const v = partyInputSchema.parse(input);
@@ -676,7 +776,8 @@ export function useSaveParty() {
           const now = new Date().toISOString();
           return { id: id ?? newLocalId(), book: v.book, name: v.name, phone: v.phone, note: v.note ?? null, entries: old?.entries ?? [], createdAt: old?.createdAt ?? now, updatedAt: now };
         },
-      ),
+      );
+    },
     onSuccess: (saved) => {
       patchParty(qc, saved);
       if (isOnline()) void qc.invalidateQueries({ queryKey: keys.parties });
@@ -704,6 +805,7 @@ export function useAddPartyEntry() {
     mutationFn: async ({ party, input }: { party: Party; input: PartyEntryInput }): Promise<string> => {
       needOnline("write this down");
       if (isLocalId(party.id)) throw new Error(`${party.name} is still waiting to sync. Try again once you're online.`);
+      if (vaultOn()) return sealed.addPartyEntry(await plainData(qc), party, input);
       const saved = await api<Party>(`/api/parties/${party.id}/entries`, { method: "POST", json: input });
       patchParty(qc, saved);
       const had = new Set(party.entries.map((e) => e.id));
@@ -722,7 +824,8 @@ export function useDeletePartyEntry() {
     mutationFn: async ({ id, keepLinked }: { id: string; keepLinked?: boolean }) => {
       needOnline("delete this line");
       const saved = await api<Party>(`/api/party-entries/${id}${keepLinked ? "?keep=1" : ""}`, { method: "DELETE" });
-      return { id, saved };
+      // Encrypted: the server's copy holds placeholders, so only the line is taken out of what's shown.
+      return { id, saved: vaultOn() ? null : saved };
     },
     onSuccess: ({ id, saved }) => {
       qc.setQueryData<Party[]>(keys.parties, (list) => list?.map((p) => (p.id === saved?.id ? saved : { ...p, entries: p.entries.filter((e) => e.id !== id) })));
@@ -734,15 +837,30 @@ export function useDeletePartyEntry() {
 
 /* Exports ------------------------------------------------------------- */
 
-export const fetchBackup = () => api<Backup>("/api/backup", { timeoutMs: 90_000 });
-export const fetchExpenseRows = (q: ExpenseQuery) => api<Expense[]>(`/api/expenses/export${expenseQueryString(q)}`, { timeoutMs: 90_000 });
+/** Everything, as a re-importable backup. Encrypted accounts build it from the decrypted data. */
+export async function fetchBackup(): Promise<Backup> {
+  if (!vaultOn()) return api<Backup>("/api/backup", { timeoutMs: 90_000 });
+  const [data, settings] = await Promise.all([loadPlainData(), api<Settings>("/api/settings")]);
+  return local.buildBackup(data, settings);
+}
+
+/** Every expense matching the filters (no pages), for CSV/Excel/PDF exports. */
+export async function fetchExpenseRows(q: ExpenseQuery): Promise<Expense[]> {
+  if (!vaultOn()) return api<Expense[]>(`/api/expenses/export${expenseQueryString(q)}`, { timeoutMs: 90_000 });
+  return local.exportExpenses(await loadPlainData(), q);
+}
 
 /* Savings (every plan) ------------------------------------------------- */
 
 /* Tax invoices (Totalio Business): made online only, since the number comes from the server. */
 
 export function useInvoices(opts: { enabled?: boolean } = {}) {
-  return useQuery({ queryKey: keys.invoices, queryFn: () => api<TaxInvoice[]>("/api/invoices"), enabled: opts.enabled ?? true });
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.invoices,
+    queryFn: async () => (vaultOn() ? [...(await plainData(qc)).invoices].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : api<TaxInvoice[]>("/api/invoices")),
+    enabled: opts.enabled ?? true,
+  });
 }
 
 export function useCreateInvoice() {
@@ -750,7 +868,7 @@ export function useCreateInvoice() {
   return useMutation({
     mutationFn: (input: TaxInvoiceInput) => {
       needOnline("make an invoice");
-      return api<TaxInvoice>("/api/invoices", { method: "POST", json: input });
+      return vaultOn() ? sealed.createInvoice(input) : api<TaxInvoice>("/api/invoices", { method: "POST", json: input });
     },
     onSuccess: (saved) => {
       qc.setQueryData<TaxInvoice[]>(keys.invoices, (list) => (list ? [saved, ...list.filter((i) => i.id !== saved.id)] : [saved]));
@@ -765,7 +883,7 @@ export function useUpdateInvoice() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: TaxInvoiceInput }) => {
       needOnline("change this invoice");
-      return api<TaxInvoice>(`/api/invoices/${id}`, { method: "PATCH", json: input });
+      return vaultOn() ? sealed.updateInvoice(id, input) : api<TaxInvoice>(`/api/invoices/${id}`, { method: "PATCH", json: input });
     },
     onSuccess: (saved) => {
       qc.setQueryData<TaxInvoice[]>(keys.invoices, (list) => list?.map((i) => (i.id === saved.id ? saved : i)));
@@ -791,7 +909,8 @@ export function useDeleteInvoice() {
 }
 
 export function useSavings() {
-  return useQuery({ queryKey: keys.savings, queryFn: () => api<Saving[]>("/api/savings") });
+  const qc = useQueryClient();
+  return useQuery({ queryKey: keys.savings, queryFn: async () => (vaultOn() ? (await plainData(qc)).savings : api<Saving[]>("/api/savings")) });
 }
 
 export function useSaveSaving() {
@@ -799,6 +918,7 @@ export function useSaveSaving() {
   return useMutation({
     mutationFn: ({ id, ...input }: SavingInput & { id?: string }) => {
       needOnline("save this");
+      if (vaultOn()) return sealed.saveSaving({ id, ...input });
       return id ? api<Saving>(`/api/savings/${id}`, { method: "PATCH", json: input }) : api<Saving>("/api/savings", { method: "POST", json: input });
     },
     onSuccess: (saved) => {
@@ -829,8 +949,9 @@ export function useDeleteSaving() {
 export function useMoveSaving() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ saving, input }: { saving: Saving; input: SavingMoveInput }) => {
+    mutationFn: async ({ saving, input }: { saving: Saving; input: SavingMoveInput }) => {
       needOnline("move money");
+      if (vaultOn()) return sealed.moveSaving(await plainData(qc), saving, input, qc.getQueryData<Settings>(keys.settings)?.currency ?? "INR");
       return api<CashEntry>(`/api/savings/${saving.id}/move`, { method: "POST", json: input });
     },
     onSuccess: (row) => {
@@ -844,8 +965,9 @@ export function useMoveSaving() {
 export function useImportSavingsCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ saving, categoryId }: { saving: Saving; categoryId: string }) => {
+    mutationFn: async ({ saving, categoryId }: { saving: Saving; categoryId: string }) => {
       needOnline("move these entries");
+      if (vaultOn()) return sealed.importSavingsCategory(await plainData(qc), saving, categoryId);
       return api<{ moved: number }>(`/api/savings/${saving.id}/import`, { method: "POST", json: { categoryId } });
     },
     // Expenses, categories, budgets and money all change.
