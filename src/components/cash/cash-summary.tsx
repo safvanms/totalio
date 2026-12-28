@@ -515,7 +515,7 @@ export function CashAmountCard({
       {loading ? (
         <Skeleton className="mx-auto mt-2 h-10 w-44" />
       ) : p ? (
-        <span className={cn("tabular mt-1 block truncate text-[34px] font-bold leading-tight tracking-tight text-emerald-800 sm:text-[42px] dark:text-emerald-400", p.cashInHand < 0 && "text-destructive dark:text-destructive")}>
+        <span className={cn("tabular mt-1 block whitespace-nowrap bg-transparent text-[34px] font-bold leading-tight tracking-tight text-emerald-800 sm:text-[42px] dark:text-emerald-400", p.cashInHand < 0 && "text-destructive dark:text-destructive")}>
           <CountUp value={p.cashInHand} format={(n) => money(n)} />
         </span>
       ) : (
