@@ -26,7 +26,7 @@ import { cn } from "~/lib/utils";
 import { useAuth, useUser } from "~/stores/auth-store";
 
 const ICONS: Record<MoreIcon, LucideIcon> = {
-  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, invoices: ReceiptIndianRupee, incomeExpense: ArrowLeftRight, builder: Sigma,
+  reports: BarChart3, budgets: PiggyBank, emis: CalendarClock, savings: Coins, creditBook: BookUser, invoices: ReceiptIndianRupee, bills: FileText, incomeExpense: ArrowLeftRight, builder: Sigma,
   contact: LifeBuoy, guide: BookOpen, feedback: Mail,
   share: Share2, pricing: Tag, shield: ShieldCheck, privacy: Lock, terms: FileText, refund: ReceiptText, delivery: Truck, cookie: Cookie, rules: Scale,
   settings: Settings, exitDemo: FlaskConical, signOut: LogOut,

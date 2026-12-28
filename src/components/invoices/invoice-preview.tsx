@@ -58,7 +58,7 @@ export function InvoicePreviewDialog({ page, onClose, download = false }: { page
             ) : pdf ? (
               pdf.images.map((src, i) => (
                 // eslint-disable-next-line @next/next/no-img-element -- a page drawn on this device
-                <img key={i} src={src} alt={`Page ${i + 1} of the invoice`} className="w-full rounded-md border bg-white shadow-sm" />
+                <img key={i} src={src} alt={`Page ${i + 1} of the ${page?.kind === "bill" ? "bill" : "invoice"}`} className="w-full rounded-md border bg-white shadow-sm" />
               ))
             ) : (
               <div className="relative">

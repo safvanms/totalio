@@ -2,7 +2,7 @@ import { esc, PDF_FOOTER_CSS, pdfFooter, shareHtmlAsPdf } from "~/features/data/
 import type { InvoicePage } from "@/lib/tax-invoice";
 
 /*
- * The tax invoice on the phone: the same page as the website's
+ * The tax invoice (or bill) on the phone: the same page as the website's
  * (src/lib/tax-invoice-pdf.ts, sketched in src/lib/tax-invoice.ts), drawn as
  * HTML by the phone's print engine on an A4 page, then handed to the share
  * sheet (Save to Files, Drive, WhatsApp…).
@@ -16,14 +16,17 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   const c = p.customer;
   const t = p.totals;
   const qty = (n: number) => String(Number(n.toFixed(3)));
+  const bill = p.kind === "bill";
   const kv = (k: string, v: string) => (v ? `<div>${esc(k)}: <b>${esc(v)}</b></div>` : "");
-  const head = ["#", "Item Name", "HSN/ SAC", "Quantity", "Unit", "Price/ Unit", ...(t.hasTax ? ["GST"] : []), "Amount"];
-  const num = new Set(t.hasTax ? [3, 5, 6, 7] : [3, 5, 6]);
+  const extra = (fields: { label: string; value: string }[]) => fields.map((f) => `<div class="xf">${esc(f.label)}: <b>${esc(f.value)}</b></div>`).join("");
+  const head = bill ? ["Sl No", "Item", "Quantity", "Price", "Total"] : ["#", "Item Name", "HSN/ SAC", "Quantity", "Unit", "Price/ Unit", ...(t.hasTax ? ["GST"] : []), "Amount"];
+  const num = new Set(bill ? [2, 3, 4] : t.hasTax ? [3, 5, 6, 7] : [3, 5, 6]);
+  const QTY = bill ? 2 : 3;
   // The same column widths as the website's PDF (points; the item name takes the rest).
-  const widths = t.hasTax ? [22, 0, 55, 46, 38, 70, 66, 80] : [22, 0, 62, 56, 46, 78, 86];
+  const widths = bill ? [40, 0, 64, 96, 104] : t.hasTax ? [22, 0, 55, 46, 38, 70, 66, 80] : [22, 0, 62, 56, 46, 78, 86];
   const rows = t.lines
     .map((l) => {
-      const cells = [
+      const cells = bill ? [String(l.no), esc(l.name), qty(l.qty), amt(l.price), amt(l.amount)] : [
         String(l.no),
         esc(l.name),
         esc(l.hsn),
@@ -39,7 +42,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   const filler = `<tr class="fill">${head.map(() => "<td></td>").join("")}</tr>`;
   const totalRow = head
     .map((_, i) => {
-      const v = i === 1 ? "Total" : i === 3 ? qty(t.qty) : t.hasTax && i === 6 ? amt(t.taxes.reduce((n, x) => n + x.amount, 0)) : i === head.length - 1 ? amt(t.total) : "";
+      const v = i === 1 ? "Total" : i === QTY ? qty(t.qty) : !bill && t.hasTax && i === 6 ? amt(t.taxes.reduce((n, x) => n + x.amount, 0)) : i === head.length - 1 ? amt(t.total) : "";
       return `<td class="${num.has(i) ? "r" : ""}">${v}</td>`;
     })
     .join("");
@@ -57,6 +60,8 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   .seller img.logo { width: auto; height: auto; max-width: 96px; max-height: 60px; align-self: flex-start; }
   .seller .name { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
   .seller .addr { white-space: pre-line; margin-bottom: 3px; }
+  .xf { overflow-wrap: anywhere; }
+  .seller .xf { margin-top: 1px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; row-gap: 1px; }
   .bill { display: grid; grid-template-columns: 52% 48%; border-top: 0; }
   .bill > div { padding: 0; }
@@ -102,17 +107,18 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
     <div style="flex:1">
       <div class="name">${esc(s.name)}</div>
       ${s.address ? `<div class="addr">${esc(s.address)}</div>` : ""}
-      <div class="grid2">${kv("Phone", s.phone)}${kv("Email", s.email)}<div>GSTIN: <b>${esc(s.gstin)}</b></div>${kv("State", s.state)}</div>
+      <div class="grid2">${kv("Phone", s.phone)}${kv("Email", s.email)}${bill ? kv("GSTIN", s.gstin) : `<div>GSTIN: <b>${esc(s.gstin)}</b></div>`}${kv("State", s.state)}</div>
+      ${extra(s.fields)}
     </div>
   </div>
   <div class="box bill">
     <div><div class="hd">Bill To:</div><div class="bd">
       <div class="cname">${esc(c.name)}</div>
       ${c.address ? `<div class="addr" style="white-space:pre-line">${esc(c.address)}</div>` : ""}
-      ${kv("Contact No", c.phone)}${kv("GSTIN", c.gstin)}${kv("State", c.stateLabel)}
+      ${kv("Contact No", c.phone)}${kv("GSTIN", c.gstin)}${kv("State", c.stateLabel)}${extra(c.fields)}
     </div></div>
-    <div><div class="hd">Invoice Details:</div><div class="bd">
-      ${kv("No", p.number)}${kv("Date", date(p.date))}${kv("Place of Supply", c.stateLabel)}
+    <div><div class="hd">${bill ? "Bill Details:" : "Invoice Details:"}</div><div class="bd">
+      ${kv("No", p.number)}${kv("Date", date(p.date))}${bill ? "" : kv("Place of Supply", c.stateLabel)}
     </div></div>
   </div>
   <div class="items">
@@ -125,13 +131,14 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   <div class="box bottom">
     <div class="notes">${p.notes ? `<b>Notes:</b><p>${esc(p.notes)}</p>` : ""}</div>
     <div class="sums"><table>
+      ${bill ? `${sum("Total", amt(t.total))}${t.received > 0 ? sum("Advance Paid", `- ${amt(t.received)}`) : ""}${sum("Grand Total", amt(t.balance), true)}<tr><td class="hd" colspan="3">Amount In Words :</td></tr><tr><td colspan="3">${esc(p.words)}</td></tr>` : `
       ${sum("Sub Total", amt(t.subTotal))}
       ${t.taxes.map((x) => sum(x.label, amt(x.amount))).join("")}
       ${sum("Total", amt(t.total), true)}
       <tr><td class="hd" colspan="3">Invoice Amount In Words :</td></tr>
       <tr><td colspan="3">${esc(p.words)}</td></tr>
       ${sum("Received", amt(t.received))}
-      ${sum("Balance", amt(t.balance), true)}
+      ${sum("Balance", amt(t.balance), true)}`}
     </table></div>
   </div>
   <div class="box sign">
@@ -161,5 +168,5 @@ export async function invoicePreviewHtml(p: InvoicePage, money: (n: number) => s
  * @param money formats with the usual decimals, e.g. ₹10,500.00
  */
 export async function shareTaxInvoice(p: InvoicePage, money: (n: number) => string, date: (key: string) => string) {
-  return shareHtmlAsPdf(invoiceHtml(p, money, date), p.fileName, `Save invoice ${p.number}`, A4);
+  return shareHtmlAsPdf(invoiceHtml(p, money, date), p.fileName, `Save ${p.kind === "bill" ? "bill" : "invoice"} ${p.number}`, A4);
 }

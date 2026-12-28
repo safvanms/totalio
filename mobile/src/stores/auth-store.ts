@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { api, ApiRequestError, setApiToken } from "~/lib/api";
 import { kv, KEYS, secure } from "~/lib/storage";
+import { useWelcome } from "./welcome-store";
 
 /** The signed-in person, as /api/auth/me returns it (SessionUser on the server). */
 export interface CurrentUser {
@@ -57,6 +58,8 @@ export const useAuth = create<AuthState>()((set, get) => ({
   },
 
   signInWithToken: async (token) => {
+    // The animated logo until the first data is in (components/layout/welcome-loader.tsx).
+    useWelcome.getState().arm();
     await secure.set(KEYS.token, token);
     setApiToken(token);
     return get().refresh();

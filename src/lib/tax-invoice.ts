@@ -4,8 +4,10 @@ import { isValidDateKey } from "@/lib/dates";
 import type { BusinessProfile } from "@/lib/types";
 
 /*
- * Tax invoices (Totalio Business): what one holds, the GST maths and the words
- * for the amount. Shared by the website (jsPDF, src/lib/tax-invoice-pdf.ts)
+ * Tax invoices and bills (Totalio Business): what one holds, the GST maths and
+ * the words for the amount. A bill is the plain version: Sl No, item, quantity,
+ * price and total, less any advance paid. Both are kept in the same list; a
+ * bill's number starts with "BILL-" (its own series), an invoice's with "INV-". Shared by the website (jsPDF, src/lib/tax-invoice-pdf.ts)
  * and the app (HTML, mobile/src/features/invoices/pdf.ts). The page:
  *
  *                            Tax Invoice
@@ -119,12 +121,28 @@ export const taxInvoiceItemSchema = z.object({
   gst: z.number().finite().min(0, "GST can't be negative").max(100, "GST can't be over 100%").default(0),
 });
 
+/** A field the person adds to the company or customer details: "Field name: value" on the page. */
+export const extraFieldSchema = z.object({
+  label: z.string().trim().min(1, "Enter the field name").max(40, "Keep the field name under 40 characters"),
+  value: z.string().trim().min(1, "Enter the field value").max(200, "Keep the field value under 200 characters"),
+});
+export const MAX_EXTRA_FIELDS = 10;
+export const extraFieldsSchema = z.array(extraFieldSchema).max(MAX_EXTRA_FIELDS, `At most ${MAX_EXTRA_FIELDS} added fields`).default([]);
+export type ExtraField = z.infer<typeof extraFieldSchema>;
+
+export type DocKind = "invoice" | "bill";
+export const BILL_PREFIX = "BILL-";
+/** A saved bill or invoice: told apart by its number. */
+export const kindOf = (doc: { number: string }): DocKind => (doc.number.startsWith(BILL_PREFIX) ? "bill" : "invoice");
+
 export const taxInvoiceCustomerSchema = z.object({
-  name: z.string().trim().min(1, "Enter the customer's name").max(100, "Keep the name under 100 characters"),
+  /** Required on an invoice (checked in taxInvoiceInputSchema); a bill can leave it empty. */
+  name: z.string().trim().max(100, "Keep the name under 100 characters").default(""),
   phone: text(20, "That number is too long").refine((v) => !v || /^[+\d][\d\s-]*$/.test(v), "Use digits only, e.g. 98470 12345"),
   address: text(300),
   gstin: gstinSchema,
   state: stateSchema,
+  fields: extraFieldsSchema,
 });
 
 /** The private part of an invoice: sealed as one value on encrypted accounts. */
@@ -136,9 +154,17 @@ export const taxInvoiceSecretSchema = z.object({
   notes: text(500),
 });
 
-export const taxInvoiceInputSchema = taxInvoiceSecretSchema.extend({
-  date: z.string({ required_error: "Date is required" }).refine(isValidDateKey, "Enter a valid date"),
-});
+export const taxInvoiceInputSchema = taxInvoiceSecretSchema
+  .extend({
+    date: z.string({ required_error: "Date is required" }).refine(isValidDateKey, "Enter a valid date"),
+    /** Which series the number comes from. Not part of the sealed value. */
+    kind: z.enum(["invoice", "bill"]).default("invoice"),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === "invoice" && !v.customer.name) ctx.addIssue({ code: "custom", path: ["customer", "name"], message: "Enter the customer's name" });
+    if (v.kind === "bill" && toMinor(v.received) > v.items.reduce((s, it) => s + toMinor(roundMoney(it.qty * it.price)), 0))
+      ctx.addIssue({ code: "custom", path: ["received"], message: "The advance can't be more than the total" });
+  });
 
 export type TaxInvoiceSecret = z.infer<typeof taxInvoiceSecretSchema>;
 export type TaxInvoiceInput = z.input<typeof taxInvoiceInputSchema>;
@@ -189,7 +215,7 @@ export interface InvoiceTotals {
 const pct = (n: number) => `${Number(n.toFixed(2))}%`;
 
 /** Line amounts, the GST split and the totals, all to the paisa. */
-export function invoiceTotals(inv: Pick<TaxInvoiceSecret, "items" | "received" | "customer">, sellerState: string | null | undefined): InvoiceTotals {
+export function invoiceTotals(inv: Pick<TaxInvoiceSecret, "items" | "received"> & { customer: Pick<TaxInvoiceSecret["customer"], "state" | "gstin"> }, sellerState: string | null | undefined): InvoiceTotals {
   const lines: InvoiceLine[] = inv.items.map((it, i) => {
     const taxable = roundMoney(it.qty * it.price);
     const tax = roundMoney((taxable * (it.gst || 0)) / 100);
@@ -268,6 +294,8 @@ export function rupeesInWords(amount: number): string {
 
 export interface InvoiceSeller {
   name: string;
+  /** Fields the person added to the company details */
+  fields: ExtraField[];
   address: string;
   phone: string;
   email: string;
@@ -281,7 +309,8 @@ export interface InvoiceSeller {
 }
 
 export interface InvoicePage {
-  /** "Tax Invoice" with a GSTIN, "Invoice" without */
+  kind: DocKind;
+  /** "Tax Invoice" with a GSTIN, "Invoice" without; "Bill" for a bill */
   title: string;
   number: string;
   date: string;
@@ -295,16 +324,21 @@ export interface InvoicePage {
   fileName: string;
 }
 
-export function invoicePage(inv: TaxInvoice, profile: BusinessProfile | null | undefined): InvoicePage {
+/** @param kind for a draft (no number yet); otherwise read from the number */
+export function invoicePage(inv: TaxInvoice, profile: BusinessProfile | null | undefined, kind: DocKind = kindOf(inv)): InvoicePage {
   const s = (v: string | null | undefined) => v?.trim() ?? "";
+  const bill = kind === "bill";
   const sellerState = profile?.state || stateOfGstin(profile?.gstin) || "";
-  const totals = invoiceTotals(inv, sellerState);
+  // A bill has no GST: its total is quantity × price.
+  const totals = invoiceTotals(bill ? { ...inv, items: inv.items.map((it) => ({ ...it, gst: 0 })) } : inv, sellerState);
   return {
-    title: profile?.gstin ? "Tax Invoice" : "Invoice",
+    kind,
+    title: bill ? "Bill" : profile?.gstin ? "Tax Invoice" : "Invoice",
     number: inv.number,
     date: inv.date,
     seller: {
       name: s(profile?.name),
+      fields: profile?.fields ?? [],
       address: s(profile?.address),
       phone: s(profile?.phone),
       email: s(profile?.email),
@@ -313,11 +347,12 @@ export function invoicePage(inv: TaxInvoice, profile: BusinessProfile | null | u
       logo: s(profile?.logo),
       signature: s(profile?.signature),
     },
-    customer: { ...inv.customer, stateLabel: stateLabel(inv.customer.state || stateOfGstin(inv.customer.gstin)) },
+    customer: { ...inv.customer, fields: inv.customer.fields ?? [], stateLabel: stateLabel(inv.customer.state || stateOfGstin(inv.customer.gstin)) },
     totals,
-    words: rupeesInWords(totals.total),
+    // A bill's words are for what's left to pay (the grand total after the advance).
+    words: rupeesInWords(bill ? totals.balance : totals.total),
     notes: inv.notes,
     footer: { left: "Totalio Business - Privacy by Design" },
-    fileName: `${inv.number}-${inv.customer.name.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "customer"}`,
+    fileName: `${inv.number}-${inv.customer.name.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || (bill ? "bill" : "customer")}`,
   };
 }

@@ -12,6 +12,7 @@ import { queueSignUp } from "@/lib/tracking";
 import { forgotPasswordSchema, loginSchema, newPasswordSchema, signupSchema, type LoginInput, type SignupInput } from "@/lib/validation";
 import { z } from "zod";
 import { cn } from "@/lib/utils";
+import { armWelcomeLoader, LoaderScreen } from "@/components/shared/welcome-loader";
 
 export function PasswordInput({
   id,
@@ -121,6 +122,7 @@ function useAuthSubmit() {
     redirecting,
     succeed: (to?: string) => {
       setRedirecting(true);
+      armWelcomeLoader();
       enterApp(to);
     },
   };
@@ -165,6 +167,7 @@ export function LoginForm({
         </p>
       )}
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
+        {redirecting && <LoaderScreen />}
         <fieldset disabled={busy} className="space-y-4">
           <Field label="Email" htmlFor="email" error={err.email?.message}>
             <Input id="email" type="email" autoComplete="email" autoFocus inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
@@ -246,6 +249,7 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
       <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Create your account</h1>
       {/* <p className="mt-1.5 text-center text-sm text-muted-foreground">Your expenses stay private to your account.</p> */}
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
+        {redirecting && <LoaderScreen />}
         <fieldset disabled={busy} className="space-y-4">
         <Field label="Name" htmlFor="name" error={err.name?.message}>
           <Input id="name" autoComplete="name" autoFocus maxLength={60} aria-invalid={!!err.name} {...form.register("name")} />
@@ -395,6 +399,7 @@ export function ResetPasswordForm({ token, valid, email }: { token: string; vali
       <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Choose a new password</h1>
       {email && <p className="mt-1.5 text-center text-sm text-muted-foreground">for {email}</p>}
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
+        {redirecting && <LoaderScreen />}
         <fieldset disabled={busy} className="space-y-4">
           {/* Lets password managers save the new password against the right account. */}
           <input type="email" name="email" autoComplete="username" value={email ?? ""} readOnly hidden />

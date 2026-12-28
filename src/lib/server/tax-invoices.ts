@@ -6,9 +6,9 @@ import { HttpError, notFound } from "./http";
 import { audit, quote } from "./audit";
 import { tierAt } from "./billing";
 import type { SessionUser } from "./auth";
-import { nextInvoiceNumber } from "./business-profile";
+import { nextBillNumber, nextInvoiceNumber } from "./business-profile";
 import { isEncrypted, needsEncryptedWrite, rowIdSchema, sealedSummary } from "./vault-mode";
-import { dateKeyToUTC, utcToDateKey } from "@/lib/dates";
+import { dateKeyToUTC, isValidDateKey, utcToDateKey } from "@/lib/dates";
 import { taxInvoiceInputSchema, taxInvoiceSecretSchema, type TaxInvoice, type TaxInvoiceSecret } from "@/lib/tax-invoice";
 
 /*
@@ -31,7 +31,7 @@ export async function assertInvoicesAllowed(user: Pick<SessionUser, "id" | "viaA
   if ((await tierAt(user.id)) !== "business") throw new HttpError(403, "Tax invoices are part of Totalio Business.", { plan: "business" });
 }
 
-const EMPTY: TaxInvoiceSecret = { customer: { name: "", phone: "", address: "", gstin: "", state: "" }, items: [], received: 0, notes: "" };
+const EMPTY: TaxInvoiceSecret = { customer: { name: "", phone: "", address: "", gstin: "", state: "", fields: [] }, items: [], received: 0, notes: "" };
 
 function readData(raw: string): TaxInvoiceSecret {
   try {
@@ -60,7 +60,8 @@ export async function listInvoices(userId: string): Promise<TaxInvoice[]> {
 const sealedCreateSchema = z.object({
   id: rowIdSchema,
   enc: sealedInvoiceSchema,
-  date: taxInvoiceInputSchema.shape.date,
+  date: z.string().refine(isValidDateKey, "Enter a valid date"),
+  kind: z.enum(["invoice", "bill"]).default("invoice"),
 });
 
 const hasEnc = (v: unknown) => !!v && typeof v === "object" && "enc" in v;
@@ -68,23 +69,26 @@ const hasEnc = (v: unknown) => !!v && typeof v === "object" && "enc" in v;
 export async function createInvoice(userId: string, input: unknown): Promise<TaxInvoice & { enc?: string }> {
   const sealed = await isEncrypted(userId);
   let data: { id?: string; date: Date; data: string; enc: string | null };
+  let kind: "invoice" | "bill";
   if (sealed) {
     if (!hasEnc(input)) throw needsEncryptedWrite();
     const v = sealedCreateSchema.parse(input);
+    kind = v.kind;
     data = { id: v.id, date: dateKeyToUTC(v.date), ...WIPED_INVOICE, enc: v.enc };
   } else {
-    const { date, ...secret } = taxInvoiceInputSchema.parse(input);
+    const { date, kind: k, ...secret } = taxInvoiceInputSchema.parse(input);
+    kind = k;
     data = { date: dateKeyToUTC(date), data: JSON.stringify(secret), enc: null };
   }
-  // Checked first, so a bad request doesn't use up a number.
-  const { number } = await nextInvoiceNumber(userId);
+  // Checked first, so a bad request doesn't use up a number. Bills have their own series.
+  const { number } = kind === "bill" ? await nextBillNumber(userId) : await nextInvoiceNumber(userId);
   const row = await prisma.taxInvoice.create({ data: { ...data, number, userId } });
   const dto = toInvoiceDto(row);
   await audit({
     userId,
     action: "invoice.create",
     entityId: row.id,
-    summary: sealed ? sealedSummary("invoice.create", number) : `Made tax invoice ${number} for ${quote(dto.customer.name)}`,
+    summary: sealed ? sealedSummary("invoice.create", number) : kind === "bill" ? `Made bill ${number}${dto.customer.name ? ` for ${quote(dto.customer.name)}` : ""}` : `Made tax invoice ${number} for ${quote(dto.customer.name)}`,
   });
   return dto;
 }
@@ -98,6 +102,6 @@ export async function deleteInvoice(userId: string, id: string) {
     userId,
     action: "invoice.delete",
     entityId: id,
-    summary: sealed ? sealedSummary("invoice.delete", row.number) : `Deleted tax invoice ${row.number} (${quote(toInvoiceDto(row).customer.name)})`,
+    summary: sealed ? sealedSummary("invoice.delete", row.number) : `Deleted ${row.number.startsWith("BILL-") ? "bill" : "tax invoice"} ${row.number}${toInvoiceDto(row).customer.name ? ` (${quote(toInvoiceDto(row).customer.name)})` : ""}`,
   });
 }

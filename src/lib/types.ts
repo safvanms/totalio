@@ -254,6 +254,8 @@ export interface BusinessProfile {
   logo?: string | null;
   /** Tax invoices: the authorized signatory's signature (data: URL), printed above "Authorized Signatory" */
   signature?: string | null;
+  /** Tax invoices and bills: fields the person added to the company details ("PAN: …") */
+  fields?: { label: string; value: string }[] | null;
 }
 
 export interface Party {

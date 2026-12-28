@@ -34,6 +34,7 @@ import { Toaster, toast } from "~/components/ui";
 import { LockOverlay } from "~/components/layout/lock-screen";
 import { LaunchAnimation } from "~/components/layout/launch-animation";
 import { EmergencyGate } from "~/components/layout/emergency-screen";
+import { WelcomeLoader } from "~/components/layout/welcome-loader";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 applyThemePreference();
@@ -143,6 +144,7 @@ export default function RootLayout() {
                 </Stack.Protected>
               </Stack>
               ) : null}
+              <WelcomeLoader />
               <LockOverlay />
             </EmergencyGate>
             <Toaster />

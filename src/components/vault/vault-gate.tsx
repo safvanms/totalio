@@ -18,6 +18,7 @@ import { downloadDataFile } from "@/lib/data-file-io";
 import { useVaultStore, vaultOn, type VaultStatusDto } from "@/stores/vault-store";
 import { usePlan } from "@/components/billing/billing";
 import { cn } from "@/lib/utils";
+import { armWelcomeLoader } from "@/components/shared/welcome-loader";
 
 /* Provider ------------------------------------------------------------- */
 
@@ -566,6 +567,7 @@ function UnlockForm({ meta, onRecover, onDone }: { meta: NonNullable<VaultStatus
     setError(null);
     try {
       await unlock(meta, pass, remember);
+      armWelcomeLoader();
       onDone?.();
     } catch (err) {
       setError((err as Error).message === "WRONG_SECRET" ? "That passphrase isn't right. Check caps lock and try again." : errorMessage(err));
@@ -609,6 +611,7 @@ function RecoverForm({ meta, onBack, onReset }: { meta: NonNullable<VaultStatusD
     setError(null);
     try {
       await recover(meta, code, pass);
+      armWelcomeLoader();
       toast.success("New passphrase saved. Your data is unlocked.");
     } catch (err) {
       setError((err as Error).message === "WRONG_SECRET" ? "That recovery key doesn't match this account." : errorMessage(err));

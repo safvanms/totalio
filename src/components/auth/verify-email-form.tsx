@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogOut, MailCheck, RotateCw } from "lucide-react";
+import { armWelcomeLoader } from "@/components/shared/welcome-loader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/primitives";
 import { api, errorMessage } from "@/lib/api-client";
@@ -64,6 +65,7 @@ export function VerifyEmailForm({ email, pending = false }: { email: string; /**
       setDone(true);
       // A pending sign-up is created by this code (otherwise an existing account was just verified).
       if (pending) queueSignUp("email");
+      armWelcomeLoader();
       window.location.assign("/dashboard");
     } catch (e) {
       setError(errorMessage(e));

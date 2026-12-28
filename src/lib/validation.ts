@@ -474,6 +474,17 @@ export const storedBusinessProfileSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => (v === undefined ? undefined : v || null)),
+  /** Tax invoices and bills: fields added to the company details (the same rules as src/lib/tax-invoice.ts extraFieldSchema). */
+  fields: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1, "Enter the field name").max(40, "Keep the field name under 40 characters"),
+        value: z.string().trim().min(1, "Enter the field value").max(200, "Keep the field value under 200 characters"),
+      }),
+    )
+    .max(10, "At most 10 added fields")
+    .nullable()
+    .optional(),
 });
 
 /** Credit Book company details: shown on the page, in reminders and on invoices. Address and phone are required. */

@@ -362,9 +362,9 @@ export async function importSavingsCategory(data: PlainData, saving: Pick<Saving
 /** The customer, items and amounts are sealed as one value; the server gives the number. */
 export async function createInvoice(input: TaxInvoiceInput): Promise<TaxInvoice> {
   const key = requireKey();
-  const { date, ...rest } = taxInvoiceInputSchema.parse(input);
+  const { date, kind, ...rest } = taxInvoiceInputSchema.parse(input);
   const secret = invoiceSecret(rest);
   const id = newRecordId();
-  const saved = await api<TaxInvoice>("/api/invoices", { method: "POST", json: { id, date, enc: await sealInvoice(key, id, secret) } });
+  const saved = await api<TaxInvoice>("/api/invoices", { method: "POST", json: { id, date, kind, enc: await sealInvoice(key, id, secret) } });
   return { ...saved, ...secret };
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeftRight, Banknote, BarChart3, BookUser, ChevronsLeft, Ellipsis, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, ReceiptText, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Banknote, BarChart3, BookUser, ChevronsLeft, Ellipsis, FileText, FlaskConical, LayoutDashboard, PiggyBank, Plus, Receipt, ReceiptText, Settings, Shapes, Sigma, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { VaultGate, VaultHeaderMark, useVaultReady } from "@/components/vault/va
 import { NoticeBanners } from "@/components/shared/notice-banners";
 import type { PublicNotice } from "@/lib/notices";
 import { PageSkeleton, type PageSkeletonKind } from "@/components/shared/page-skeleton";
+import { WelcomeLoader } from "@/components/shared/welcome-loader";
 
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon };
 
@@ -37,6 +38,7 @@ const NAV: NavItem[] = [
   { href: "/categories", label: "Categories", icon: Shapes },
   { href: "/credit-book", label: "Credit Book", icon: BookUser },
   { href: "/invoices", label: "Tax invoices", short: "Invoices", icon: ReceiptText },
+  { href: "/bills", label: "Bills", short: "Bills", icon: FileText },
   { href: "/income-expense", label: "Income & Expense", short: "Income", icon: ArrowLeftRight },
   { href: "/formula-builder", label: "Formula Builder", icon: Sigma },
   { href: "/reports", label: "Reports & Analytics", short: "Reports", icon: BarChart3 },
@@ -92,6 +94,7 @@ const SKELETONS: [string, PageSkeletonKind][] = [
   ["/budgets", "cards"],
   ["/credit-book", "cash"],
   ["/invoices", "list"],
+  ["/bills", "list"],
   ["/income-expense", "reports"],
   ["/formula-builder", "builder"],
   ["/reports", "reports"],
@@ -352,7 +355,7 @@ function AddFab() {
     return () => window.clearTimeout(id);
   }, [expanded, loading]);
   // The formula builder has its own sticky save bar there; the Credit Book has its own add buttons; More is a menu.
-  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book") || pathname.startsWith("/invoices") || pathname.startsWith("/income-expense") || pathname === "/more") return null;
+  if (pathname.startsWith("/formula-builder") || pathname.startsWith("/credit-book") || pathname.startsWith("/invoices") || pathname.startsWith("/bills") || pathname.startsWith("/income-expense") || pathname === "/more") return null;
   const action = pathname.startsWith("/cash")
     ? { label: "Add Money", run: () => openCash() }
     : pathname === "/categories"
@@ -438,6 +441,7 @@ export function AppShell({ children, notices = [] }: { children: React.ReactNode
   return (
     <div className="flex min-h-dvh">
       <ScrollToTop />
+      <WelcomeLoader />
       <PrefetchRoutes />
       {/* Tablet landscape (md): compact icon rail. Desktop (lg+): full sidebar, collapsible. */}
       <aside

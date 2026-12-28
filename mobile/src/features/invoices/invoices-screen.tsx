@@ -21,22 +21,52 @@ import { shareTaxInvoice } from "./pdf";
 import { InvoicePreviewDialog } from "./preview";
 import { todayKey } from "@/lib/dates";
 import { formatMoneyFixed } from "@/lib/money";
-import { GST_RATES, GST_STATES, GSTIN_RE, invoicePage, invoiceTotals, stateLabel, stateOfGstin, taxInvoiceInputSchema, type InvoicePage, type TaxInvoice } from "@/lib/tax-invoice";
+import {
+  GST_RATES,
+  GST_STATES,
+  GSTIN_RE,
+  invoicePage,
+  invoiceTotals,
+  kindOf,
+  MAX_EXTRA_FIELDS,
+  stateLabel,
+  stateOfGstin,
+  taxInvoiceInputSchema,
+  type DocKind,
+  type ExtraField,
+  type InvoicePage,
+  type TaxInvoice,
+} from "@/lib/tax-invoice";
 import type { BusinessProfile } from "@/lib/types";
 
-/* Tax invoices (Totalio Business), the app's side of src/components/invoices/invoices-view.tsx. */
+/* Tax invoices and bills (Totalio Business), the app's side of src/components/invoices/invoices-view.tsx. */
+
+const WORDS: Record<DocKind, { one: string; many: string; title: string; lockedText: string }> = {
+  invoice: { one: "invoice", many: "Invoices", title: "Tax invoices", lockedText: "Make GST tax invoices with your logo and GSTIN, keep a list of them, and save each one as a PDF." },
+  bill: { one: "bill", many: "Bills", title: "Bills", lockedText: "Make simple bills with your logo: items, quantity and price, less any advance paid. Keep a list of them and save each one as a PDF." },
+};
 
 export function InvoicesScreen() {
   const business = useIsBusiness();
   return (
     <Screen tabs={false}>
       <PageHeader title="Tax invoices" description="Make GST invoices and save them as PDF" />
-      {business ? <InvoicesSection /> : <InvoicesLocked />}
+      {business ? <InvoicesSection kind="invoice" /> : <InvoicesLocked kind="invoice" />}
     </Screen>
   );
 }
 
-function InvoicesLocked() {
+export function BillsScreen() {
+  const business = useIsBusiness();
+  return (
+    <Screen tabs={false}>
+      <PageHeader title="Bills" description="Make bills for your customers, see them, and save them as PDF" />
+      {business ? <InvoicesSection kind="bill" /> : <InvoicesLocked kind="bill" />}
+    </Screen>
+  );
+}
+
+function InvoicesLocked({ kind }: { kind: DocKind }) {
   const user = useUser();
   return (
     <Card className="items-center gap-2 px-6 py-10">
@@ -46,8 +76,8 @@ function InvoicesLocked() {
           <Icon as={Lock} size={10} className="text-muted-foreground" />
         </View>
       </View>
-      <CardTitle className="text-base">Tax invoices</CardTitle>
-      <CardDescription className="text-center">Make GST tax invoices with your logo and GSTIN, keep a list of them, and save each one as a PDF.</CardDescription>
+      <CardTitle className="text-base">{WORDS[kind].title}</CardTitle>
+      <CardDescription className="text-center">{WORDS[kind].lockedText}</CardDescription>
       {user?.isDemo || !PAYMENTS ? (
         <Text className="text-xs font-medium text-muted-foreground">Available on Totalio Business.</Text>
       ) : (
@@ -89,9 +119,12 @@ function LogoThumb({ logo, size = 44 }: { logo?: string | null; size?: number })
   );
 }
 
-function InvoicesSection() {
+function InvoicesSection({ kind }: { kind: DocKind }) {
   const { data: profile, isLoading: loadingProfile } = useBusinessProfile();
-  const { data: invoices, isLoading, error, refetch } = useInvoices();
+  const { data: all, isLoading, error, refetch } = useInvoices();
+  const words = WORDS[kind];
+  // Invoices and bills are saved in one list; each screen shows its own.
+  const invoices = React.useMemo(() => all?.filter((i) => kindOf(i) === kind), [all, kind]);
   const { money, date } = useFormat();
   const del = useDeleteInvoice();
   const share = useShare();
@@ -109,7 +142,7 @@ function InvoicesSection() {
 
   const startNew = () => {
     if (!ready) {
-      toast.info("Add your business details first. They go at the top of every invoice.");
+      toast.info(`Add your business details first. They go at the top of every ${words.one}.`);
       setEditingProfile(true);
       return;
     }
@@ -148,7 +181,7 @@ function InvoicesSection() {
           </View>
           <View className="min-w-0 flex-1">
             <Text className="font-semibold">Add your business details</Text>
-            <Text className="text-xs text-muted-foreground">Logo, name, address, GSTIN, state and signature for every invoice</Text>
+            <Text className="text-xs text-muted-foreground">Logo, name, address, GSTIN, state, signature and any fields you add, for every invoice and bill</Text>
           </View>
           <Icon as={Plus} size={20} className="text-primary" />
         </Pressable>
@@ -158,14 +191,24 @@ function InvoicesSection() {
         <Skeleton className="h-12 rounded-lg" />
       ) : (
         <Button size="lg" icon={Plus} onPress={startNew}>
-          New invoice
+          {`New ${words.one}`}
         </Button>
       )}
 
       <View className="gap-2">
-        <Text accessibilityRole="header" className="text-sm font-semibold text-muted-foreground">
-          Invoices
-        </Text>
+        <View className="flex-row items-center gap-1.5">
+          <Text accessibilityRole="header" className="text-sm font-semibold text-muted-foreground">
+            {words.many}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`About keeping a backup of your ${words.many.toLowerCase()}`}
+            hitSlop={10}
+            onPress={() => toast.info(`Always keep a backup: save each ${words.one} PDF on your phone or drive. Copies you keep stay safe even if this list changes.`)}
+          >
+            <Icon as={Info} size={14} className="text-muted-foreground" />
+          </Pressable>
+        </View>
         {isLoading ? (
           [0, 1, 2].map((i) => <Skeleton key={i} className="h-[68px] rounded-2xl" />)
         ) : error ? (
@@ -180,8 +223,8 @@ function InvoicesSection() {
             <View className="h-12 w-12 items-center justify-center rounded-2xl bg-primary/10">
               <Icon as={FileText} size={24} className="text-primary" />
             </View>
-            <Text className="font-semibold">No invoices yet</Text>
-            <Text className="text-center text-sm text-muted-foreground">Invoices you make show here. Save any of them again as a PDF.</Text>
+            <Text className="font-semibold">{`No ${words.many.toLowerCase()} yet`}</Text>
+            <Text className="text-center text-sm text-muted-foreground">{`${words.many} you make show here. See any of them, or save it again as a PDF.`}</Text>
           </Card>
         ) : (
           <>
@@ -189,13 +232,13 @@ function InvoicesSection() {
             <View key={inv.id} className="flex-row items-center gap-2 rounded-2xl border border-border bg-card p-3">
               <View className="min-w-0 flex-1">
                 <Text numberOfLines={1} className="font-semibold">
-                  {inv.customer.name || "Customer"}
+                  {inv.customer.name || (kind === "bill" ? "Bill" : "Customer")}
                 </Text>
                 <Text numberOfLines={1} className="text-xs text-muted-foreground">
                   {inv.number} · {date(inv.date)}
                 </Text>
                 <Text numberOfLines={1} className="mt-0.5 text-sm font-semibold">
-                  {money(invoiceTotals(inv, sellerState).total)}
+                  {money(kind === "bill" ? invoiceTotals({ ...inv, items: inv.items.map((it) => ({ ...it, gst: 0 })) }, null).balance : invoiceTotals(inv, sellerState).total)}
                 </Text>
               </View>
               <Button variant="ghost" size="icon" icon={Eye} accessibilityLabel={`Preview ${inv.number}`} onPress={() => setPreviewing(inv)} />
@@ -218,22 +261,34 @@ function InvoicesSection() {
           ) : null}
           <View className="flex-row items-start gap-1.5 px-1 pt-1">
             <Icon as={Info} size={12} className="mt-px text-muted-foreground" />
-            <Text className="flex-1 text-[11px] leading-4 text-muted-foreground">Keep your own copy: save each invoice PDF on your phone or drive for future reference.</Text>
+            <Text className="flex-1 text-[11px] leading-4 text-muted-foreground">{`Always keep a backup: save each ${words.one} PDF on your phone or drive for future reference.`}</Text>
           </View>
           </>
         )}
       </View>
 
       <BusinessDetailsDialog open={editingProfile} profile={profile ?? null} onClose={() => setEditingProfile(false)} />
-      <InvoiceFormDialog
-        open={creating}
-        profile={profile ?? null}
-        onClose={() => setCreating(false)}
-        onCreated={(inv, p) => {
-          setPageNo(0);
-          void share.run(inv, p);
-        }}
-      />
+      {kind === "bill" ? (
+        <BillFormDialog
+          open={creating}
+          profile={profile ?? null}
+          onClose={() => setCreating(false)}
+          onCreated={(inv, p) => {
+            setPageNo(0);
+            void share.run(inv, p);
+          }}
+        />
+      ) : (
+        <InvoiceFormDialog
+          open={creating}
+          profile={profile ?? null}
+          onClose={() => setCreating(false)}
+          onCreated={(inv, p) => {
+            setPageNo(0);
+            void share.run(inv, p);
+          }}
+        />
+      )}
       <InvoicePreviewDialog page={previewPage} onClose={() => setPreviewing(null)} save />
     </View>
   );
@@ -290,6 +345,7 @@ function BusinessDetailsBody({ open, profile, onClose }: { open: boolean; profil
   const [gstin, setGstin] = React.useState(profile?.gstin ?? "");
   const [state, setState] = React.useState(profile?.state ?? "");
   const [signature, setSignature] = React.useState(profile?.signature ?? "");
+  const [fields, setFields] = React.useState<FieldDraft[]>(() => toDrafts(profile?.fields));
   const [error, setError] = React.useState<string | null>(null);
 
   const fail = (msg: string) => {
@@ -303,9 +359,11 @@ function BusinessDetailsBody({ open, profile, onClose }: { open: boolean; profil
     if (!phone.trim()) return fail("Enter a phone number.");
     const g = gstin.trim().toUpperCase();
     if (g && !GSTIN_RE.test(g)) return fail("That GSTIN doesn't look right (15 characters, e.g. 32ABCDE1234F1Z5).");
+    const extra = readFields(fields);
+    if (extra.error) return fail(extra.error);
     setError(null);
     try {
-      await save.mutateAsync({ name, biller: profile?.biller ?? null, address, phone, email, gstin: g, state: state || stateOfGstin(g) || "", logo, signature });
+      await save.mutateAsync({ name, biller: profile?.biller ?? null, address, phone, email, gstin: g, state: state || stateOfGstin(g) || "", logo, signature, fields: extra.fields });
       toast.success("Business details saved");
       onClose();
     } catch (e) {
@@ -318,7 +376,7 @@ function BusinessDetailsBody({ open, profile, onClose }: { open: boolean; profil
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title="Business details"
-      description="Printed at the top of every invoice."
+      description="Printed at the top of every invoice and bill."
       footer={
         <>
           <Button variant="outline" size="lg" onPress={onClose}>
@@ -386,6 +444,9 @@ function BusinessDetailsBody({ open, profile, onClose }: { open: boolean; profil
       <Field label="State">
         <StateSelect value={state} onChange={setState} />
       </Field>
+      <Field label="More details" hint="Anything else to print with your details, e.g. PAN, website, bank account or UPI ID.">
+        <ExtraFieldsEditor fields={fields} onChange={setFields} />
+      </Field>
       <Field label="Signature" hint="Sign on white paper, take a photo, then crop it to just the signature. It's printed above “Authorized Signatory”. Without one, the invoice shows a “Digitally Signed” stamp there.">
         <View className="flex-row flex-wrap items-center gap-3">
           <View className="h-16 w-40 items-center justify-center rounded-xl border border-border bg-white p-1.5">
@@ -445,6 +506,7 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
   const [address, setAddress] = React.useState("");
   const [gstin, setGstin] = React.useState("");
   const [state, setState] = React.useState("");
+  const [fields, setFields] = React.useState<FieldDraft[]>([]);
   const [date, setDate] = React.useState(todayKey());
   const [items, setItems] = React.useState<ItemDraft[]>(() => [newItem()]);
   const [received, setReceived] = React.useState("");
@@ -452,7 +514,8 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
   const [error, setError] = React.useState<string | null>(null);
 
   const setItem = (key: number, patch: Partial<ItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
-  const customer = { name, phone, address, gstin, state };
+  const extra = readFields(fields);
+  const customer = { name, phone, address, gstin, state, fields: extra.fields };
   const parsedItems = items.map((i) => ({ name: i.name, hsn: i.hsn, qty: num(i.qty), unit: i.unit, price: num(i.price), gst: Number(i.gst) || 0 }));
   const receivedNum = received.trim() ? num(received) : 0;
   const totals = invoiceTotals(
@@ -466,7 +529,12 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
 
   /** The checked form, or null after showing what's wrong. */
   const check = () => {
-    const v = taxInvoiceInputSchema.safeParse({ date, customer, items: parsedItems, received: receivedNum, notes });
+    if (extra.error) {
+      setError(extra.error);
+      toast.error(extra.error);
+      return null;
+    }
+    const v = taxInvoiceInputSchema.safeParse({ date, kind: "invoice", customer, items: parsedItems, received: receivedNum, notes });
     if (v.success) {
       setError(null);
       return v.data;
@@ -483,7 +551,7 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
   const showPreview = () => {
     const data = check();
     // The real number is given on save.
-    if (data) setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile));
+    if (data) setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
   };
 
   const submit = async () => {
@@ -550,6 +618,7 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
         <Field label="State (place of supply)">
           <StateSelect value={state} onChange={setState} />
         </Field>
+        <ExtraFieldsEditor fields={fields} onChange={setFields} />
       </View>
 
       <Field label="Invoice date" required>
@@ -638,5 +707,261 @@ function Row({ label, value, strong, danger }: { label: string; value: string; s
       <Text className={cn("text-sm", strong ? "font-semibold" : "text-muted-foreground")}>{label}</Text>
       <Text className={cn("text-sm", strong && "font-semibold", danger && "text-destructive")}>{value}</Text>
     </View>
+  );
+}
+
+/* Added fields ------------------------------------------------------------------------------ */
+
+type FieldDraft = { key: number; label: string; value: string };
+let fieldKey = 0;
+const toDrafts = (fields?: ExtraField[] | null): FieldDraft[] => (fields ?? []).map((f) => ({ key: ++fieldKey, label: f.label, value: f.value }));
+
+/** The fields to save: empty rows are dropped; a half-filled row is an error. */
+function readFields(drafts: FieldDraft[]): { fields: ExtraField[]; error?: string } {
+  const fields: ExtraField[] = [];
+  for (const d of drafts) {
+    const label = d.label.trim();
+    const value = d.value.trim();
+    if (!label && !value) continue;
+    if (!label) return { fields, error: "Enter a field name for each added field." };
+    if (!value) return { fields, error: `Enter a value for “${label}”.` };
+    fields.push({ label, value });
+  }
+  return { fields };
+}
+
+/** "Add field": rows of field name and value, printed as "Name: value" on the PDF. */
+function ExtraFieldsEditor({ fields, onChange }: { fields: FieldDraft[]; onChange: (f: FieldDraft[]) => void }) {
+  const [added, setAdded] = React.useState<number | null>(null);
+  const set = (key: number, patch: Partial<FieldDraft>) => onChange(fields.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+  return (
+    <View className="gap-2">
+      {fields.map((f, i) => (
+        <View key={f.key} className="flex-row items-center gap-2">
+          <Input
+            accessibilityLabel={`Field ${i + 1} name`}
+            className="h-12 flex-[2] rounded-xl text-base"
+            placeholder="Field name"
+            maxLength={40}
+            autoFocus={added === f.key}
+            value={f.label}
+            onChangeText={(v) => set(f.key, { label: v })}
+          />
+          <Input accessibilityLabel={`Field ${i + 1} value`} className="h-12 flex-[3] rounded-xl text-base" placeholder="Value" maxLength={200} value={f.value} onChangeText={(v) => set(f.key, { value: v })} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${f.label.trim() || `field ${i + 1}`}`}
+            hitSlop={8}
+            onPress={() => onChange(fields.filter((x) => x.key !== f.key))}
+            className="h-9 w-9 items-center justify-center rounded-lg active:bg-accent"
+          >
+            <Icon as={X} size={17} className="text-muted-foreground" />
+          </Pressable>
+        </View>
+      ))}
+      <Button
+        variant="outline"
+        size="sm"
+        icon={Plus}
+        textClassName="text-primary"
+        className="self-start rounded-xl"
+        disabled={fields.length >= MAX_EXTRA_FIELDS}
+        onPress={() => {
+          const key = ++fieldKey;
+          setAdded(key);
+          onChange([...fields, { key, label: "", value: "" }]);
+        }}
+      >
+        Add field
+      </Button>
+    </View>
+  );
+}
+
+/* New bill ------------------------------------------------------------------------------------ */
+
+type BillItemDraft = { key: number; name: string; qty: string; price: string };
+const newBillItem = (): BillItemDraft => ({ key: ++itemKey, name: "", qty: "1", price: "" });
+
+function BillFormDialog(props: { open: boolean; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+  const session = useOpenSession(props.open);
+  return <BillFormBody key={session} {...props} />;
+}
+
+function BillFormBody({ open, profile, onClose, onCreated }: { open: boolean; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+  const create = useCreateInvoice();
+  const { money, currency } = useFormat();
+  const [name, setName] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [address, setAddress] = React.useState("");
+  const [fields, setFields] = React.useState<FieldDraft[]>([]);
+  const [date, setDate] = React.useState(todayKey());
+  const [items, setItems] = React.useState<BillItemDraft[]>(() => [newBillItem()]);
+  const [advance, setAdvance] = React.useState("");
+  const [notes, setNotes] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [preview, setPreview] = React.useState<InvoicePage | null>(null);
+
+  const setItem = (key: number, patch: Partial<BillItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
+  const extra = readFields(fields);
+  const parsedItems = items.map((i) => ({ name: i.name, hsn: "", qty: num(i.qty), unit: "", price: num(i.price), gst: 0 }));
+  const advanceNum = advance.trim() ? num(advance) : 0;
+  const totals = invoiceTotals(
+    {
+      customer: { gstin: "", state: "" },
+      items: parsedItems.map((i) => ({ ...i, qty: Number.isFinite(i.qty) ? i.qty : 0, price: Number.isFinite(i.price) ? i.price : 0 })),
+      received: Number.isFinite(advanceNum) ? advanceNum : 0,
+    },
+    null,
+  );
+
+  const check = () => {
+    const fail = (msg: string) => {
+      setError(msg);
+      toast.error(msg);
+      return null;
+    };
+    if (extra.error) return fail(extra.error);
+    const v = taxInvoiceInputSchema.safeParse({
+      date,
+      kind: "bill",
+      customer: { name, phone, address, gstin: "", state: "", fields: extra.fields },
+      items: parsedItems,
+      received: advanceNum,
+      notes,
+    });
+    if (v.success) {
+      setError(null);
+      return v.data;
+    }
+    const issue = v.error.issues[0];
+    const where = issue.path[0] === "items" && typeof issue.path[1] === "number" ? `Item ${issue.path[1] + 1}: ` : "";
+    return fail(where + (issue.path.includes("qty") && issue.code === "invalid_type" ? "Enter the quantity" : issue.path.includes("price") && issue.code === "invalid_type" ? "Enter the price" : issue.message));
+  };
+
+  const showPreview = () => {
+    const data = check();
+    if (data) setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
+  };
+
+  const submit = async () => {
+    const data = check();
+    if (!data) return;
+    try {
+      const inv = await create.mutateAsync(data);
+      toast.success(`${inv.number} saved`);
+      onClose();
+      onCreated(inv, profile);
+    } catch (e) {
+      setError(errorMessage(e));
+      toast.error(errorMessage(e));
+    }
+  };
+
+  return (
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => !o && onClose()}
+        size="full"
+        title="New bill"
+        description="The bill number is given when you save. See it first with See bill."
+        footer={
+          <>
+            <Button variant="outline" size="lg" icon={Eye} onPress={showPreview}>
+              See bill
+            </Button>
+            <Button size="lg" icon={Download} loading={create.isPending} onPress={() => void submit()}>
+              Save & PDF
+            </Button>
+          </>
+        }
+      >
+        <View className="gap-3 rounded-2xl border border-border bg-card p-3">
+          <Text className="text-sm font-semibold">Bill to</Text>
+          <Field label="Customer name">
+            <Input className="h-12 rounded-xl text-base" placeholder="Optional, e.g. Abdul Rahman" maxLength={100} autoCapitalize="words" value={name} onChangeText={setName} />
+          </Field>
+          <Field label="Contact number">
+            <Input className="h-12 rounded-xl text-base" keyboardType="phone-pad" inputMode="tel" placeholder="Optional" maxLength={20} value={phone} onChangeText={setPhone} />
+          </Field>
+          <Field label="Address">
+            <Textarea className="rounded-xl" placeholder="Optional" maxLength={300} value={address} onChangeText={setAddress} />
+          </Field>
+          <ExtraFieldsEditor fields={fields} onChange={setFields} />
+        </View>
+
+        <Field label="Bill date" required>
+          <DateField value={date} onChange={(v) => setDate(v ?? todayKey())} chevron className="rounded-xl" />
+        </Field>
+
+        {/* Items: Sl No, item, quantity, price of one, total */}
+        <Text className="text-sm font-semibold">Items</Text>
+        {items.map((it, idx) => {
+          const line = totals.lines[idx];
+          return (
+            <View key={it.key} className="gap-2.5 rounded-2xl border border-border bg-card p-3">
+              <View className="flex-row items-center gap-2">
+                <View className="h-7 w-7 items-center justify-center rounded-full bg-muted">
+                  <Text className="text-xs font-semibold text-muted-foreground">{idx + 1}</Text>
+                </View>
+                <Input
+                  accessibilityLabel={`Item ${idx + 1} name`}
+                  className="h-12 flex-1 rounded-xl text-base"
+                  placeholder="Item name"
+                  maxLength={200}
+                  value={it.name}
+                  onChangeText={(v) => setItem(it.key, { name: v })}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove item ${idx + 1}`}
+                  hitSlop={8}
+                  disabled={items.length === 1}
+                  onPress={() => setItems((list) => list.filter((i) => i.key !== it.key))}
+                  className={cn("h-9 w-9 items-center justify-center rounded-lg active:bg-accent", items.length === 1 && "opacity-40")}
+                >
+                  <Icon as={Trash2} size={17} className="text-muted-foreground" />
+                </Pressable>
+              </View>
+              <View className="flex-row gap-3">
+                <Field label="Quantity" required className="flex-1">
+                  <Input className="h-12 rounded-xl text-base" keyboardType="decimal-pad" inputMode="decimal" value={it.qty} onChangeText={(v) => setItem(it.key, { qty: v })} />
+                </Field>
+                <Field label="Price (1 item)" required className="flex-[1.4]">
+                  <MoneyInput currencySymbol={currency.symbol} className="h-12 rounded-xl text-base" value={it.price} onChangeText={(v) => setItem(it.key, { price: v })} />
+                </Field>
+              </View>
+              <View className="flex-row items-center justify-end gap-1.5">
+                <Text className="text-sm text-muted-foreground">Total</Text>
+                <Text className="text-sm font-semibold">{money(line?.amount ?? 0)}</Text>
+              </View>
+            </View>
+          );
+        })}
+        <Button variant="outline" icon={Plus} textClassName="text-primary" className="rounded-xl" disabled={items.length >= 100} onPress={() => setItems((list) => [...list, newBillItem()])}>
+          Add item
+        </Button>
+
+        {/* Totals */}
+        <View className="gap-1.5 rounded-2xl border border-border bg-muted/30 p-3">
+          <Row label="Total" value={money(totals.total)} />
+          <Field label="Advance paid" hint="Already paid: taken off the grand total." className="pt-1">
+            <MoneyInput currencySymbol={currency.symbol} className="h-12 rounded-xl text-base" value={advance} onChangeText={setAdvance} />
+          </Field>
+          {totals.received > 0 ? <Row label="Less advance" value={`− ${money(totals.received)}`} /> : null}
+          <View className="flex-row items-center justify-between gap-3 border-t border-border pt-2">
+            <Text className="font-semibold">Grand total</Text>
+            <Text className={cn("text-lg font-bold", totals.balance < 0 && "text-destructive")}>{money(totals.balance)}</Text>
+          </View>
+        </View>
+
+        <Field label="Notes">
+          <Textarea className="rounded-xl" placeholder="Optional, e.g. thank you note or terms" maxLength={500} value={notes} onChangeText={setNotes} />
+        </Field>
+        <FormAlert message={error} />
+      </Dialog>
+      <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
+    </>
   );
 }
