@@ -15,7 +15,8 @@ import { ActionSheet } from "./kit";
  * typo, or merges it into another bank) or delete it (e.g. added by mistake).
  * Both change every entry that uses the bank.
  */
-export function BankActions({ bank, others }: { bank: SourceBalance; others: SourceBalance[] }) {
+/** `light`: on a coloured card (white icon). */
+export function BankActions({ bank, others, light }: { bank: SourceBalance; others: SourceBalance[]; light?: boolean }) {
   const { money } = useFormat();
   const change = useChangeBank();
   const [menu, setMenu] = React.useState(false);
@@ -41,7 +42,7 @@ export function BankActions({ bank, others }: { bank: SourceBalance; others: Sou
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`Actions for ${label}`} hitSlop={10} onPress={() => setMenu(true)} className="-mr-1 rounded-md p-1 active:bg-accent">
-        <Icon as={MoreHorizontal} size={18} className="text-muted-foreground" />
+        <Icon as={MoreHorizontal} size={18} className={light ? "text-white" : "text-muted-foreground"} />
       </Pressable>
       <ActionSheet
         open={menu}

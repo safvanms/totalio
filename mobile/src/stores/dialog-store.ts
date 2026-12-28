@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { MoneySource } from "@/lib/sources";
 import type { Budget, CashEntry, Category, Expense } from "@/lib/types";
 
 /** Pre-filled values for a new budget (e.g. from a suggestion). */
@@ -13,11 +14,12 @@ interface DialogState {
   quickAdd: { open: boolean; categoryId?: string | null };
   category: { open: boolean; category?: Category | null; type?: "NORMAL" | "CALCULATED"; onCreated?: (c: Category) => void };
   expenseDetail: { id: string | null };
-  cash: { open: boolean; entry?: CashEntry | null };
+  /** `source`: a new entry for this account (Add money on an account card) */
+  cash: { open: boolean; entry?: CashEntry | null; source?: MoneySource | null };
   budget: { open: boolean; budget?: Budget | null; preset?: BudgetPreset | null };
   openBudget: (opts?: { budget?: Budget | null; preset?: BudgetPreset | null }) => void;
   closeBudget: () => void;
-  openCash: (entry?: CashEntry | null) => void;
+  openCash: (entry?: CashEntry | null, source?: MoneySource | null) => void;
   closeCash: () => void;
   openExpense: (opts?: { expense?: Expense | null; categoryId?: string | null }) => void;
   closeExpense: () => void;
@@ -38,7 +40,7 @@ export const useDialogs = create<DialogState>()((set) => ({
   budget: { open: false },
   openBudget: (opts) => set({ budget: { open: true, ...opts } }),
   closeBudget: () => set((s) => ({ budget: { ...s.budget, open: false } })),
-  openCash: (entry) => set({ cash: { open: true, entry } }),
+  openCash: (entry, source) => set({ cash: { open: true, entry, source } }),
   closeCash: () => set((s) => ({ cash: { ...s.cash, open: false } })),
   openExpense: (opts) => set({ expense: { open: true, ...opts } }),
   closeExpense: () => set((s) => ({ expense: { ...s.expense, open: false } })),

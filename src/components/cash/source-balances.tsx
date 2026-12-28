@@ -2,38 +2,41 @@
 
 import { useMemo } from "react";
 import { Card } from "@/components/ui/primitives";
+import { accountSlug } from "@/lib/bank-cards";
+import { useDialogs } from "@/stores/dialog-store";
+import { BankCard } from "./bank-card";
 import { useFormat } from "@/hooks/use-settings";
 import { balancesBySource, type CashPosition, type SourceBalance } from "@/lib/cash";
 import type { ExpensePoint } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useSourceStyle, type SourceStyle } from "./source-style";
-import { BankActions } from "./bank-actions";
+import type { SourceStyle } from "./source-style";
 
-const COLS: Record<number, string> = { 1: "lg:grid-cols-2", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" };
+/** What an account had this period (added plus or minus transfers), and the share of it spent. */
+export function spentShare(r: Pick<SourceBalance, "added" | "transferredIn" | "transferredOut" | "spent">) {
+  const had = r.added + r.transferredIn - r.transferredOut;
+  return had > 0 ? Math.min(1, Math.max(0, r.spent / had)) : r.spent > 0 ? 1 : 0;
+}
 
 /**
- * Account page: the current period's balance in each place the money is kept
- * (cash in hand, each bank), one tile each. The dashboard keeps showing the combined total.
+ * Account page: each place the money is kept (cash in hand, each bank) as a
+ * debit-card style card with this period's balance. Tapping a card opens that
+ * account's page; Add money on a card adds money straight to it.
  */
 export function SourceBalancesCard({ position, points, className }: { position: CashPosition; points: ExpensePoint[]; className?: string }) {
   const rows = useMemo(() => balancesBySource(position, points), [position, points]);
-  const styleOf = useSourceStyle();
+  const openCash = useDialogs((s) => s.openCash);
   if (position.state !== "active" || rows.length === 0) return null;
   return (
-    <section id="balance-by-account" className={className} aria-label="Balance by account">
-      {/* As many columns as accounts on big screens (up to 4), so the row has no gap. */}
-      <ul className={cn("grid gap-3 sm:gap-5", rows.length === 1 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2", COLS[Math.min(rows.length, 4)])}>
-        {rows.map((r, i) => (
-          // Odd count on phones: the last tile takes the whole row instead of leaving a gap.
-          <li key={r.key} className={cn(rows.length > 1 && rows.length % 2 === 1 && i === rows.length - 1 && "col-span-2 lg:col-span-1")}>
-            <AccountTile
-              label={r.label}
-              tone={styleOf(r)}
+    <section id="balance-by-account" className={className} aria-label="Your accounts">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <BankCard
+              source={r}
               balance={r.balance}
-              added={r.added}
-              moved={r.transferredIn - r.transferredOut}
-              spent={r.spent}
-              actions={r.sourceType === "BANK" ? <BankActions bank={r} others={rows} /> : null}
+              share={spentShare(r)}
+              href={`/cash/${accountSlug(r.key)}`}
+              onAddMoney={() => openCash(null, { sourceType: r.sourceType, bankName: r.bankName })}
             />
           </li>
         ))}

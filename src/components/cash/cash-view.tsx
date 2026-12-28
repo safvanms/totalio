@@ -102,7 +102,7 @@ export function CashView() {
 
           {!loading && position.state === "active" && (
             <div className="mt-3 flex items-center justify-between gap-3 sm:mt-5">
-              <p className="text-sm font-medium text-muted-foreground">Accounts</p>
+              <h2 className="text-lg font-semibold tracking-tight sm:text-xl">Your Accounts</h2>
               <Button
                 variant="ghost"
                 size="sm"

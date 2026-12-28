@@ -5,39 +5,42 @@ import { Card, Icon, Text } from "~/components/ui";
 import { useFormat } from "~/hooks/use-settings";
 import { useTheme } from "~/lib/theme";
 import { cn } from "~/lib/utils";
-import { balancesBySource, type CashPosition } from "@/lib/cash";
+import { router } from "expo-router";
+import { balancesBySource, type CashPosition, type SourceBalance } from "@/lib/cash";
+import { useDialogs } from "~/stores/dialog-store";
+import { BankCard } from "./bank-card";
 import type { ExpensePoint } from "@/lib/types";
 import { Meter } from "./kit";
-import { useSourceStyle, type SourceStyle } from "./source-style";
-import { BankActions } from "./bank-actions";
+import type { SourceStyle } from "./source-style";
+
+/** What an account had this period (added plus or minus transfers), and the share of it spent. */
+export function spentShare(r: Pick<SourceBalance, "added" | "transferredIn" | "transferredOut" | "spent">) {
+  const had = r.added + r.transferredIn - r.transferredOut;
+  return had > 0 ? Math.min(1, Math.max(0, r.spent / had)) : r.spent > 0 ? 1 : 0;
+}
 
 /**
- * Account page: the current period's balance in each place the money is kept
- * (cash in hand, each bank), one tile each, two per row.
+ * Account tab: each place the money is kept (cash in hand, each bank) as a
+ * debit-card style card with this period's balance. Tapping a card opens that
+ * account's screen; Add money on a card adds money straight to it.
  */
 export function SourceBalancesCard({ position, points, className }: { position: CashPosition; points: ExpensePoint[]; className?: string }) {
   const rows = React.useMemo(() => balancesBySource(position, points), [position, points]);
-  const styleOf = useSourceStyle();
+  const openCash = useDialogs((s) => s.openCash);
   if (position.state !== "active" || rows.length === 0) return null;
   return (
-    <View accessibilityLabel="Balance by account" className={cn("flex-row flex-wrap gap-3", className)}>
-      {rows.map((r, i) => {
-        // Odd count: the last tile takes the whole row instead of leaving a gap.
-        const full = rows.length === 1 || (rows.length % 2 === 1 && i === rows.length - 1);
-        return (
-          <View key={r.key} style={{ width: full ? "100%" : "48.4%" }}>
-            <AccountTile
-              label={r.label}
-              tone={styleOf(r)}
-              balance={r.balance}
-              added={r.added}
-              moved={r.transferredIn - r.transferredOut}
-              spent={r.spent}
-              actions={r.sourceType === "BANK" ? <BankActions bank={r} others={rows} /> : null}
-            />
-          </View>
-        );
-      })}
+    <View accessibilityLabel="Your accounts" className={cn("gap-3", className)}>
+      <Text className="text-lg font-semibold tracking-tight">Your Accounts</Text>
+      {rows.map((r) => (
+        <BankCard
+          key={r.key}
+          source={r}
+          balance={r.balance}
+          share={spentShare(r)}
+          onPress={() => router.push({ pathname: "/account/[key]", params: { key: r.key } })}
+          onAddMoney={() => openCash(null, { sourceType: r.sourceType, bankName: r.bankName })}
+        />
+      ))}
     </View>
   );
 }

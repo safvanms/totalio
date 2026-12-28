@@ -9,7 +9,6 @@ import { DateField } from "@/components/shared/date-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { Field, Input, Textarea } from "@/components/ui/primitives";
-import { MoneyInput } from "@/components/expenses/expense-form-dialog";
 import { useSaveCash } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { errorMessage } from "@/lib/api-client";
@@ -60,7 +59,7 @@ export function CashDialog() {
             sourceType: editing.sourceType ?? "CASH",
             bankName: editing.bankName ?? "",
           }
-        : { title: "", amount: "" as unknown as number, startDate: month.from, endDate: month.to, note: "", sourceType: "CASH", bankName: "" },
+        : { title: "", amount: "" as unknown as number, startDate: month.from, endDate: month.to, note: "", sourceType: state.source?.sourceType ?? "CASH", bankName: state.source?.bankName ?? "" },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.open, editing]);
@@ -87,7 +86,36 @@ export function CashDialog() {
             <DialogDescription className="sr-only">Expenses dated within this period are deducted from it on your dashboard.</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid grid-cols-1 gap-4 pb-5 sm:grid-cols-2 [&>*]:min-w-0">
-            <Field label="Name" htmlFor="cash-title" error={err.title?.message} required className="sm:col-span-2">
+            {/* The amount first: big, green and centred (money coming in). */}
+            <div className="rounded-2xl bg-success/[0.08] px-4 py-4 text-center sm:col-span-2">
+              <label htmlFor="cash-amount" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Amount <span className="text-destructive">*</span>
+              </label>
+              <div
+                className={cn(
+                  "mx-auto mt-1.5 flex h-16 max-w-xs cursor-text items-center justify-center gap-1 rounded-xl border border-success/25 bg-background px-4 text-success transition-shadow focus-within:border-success focus-within:ring-2 focus-within:ring-success/25",
+                  err.amount && "border-destructive",
+                )}
+                onClick={() => document.getElementById("cash-amount")?.focus()}
+              >
+                <span className="text-2xl font-semibold">{currency.symbol}</span>
+                <input
+                  id="cash-amount"
+                  inputMode="decimal"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0"
+                  autoFocus={!editing}
+                  aria-invalid={!!err.amount}
+                  {...form.register("amount")}
+                  style={{ width: `${Math.max(1, String(amount ?? "").length || 1) + 0.6}ch` }}
+                  className="tabular max-w-full bg-transparent text-4xl font-bold text-success outline-none placeholder:text-success/40 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+              </div>
+              {err.amount && <p className="mt-1.5 text-xs text-destructive">{err.amount.message}</p>}
+            </div>
+            <Field label="Particulars" htmlFor="cash-title" error={err.title?.message} required className="sm:col-span-2">
               <Input
                 id="cash-title"
                 placeholder="e.g. Salary"
@@ -115,9 +143,6 @@ export function CashDialog() {
                   </button>
                 ))}
               </div>
-            </Field>
-            <Field label="Amount" htmlFor="cash-amount" error={err.amount?.message} required className="sm:col-span-2">
-              <MoneyInput id="cash-amount" currencySymbol={currency.symbol} placeholder="0.00" aria-invalid={!!err.amount} {...form.register("amount")} />
             </Field>
             <div className="space-y-2 sm:col-span-2">
               <p className="text-sm font-medium">Where is it?</p>

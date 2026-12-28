@@ -59,6 +59,7 @@ export default function AppLayout() {
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="plans" options={{ title: "Plans & pricing" }} />
         <Stack.Screen name="categories/[id]" options={{ title: "Category" }} />
+        <Stack.Screen name="account/[key]" options={{ title: "Account" }} />
       </Stack>
       <GlobalDialogs />
     </>
