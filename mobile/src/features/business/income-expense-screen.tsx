@@ -324,12 +324,10 @@ function Accounts({ rows }: { rows: AccountRow[] }) {
   const styleOf = useSourceStyle();
   if (!rows.length) return <Text className="border-t border-border px-4 py-8 text-center text-sm text-muted-foreground">No account had money in this period.</Text>;
   return (
-    <View className="flex-row flex-wrap gap-3 border-t border-border p-4">
-      {rows.map((a, i) => {
-        // Odd count: the last tile takes the whole row instead of leaving a gap.
-        const full = rows.length === 1 || (rows.length % 2 === 1 && i === rows.length - 1);
+    <View className="gap-2 border-t border-border p-4">
+      {rows.map((a) => {
         return (
-          <View key={a.key} style={{ width: full ? "100%" : "48.2%" }}>
+          <View key={a.key}>
             <AccountTile
               label={a.label}
               tone={styleOf({ sourceType: a.sourceType, bankName: a.sourceType === "BANK" ? a.label : null })}
@@ -347,9 +345,10 @@ function Accounts({ rows }: { rows: AccountRow[] }) {
 
 function TileSkeleton() {
   return (
-    <View className="flex-row gap-3 border-t border-border p-4">
-      <Skeleton className="h-36 flex-1 rounded-2xl" />
-      <Skeleton className="h-36 flex-1 rounded-2xl" />
+    <View className="gap-2 border-t border-border p-4">
+      <Skeleton className="h-[50px] rounded-xl" />
+      <Skeleton className="h-[50px] rounded-xl" />
+      <Skeleton className="h-[50px] rounded-xl" />
     </View>
   );
 }

@@ -322,10 +322,9 @@ function AccountsGrid({ rows }: { rows: AccountRow[] }) {
   const styleOf = useSourceStyle();
   if (!rows.length) return <p className="py-6 text-center text-sm text-muted-foreground">No account had money in this period.</p>;
   return (
-    <ul className="grid grid-cols-2 gap-3">
-      {rows.map((a, i) => (
-        // Odd count: the last tile takes the whole row instead of leaving a gap.
-        <li key={a.key} className={cn(rows.length % 2 === 1 && i === rows.length - 1 && "col-span-2")}>
+    <ul className="space-y-2">
+      {rows.map((a) => (
+        <li key={a.key}>
           <AccountTile
             label={a.label}
             tone={styleOf({ sourceType: a.sourceType, bankName: a.sourceType === "BANK" ? a.label : null })}
@@ -342,9 +341,9 @@ function AccountsGrid({ rows }: { rows: AccountRow[] }) {
 
 function TileSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {[0, 1].map((i) => (
-        <Skeleton key={i} className="h-36 rounded-2xl" />
+    <div className="space-y-2">
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} className="h-[50px] rounded-xl" />
       ))}
     </div>
   );

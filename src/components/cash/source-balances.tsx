@@ -46,8 +46,8 @@ export function SourceBalancesCard({ position, points, className }: { position: 
 }
 
 /**
- * One account's tile: balance, money added and moved, and the spent bar. Also used by Income & Expense › Accounts
- * for a chosen period. `spent` is measured against what it had: added plus or minus what was moved.
+ * One account as a compact 50px row: icon, name with the spent bar, and the balance with what was spent. Used by
+ * Income & Expense › Accounts for a chosen period. `spent` is measured against what it had: added plus or minus moved.
  */
 export function AccountTile({
   label,
@@ -72,40 +72,27 @@ export function AccountTile({
   const share = had > 0 ? Math.min(1, Math.max(0, spent / had)) : spent > 0 ? 1 : 0;
   const pct = Math.round(share * 100);
   return (
-    <Card className={cn("relative h-full overflow-hidden p-3 xs:p-4 sm:p-5", tone.card, negative && "border-destructive/40")}>
-      <span aria-hidden className={cn("pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full blur-2xl", tone.glow)} />
-      <div className="relative flex min-w-0 items-center gap-2.5">
-        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 sm:rounded-xl", tone.chip)}>
-          <tone.Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
-        </span>
-        <p className="truncate text-[13px] font-medium sm:text-sm">{label}</p>
-        {actions}
+    <Card className={cn("relative flex h-[50px] items-center gap-2.5 overflow-hidden rounded-xl px-3", tone.card, negative && "border-destructive/40")}>
+      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", tone.chip)}>
+        <tone.Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13px] font-medium leading-tight">{label}</p>
+        <div className="mt-1 flex items-center gap-2">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+            <div
+              className={cn("h-full rounded-full", negative ? "bg-destructive" : share >= 0.85 ? "bg-warning" : tone.bar)}
+              style={{ width: `${Math.max(share > 0 ? 3 : 0, pct)}%` }}
+            />
+          </div>
+          <span className="shrink-0 text-[10px] text-muted-foreground tabular">{negative ? "Overspent" : `${pct}% spent`}</span>
+        </div>
       </div>
-
-      <p className={cn("relative mt-3 truncate text-lg font-semibold tracking-tight tabular xs:text-xl sm:text-2xl", negative && "text-destructive")}>
-        {money(balance)}
-      </p>
-      <p className="relative mt-0.5 truncate text-[11px] text-muted-foreground sm:text-xs">
-        {money(added)} added
-        {moved !== 0 && (
-          <span className={moved > 0 ? "text-success" : undefined}>
-            {" "}
-            · {moved > 0 ? "+" : "−"}
-            {money(Math.abs(moved))} moved
-          </span>
-        )}
-      </p>
-
-      <div className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-muted sm:h-2" aria-hidden>
-        <div
-          className={cn("h-full rounded-full", negative ? "bg-destructive" : share >= 0.85 ? "bg-warning" : tone.bar)}
-          style={{ width: `${Math.max(share > 0 ? 3 : 0, pct)}%` }}
-        />
+      <div className="shrink-0 text-right">
+        <p className={cn("text-sm font-semibold leading-tight tracking-tight tabular", negative && "text-destructive")}>{money(balance)}</p>
+        <p className="mt-0.5 text-[10px] text-muted-foreground tabular">{money(spent)} spent</p>
       </div>
-      <p className="relative mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground sm:text-xs">
-        <span className="truncate">{negative ? "Overspent" : `${pct}% spent`}</span>
-        <span className="shrink-0 font-medium text-foreground tabular">{money(spent)}</span>
-      </p>
+      {actions}
     </Card>
   );
 }
