@@ -232,7 +232,12 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
           <>
           {shown.map((inv) => (
             <View key={inv.id} className="flex-row items-center gap-2 rounded-2xl border border-border bg-card p-3">
-              <View className="min-w-0 flex-1">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${inv.number}`}
+                onPress={() => setEditing(inv)}
+                className="min-w-0 flex-1 rounded-xl active:opacity-60"
+              >
                 <Text numberOfLines={1} className="font-semibold">
                   {inv.customer.name || (kind === "bill" ? "Bill" : "Customer")}
                 </Text>
@@ -242,9 +247,8 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
                 <Text numberOfLines={1} className="mt-0.5 text-sm font-semibold">
                   {money(kind === "bill" ? invoiceTotals({ ...inv, items: inv.items.map((it) => ({ ...it, gst: 0 })) }, null).balance : invoiceTotals(inv, sellerState).total)}
                 </Text>
-              </View>
+              </Pressable>
               <Button variant="ghost" size="icon" icon={Eye} accessibilityLabel={`Preview ${inv.number}`} onPress={() => setPreviewing(inv)} />
-              <Button variant="ghost" size="icon" icon={Pencil} accessibilityLabel={`Edit ${inv.number}`} onPress={() => setEditing(inv)} />
               <Button variant="ghost" size="icon" icon={Download} loading={share.busy === inv.id} accessibilityLabel={`Save ${inv.number} as PDF`} onPress={() => void share.run(inv)} />
               <Button variant="ghost" size="icon" icon={Trash2} textClassName="text-muted-foreground" accessibilityLabel={`Delete ${inv.number}`} onPress={() => void remove(inv)} />
             </View>

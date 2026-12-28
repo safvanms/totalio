@@ -229,23 +229,29 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
               const total = kind === "bill" ? totals.balance : totals.total;
               const downloading = download.busy === inv.id;
               return (
-                <li key={inv.id} className="flex items-center gap-3 rounded-2xl border bg-card p-3 max-sm:gap-2">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary max-sm:hidden">
-                    <ReceiptText className="h-5 w-5" aria-hidden />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold leading-tight">{inv.customer.name || (kind === "bill" ? "Bill" : "Customer")}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {inv.number} · {date(inv.date)}
-                    </p>
-                  </div>
-                  <p className="tabular shrink-0 text-sm font-semibold">{money(total)}</p>
+                <li key={inv.id} className="flex items-center gap-3 rounded-2xl border bg-card p-3 transition-colors hover:border-primary/40 hover:bg-primary/[0.03] max-sm:gap-2">
+                  {/* Tapping the row opens it for editing; the icons on the right keep their own actions. */}
+                  <button
+                    type="button"
+                    onClick={() => setEditing(inv)}
+                    aria-label={`Edit ${inv.number}`}
+                    title={`Edit ${inv.number}`}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:gap-2"
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary max-sm:hidden">
+                      <ReceiptText className="h-5 w-5" aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold leading-tight">{inv.customer.name || (kind === "bill" ? "Bill" : "Customer")}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {inv.number} · {date(inv.date)}
+                      </span>
+                    </span>
+                    <span className="tabular shrink-0 text-sm font-semibold">{money(total)}</span>
+                  </button>
                   <div className="flex shrink-0 items-center">
                     <Button variant="ghost" size="icon-sm" onClick={() => setPreviewing(inv)} aria-label={`Preview ${inv.number}`} title="Preview">
                       <Eye />
-                    </Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => setEditing(inv)} aria-label={`Edit ${inv.number}`} title="Edit">
-                      <Pencil />
                     </Button>
                     {/* While the PDF is made, the spinner takes the icon's place. */}
                     <Button
