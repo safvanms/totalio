@@ -6,6 +6,7 @@ import { Plus } from "lucide-react-native";
 import { Icon, Text } from "~/components/ui";
 import { useFormat } from "~/hooks/use-settings";
 import { useIsBusiness } from "~/hooks/use-terms";
+import { useUser } from "~/stores/auth-store";
 import { cn } from "~/lib/utils";
 import { bankCardLook, type BankCardLook, type CardPattern } from "@/lib/bank-cards";
 import type { SourceLike } from "@/lib/sources";
@@ -84,7 +85,9 @@ export function BankCard({
 }) {
   const { money } = useFormat();
   const business = useIsBusiness();
+  const user = useUser();
   const look = bankCardLook(source);
+  const holder = (user.name?.trim() || user.email.split("@")[0]).toUpperCase();
   const negative = balance < 0;
   const pct = Math.round(Math.min(1, Math.max(0, share)) * 100);
   const kind = business ? "Business account" : "General account";
@@ -99,8 +102,8 @@ export function BankCard({
       <LinearGradient colors={look.colors} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 22, overflow: "hidden", minHeight: 176 }}>
         <PatternArt pattern={look.pattern} />
         {/* Liquid glass: a glossy sheen and a bright rim over the colour */}
-        <LinearGradient pointerEvents="none" colors={["rgba(255,255,255,0.3)", "rgba(255,255,255,0.08)", "rgba(255,255,255,0)"]} locations={[0, 0.32, 0.55]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ position: "absolute", inset: 0 }} />
-        <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: 22, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", borderTopColor: "rgba(255,255,255,0.5)" }} />
+        <LinearGradient pointerEvents="none" colors={["rgba(255,255,255,0.13)", "rgba(255,255,255,0.03)", "rgba(255,255,255,0)"]} locations={[0, 0.22, 0.34]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ position: "absolute", inset: 0 }} />
+        <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: 22, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", borderTopColor: "rgba(255,255,255,0.42)" }} />
         <View className="flex-1 p-4">
           <View className="flex-row items-start gap-3">
             <Mark look={look} />
@@ -132,6 +135,9 @@ export function BankCard({
               <View className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/20">
                 {pct > 0 ? <View className="h-full rounded-full" style={{ width: `${Math.max(3, pct)}%`, backgroundColor: negative ? "#fca5a5" : look.accent }} /> : null}
               </View>
+              <Text numberOfLines={1} className="mt-2.5 text-[13px] font-semibold tracking-[1px] text-white/95">
+                {holder}
+              </Text>
             </View>
             <Text numberOfLines={1} adjustsFontSizeToFit className={cn("max-w-[55%] text-[26px] font-bold tracking-tight text-white", negative && "text-rose-100")}>
               {money(balance)}

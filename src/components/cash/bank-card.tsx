@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import { useUser } from "@/components/auth/user-context";
 import { useFormat } from "@/hooks/use-settings";
 import { useIsBusiness } from "@/hooks/use-terms";
 import { bankCardLook, type BankCardLook, type CardPattern } from "@/lib/bank-cards";
@@ -52,9 +53,9 @@ export function CardMark({ look, className }: { look: BankCardLook; className?: 
 }
 
 export const cardBackground = (look: BankCardLook) => ({
-  backgroundImage: `radial-gradient(120% 90% at 0% 0%, rgba(255,255,255,0.16), transparent 55%), linear-gradient(135deg, ${look.colors[0]} 0%, ${look.colors[1]} 55%, ${look.colors[2]} 100%)`,
+  backgroundImage: `radial-gradient(120% 90% at 0% 0%, rgba(255,255,255,0.07), transparent 55%), linear-gradient(135deg, ${look.colors[0]} 0%, ${look.colors[1]} 55%, ${look.colors[2]} 100%)`,
   // Liquid glass: a bright top edge and a soft inner rim over the colour.
-  boxShadow: `0 18px 36px -18px ${look.colors[1]}cc, inset 0 1px 0 rgba(255,255,255,0.45), inset 0 0 0 1px rgba(255,255,255,0.14), inset 0 -10px 24px -14px rgba(0,0,0,0.35)`,
+  boxShadow: `0 18px 36px -18px ${look.colors[1]}cc, inset 0 1px 0 rgba(255,255,255,0.4), inset 0 0 0 1px rgba(255,255,255,0.1), inset 0 -14px 28px -16px rgba(0,0,0,0.45)`,
 });
 
 /** The glossy light across a card (the "liquid glass" sheen). */
@@ -63,7 +64,7 @@ function CardSheen() {
     <span
       aria-hidden
       className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit]"
-      style={{ backgroundImage: "linear-gradient(160deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0.08) 32%, transparent 52%), radial-gradient(90% 60% at 100% 110%, rgba(255,255,255,0.14), transparent 60%)" }}
+      style={{ backgroundImage: "linear-gradient(180deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.03) 22%, transparent 34%)" }}
     />
   );
 }
@@ -97,7 +98,9 @@ export function BankCard({
 }) {
   const { money } = useFormat();
   const business = useIsBusiness();
+  const user = useUser();
   const look = bankCardLook(source);
+  const holder = (user.name?.trim() || user.email.split("@")[0]).toUpperCase();
   const negative = balance < 0;
   const pct = Math.round(Math.min(1, Math.max(0, share)) * 100);
   const kind = business ? "Business account" : "General account";
@@ -140,6 +143,7 @@ export function BankCard({
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/20" aria-hidden>
             <div className="h-full rounded-full" style={{ width: `${pct > 0 ? Math.max(3, pct) : 0}%`, backgroundColor: negative ? "#fca5a5" : look.accent }} />
           </div>
+          <p className="mt-2.5 truncate text-[13px] font-semibold tracking-[0.08em] text-white/95 sm:text-sm">{holder}</p>
         </div>
         <p className={cn("tabular shrink-0 text-[26px] font-bold leading-none tracking-tight sm:text-[28px]", negative && "text-rose-100")}>{money(balance)}</p>
       </div>
