@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import { Card } from "@/components/ui/primitives";
 import { accountSlug } from "@/lib/bank-cards";
-import { useDialogs } from "@/stores/dialog-store";
 import { BankCard } from "./bank-card";
 import { useFormat } from "@/hooks/use-settings";
 import { balancesBySource, type CashPosition, type SourceBalance } from "@/lib/cash";
@@ -20,11 +19,10 @@ export function spentShare(r: Pick<SourceBalance, "added" | "transferredIn" | "t
 /**
  * Account page: each place the money is kept (cash in hand, each bank) as a
  * debit-card style card with this period's balance. Tapping a card opens that
- * account's page; Add money on a card adds money straight to it.
+ * account's page, where money can be added to it.
  */
 export function SourceBalancesCard({ position, points, className }: { position: CashPosition; points: ExpensePoint[]; className?: string }) {
   const rows = useMemo(() => balancesBySource(position, points), [position, points]);
-  const openCash = useDialogs((s) => s.openCash);
   if (position.state !== "active" || rows.length === 0) return null;
   return (
     <section id="balance-by-account" className={className} aria-label="Your accounts">
@@ -36,7 +34,6 @@ export function SourceBalancesCard({ position, points, className }: { position: 
               balance={r.balance}
               share={spentShare(r)}
               href={`/cash/${accountSlug(r.key)}`}
-              onAddMoney={() => openCash(null, { sourceType: r.sourceType, bankName: r.bankName })}
             />
           </li>
         ))}

@@ -7,7 +7,6 @@ import { useTheme } from "~/lib/theme";
 import { cn } from "~/lib/utils";
 import { router } from "expo-router";
 import { balancesBySource, type CashPosition, type SourceBalance } from "@/lib/cash";
-import { useDialogs } from "~/stores/dialog-store";
 import { BankCard } from "./bank-card";
 import type { ExpensePoint } from "@/lib/types";
 import { Meter } from "./kit";
@@ -22,11 +21,10 @@ export function spentShare(r: Pick<SourceBalance, "added" | "transferredIn" | "t
 /**
  * Account tab: each place the money is kept (cash in hand, each bank) as a
  * debit-card style card with this period's balance. Tapping a card opens that
- * account's screen; Add money on a card adds money straight to it.
+ * account's screen, where money can be added to it.
  */
 export function SourceBalancesCard({ position, points, className }: { position: CashPosition; points: ExpensePoint[]; className?: string }) {
   const rows = React.useMemo(() => balancesBySource(position, points), [position, points]);
-  const openCash = useDialogs((s) => s.openCash);
   if (position.state !== "active" || rows.length === 0) return null;
   return (
     <View accessibilityLabel="Your accounts" className={cn("gap-3", className)}>
@@ -38,7 +36,6 @@ export function SourceBalancesCard({ position, points, className }: { position: 
           balance={r.balance}
           share={spentShare(r)}
           onPress={() => router.push({ pathname: "/account/[key]", params: { key: r.key } })}
-          onAddMoney={() => openCash(null, { sourceType: r.sourceType, bankName: r.bankName })}
         />
       ))}
     </View>

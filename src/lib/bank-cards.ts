@@ -112,3 +112,49 @@ export const accountKeyFromSlug = (slug: string) => {
     return slug;
   }
 };
+
+/* Card art ----------------------------------------------------------------
+ * The card design (both apps): a deep background in the bank's colour, layered
+ * waves in the top-right with cream outlines, and fine gold lines flowing down
+ * to the bottom. Drawn in a 1160 × 730 box (a debit card's shape).
+ */
+
+/** Width ÷ height of a card. */
+export const CARD_RATIO = 1160 / 730;
+export const CARD_CREAM = "#f6e7b4";
+export const CARD_GOLD = "#d9b863";
+
+/** Mixes a #rrggbb colour with black: f = 1 keeps it, 0 is black. */
+export function shade(hex: string, f: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.round(Math.min(255, Math.max(0, v * f))).toString(16).padStart(2, "0");
+  return `#${c((n >> 16) & 255)}${c((n >> 8) & 255)}${c(n & 255)}`;
+}
+
+/** Background (top-left → bottom-right) and wave colours for a card. */
+export function cardTheme(look: BankCardLook) {
+  return {
+    background: [shade(look.colors[0], 0.62), shade(look.colors[0], 0.42)] as [string, string],
+    /** Back to front: each wave a little lighter */
+    waves: [
+      [shade(look.colors[1], 0.62), shade(look.colors[0], 0.7)],
+      [shade(look.colors[1], 0.78), shade(look.colors[0], 0.85)],
+      [shade(look.colors[2], 0.85), shade(look.colors[1], 0.7)],
+    ] as [string, string][],
+  };
+}
+
+/** The waves, back to front. */
+export const CARD_WAVES = [
+  "M560 -10 C 600 60, 680 90, 780 78 C 880 66, 930 120, 975 205 C 1015 280, 1080 330, 1170 352 L 1170 -10 Z",
+  "M690 -10 C 720 52, 790 80, 875 70 C 960 60, 1000 115, 1035 180 C 1065 236, 1110 262, 1170 270 L 1170 -10 Z",
+  "M820 -10 C 845 36, 905 52, 975 44 C 1050 36, 1095 78, 1170 124 L 1170 -10 Z",
+];
+
+/** The gold lines: from the bottom edge, pinched in the middle, up into the waves. */
+export const CARD_LINES: string[] = Array.from({ length: 30 }, (_, i) => {
+  const bottom = 700 + i * 15;
+  const mid = 965 + i * 3.2;
+  const top = 820 + i * 11;
+  return `M${bottom} 740 C ${bottom} 600, ${mid} 560, ${mid} 450 C ${mid} 350, ${top} 320, ${top} 210`;
+});
