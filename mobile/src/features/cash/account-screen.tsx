@@ -58,7 +58,7 @@ export function AccountScreen() {
   if (loading || !account) {
     return (
       <Screen tabs={false}>
-        <Skeleton className="rounded-[20px]" style={{ aspectRatio: 1160 / 730 }} />
+        <Skeleton className="h-[176px] rounded-[22px]" />
         <Skeleton className="mt-4 h-16 rounded-xl" />
         <Skeleton className="mt-3 h-16 rounded-xl" />
       </Screen>
@@ -76,11 +76,9 @@ export function AccountScreen() {
           source={account}
           balance={account.balance}
           share={spentShare(account)}
+          onAddMoney={addMoney}
           actions={account.sourceType === "BANK" ? <BankActions bank={account} others={rows} light /> : null}
         />
-        <Button icon={Plus} onPress={addMoney} className="mt-3">
-          Add money
-        </Button>
         <View className="mt-3 flex-row gap-2">
           <Stat label="Added" value={money(account.added)} className="text-success" />
           <Stat label="Moved" value={`${moved > 0 ? "+" : moved < 0 ? "−" : ""}${money(Math.abs(moved))}`} />

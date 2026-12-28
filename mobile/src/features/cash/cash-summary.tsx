@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
 import { AlertTriangle, ArrowDown, ArrowUp, Banknote, CalendarClock, Plus, Wallet } from "lucide-react-native";
-import { Card, Icon, Skeleton, Text } from "~/components/ui";
+import { Card, Glass, Icon, Skeleton, Text } from "~/components/ui";
 import { useCash, useExpensePoints, useSavings } from "~/hooks/use-data";
 import { useFormat, useSettings } from "~/hooks/use-settings";
 import { perDayAfterSavings, savingsSummary } from "@/lib/savings";
@@ -262,16 +262,20 @@ export function CashAmountCard({ position, loading, className }: { position: Cas
   const pct = p ? Math.round(p.spentShare * 100) : 0;
   const fill = !p ? "" : p.overspent > 0 ? "bg-destructive" : p.spentShare >= 0.85 ? "bg-warning" : "bg-primary";
   return (
-    <LinearGradient
-      colors={dark ? ["#2a2152", "#1a1830", "#161827"] : ["#ede9fe", "#eef2ff", "#f5f3ff"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: dark ? "rgba(139,92,246,0.22)" : "rgba(196,181,253,0.7)", shadowColor: "#5b21b6", shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 3 }}
-    >
+    <View style={{ borderRadius: 24, shadowColor: "#5b21b6", shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 3 }}>
+    {/* Liquid glass: soft colour under a frosted, see-through layer with a bright top edge */}
+    <View style={{ borderRadius: 24, overflow: "hidden" }}>
+      <LinearGradient
+        colors={dark ? ["#3b2a7a", "#1c1a33", "#173049"] : ["#ddd6fe", "#fae8ff", "#e0f2fe"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ position: "absolute", inset: 0 }}
+      />
+      <Glass radius={24} blur style={{ borderRadius: 24 }}>
+      <LinearGradient pointerEvents="none" colors={dark ? ["rgba(255,255,255,0.08)", "rgba(255,255,255,0)"] : ["rgba(255,255,255,0.6)", "rgba(255,255,255,0.1)", "rgba(255,255,255,0)"]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ position: "absolute", inset: 0 }} />
       <View className={cn("p-4", className)}>
-        <View pointerEvents="none" className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/50 dark:bg-violet-500/10" />
         <View className="flex-row items-start gap-3">
-          <View className="h-12 w-12 items-center justify-center rounded-full border border-violet-300/50 bg-violet-200/70 dark:border-violet-400/20 dark:bg-violet-500/20">
+          <View className="h-12 w-12 items-center justify-center rounded-full border border-white/80 bg-white/60 dark:border-white/15 dark:bg-white/10">
             <Icon as={Wallet} size={24} className="text-primary" />
           </View>
           <View className="min-w-0 flex-1">
@@ -292,7 +296,7 @@ export function CashAmountCard({ position, loading, className }: { position: Cas
             accessibilityRole="button"
             onPress={() => openCash()}
             hitSlop={6}
-            className="h-9 flex-row items-center gap-1.5 rounded-full border border-violet-200/70 bg-white px-3.5 active:opacity-80 dark:border-violet-500/30 dark:bg-card"
+            className="h-9 flex-row items-center gap-1.5 rounded-full border border-white/90 bg-white/80 px-3.5 active:opacity-80 dark:border-white/15 dark:bg-white/10"
             style={{ shadowColor: "#5b21b6", shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}
           >
             <Icon as={Plus} size={16} className="text-primary" />
@@ -303,7 +307,7 @@ export function CashAmountCard({ position, loading, className }: { position: Cas
           <Skeleton className="mt-5 h-2 w-full" />
         ) : p ? (
           <View className="mt-5">
-            <View className="h-2 overflow-hidden rounded-full bg-violet-200/70 dark:bg-violet-500/15" accessibilityRole="progressbar" accessibilityLabel="Share of cash spent" accessibilityValue={{ min: 0, max: 100, now: Math.min(100, pct) }}>
+            <View className="h-2 overflow-hidden rounded-full border border-white/70 bg-white/60 dark:border-white/10 dark:bg-white/10" accessibilityRole="progressbar" accessibilityLabel="Share of cash spent" accessibilityValue={{ min: 0, max: 100, now: Math.min(100, pct) }}>
               {p.spent > 0 ? <View className={cn("h-full rounded-full", fill)} style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} /> : null}
             </View>
             <View className="mt-2.5 flex-row justify-between gap-3">
@@ -315,7 +319,9 @@ export function CashAmountCard({ position, loading, className }: { position: Cas
           <Text className="mt-3 text-xs text-muted-foreground">Add your salary or any income to see how much is left to spend.</Text>
         )}
       </View>
-    </LinearGradient>
+      </Glass>
+    </View>
+    </View>
   );
 }
 

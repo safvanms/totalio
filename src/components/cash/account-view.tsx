@@ -68,7 +68,7 @@ export function AccountView({ slug }: { slug: string }) {
         <ErrorState error={error} />
       ) : loading || !account ? (
         <div className="space-y-4">
-          <Skeleton className="aspect-[1160/730] rounded-[20px] sm:max-w-md" />
+          <Skeleton className="h-[188px] rounded-[22px] sm:max-w-md" />
           <Skeleton className="h-16 rounded-xl" />
           <Skeleton className="h-16 rounded-xl" />
         </div>
@@ -81,11 +81,9 @@ export function AccountView({ slug }: { slug: string }) {
               source={account}
               balance={account.balance}
               share={spentShare(account)}
+              onAddMoney={() => openCash(null, { sourceType: account.sourceType, bankName: account.bankName })}
               actions={account.sourceType === "BANK" ? <span className="[&_button]:text-white [&_button:hover]:bg-white/15 [&_button]:ml-0 [&_button]:mr-0"><BankActions bank={account} others={rows} /></span> : null}
             />
-            <Button className="mt-3 w-full" onClick={() => openCash(null, { sourceType: account.sourceType, bankName: account.bankName })}>
-              <Plus /> Add money
-            </Button>
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
               <Stat label="Added" value={money(account.added)} className="text-success" />
               <Stat label="Moved" value={`${moved > 0 ? "+" : moved < 0 ? "−" : ""}${money(Math.abs(moved))}`} />

@@ -477,13 +477,22 @@ export function CashAmountCard({
     <section
       aria-label="Total Balance"
       className={cn(
-        "relative isolate overflow-hidden rounded-3xl border border-violet-200/70 bg-gradient-to-br from-violet-100 via-indigo-50 to-violet-50 p-4 shadow-[0_12px_32px_-20px_rgba(91,33,182,0.45)] xs:p-5 sm:p-6 dark:border-violet-500/20 dark:from-violet-500/[0.16] dark:via-card dark:to-card",
+        // Liquid glass: frosted, see-through white over soft colour, with a bright top edge.
+        "relative isolate overflow-hidden rounded-3xl border border-white/70 bg-white/45 p-4 backdrop-blur-2xl backdrop-saturate-[1.8] xs:p-5 sm:p-6",
+        "shadow-[0_18px_40px_-22px_rgba(91,33,182,0.5),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-1px_0_rgba(255,255,255,0.4)]",
+        "dark:border-white/[0.09] dark:bg-white/[0.05] dark:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]",
         className,
       )}
     >
-      <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 -z-10 h-56 w-56 rounded-full bg-white/60 blur-3xl dark:bg-violet-500/10" />
+      {/* The colour the glass frosts */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-20">
+        <div className="absolute -left-12 -top-16 h-48 w-48 rounded-full bg-violet-400/35 blur-3xl dark:bg-violet-500/25" />
+        <div className="absolute -right-10 top-0 h-44 w-44 rounded-full bg-fuchsia-300/30 blur-3xl dark:bg-fuchsia-500/15" />
+        <div className="absolute -bottom-16 left-1/3 h-40 w-56 rounded-full bg-sky-300/30 blur-3xl dark:bg-sky-500/10" />
+      </div>
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(160deg,rgba(255,255,255,0.55)_0%,rgba(255,255,255,0.1)_35%,transparent_55%)] dark:bg-[linear-gradient(160deg,rgba(255,255,255,0.08)_0%,transparent_45%)]" />
       <div className="flex items-start gap-3 sm:gap-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-violet-200/70 text-primary ring-1 ring-inset ring-violet-300/50 sm:h-14 sm:w-14 dark:bg-violet-500/20 dark:ring-violet-400/20">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/60 text-primary shadow-[inset_0_1px_0_rgba(255,255,255,1),0_6px_16px_-8px_rgba(91,33,182,0.5)] ring-1 ring-inset ring-white/80 backdrop-blur-md sm:h-14 sm:w-14 dark:bg-white/10 dark:ring-white/15 dark:shadow-none">
           <Wallet className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
@@ -510,7 +519,7 @@ export function CashAmountCard({
         <Skeleton className="mt-5 h-2 w-full" />
       ) : p ? (
         <div className="mt-5">
-          <div className="h-2 overflow-hidden rounded-full bg-violet-200/70 dark:bg-violet-500/15" role="meter" aria-label="Share of cash spent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pct)}>
+          <div className="h-2 overflow-hidden rounded-full bg-white/60 ring-1 ring-inset ring-white/70 dark:bg-white/10 dark:ring-white/10" role="meter" aria-label="Share of cash spent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pct)}>
             <div className={cn("h-full rounded-full transition-[width] duration-700", tone)} style={{ width: `${p.spent > 0 ? Math.max(2, Math.min(100, pct)) : 0}%` }} />
           </div>
           <p className="mt-2.5 flex justify-between gap-3 text-[13px] font-medium text-primary sm:text-sm">
