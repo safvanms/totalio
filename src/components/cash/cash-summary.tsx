@@ -477,8 +477,8 @@ export function CashAmountCard({
     <section
       aria-label="Total Balance"
       className={cn(
-        // Liquid glass: frosted, see-through white with a bright top edge.
-        "relative isolate mt-5 rounded-3xl border border-white/80 bg-white/60 px-4 pb-4 pt-14 text-center backdrop-blur-2xl backdrop-saturate-[1.8] sm:px-6 sm:pb-5 sm:pt-9",
+        // Glass look without a backdrop blur (Safari paints white boxes behind text under one).
+        "relative isolate mt-5 rounded-3xl border border-white/80 bg-white/75 px-4 pb-4 pt-14 text-center sm:px-6 sm:pb-5 sm:pt-9",
         "shadow-[0_18px_40px_-24px_rgba(16,94,64,0.45),inset_0_1px_0_rgba(255,255,255,0.95)]",
         "dark:border-white/[0.09] dark:bg-white/[0.05] dark:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]",
         className,
@@ -486,8 +486,8 @@ export function CashAmountCard({
     >
       {/* Soft green in two corners, under the glass */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
-        <div className="absolute -left-14 -top-14 h-36 w-36 rounded-full bg-emerald-300/45 blur-2xl dark:bg-emerald-500/20" />
-        <div className="absolute -bottom-14 -right-12 h-36 w-36 rounded-full bg-emerald-300/50 blur-2xl dark:bg-emerald-500/20" />
+        <div className="absolute -left-20 -top-20 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,rgba(110,231,183,0.55),transparent)] dark:bg-[radial-gradient(closest-side,rgba(16,185,129,0.22),transparent)]" />
+        <div className="absolute -bottom-20 -right-16 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,rgba(110,231,183,0.6),transparent)] dark:bg-[radial-gradient(closest-side,rgba(16,185,129,0.22),transparent)]" />
       </div>
 
       {/* The wallet tab, half over the top edge */}
@@ -515,7 +515,7 @@ export function CashAmountCard({
       {loading ? (
         <Skeleton className="mx-auto mt-2 h-10 w-44" />
       ) : p ? (
-        <span className={cn("tabular mt-1 block whitespace-nowrap bg-transparent text-[34px] font-bold leading-tight tracking-tight text-emerald-800 sm:text-[42px] dark:text-emerald-400", p.cashInHand < 0 && "text-destructive dark:text-destructive")}>
+        <span className={cn("tabular mt-1 inline-block whitespace-nowrap text-[34px] font-bold leading-tight tracking-tight text-emerald-800 sm:text-[42px] dark:text-emerald-400", p.cashInHand < 0 && "text-destructive dark:text-destructive")}>
           <CountUp value={p.cashInHand} format={(n) => money(n)} />
         </span>
       ) : (
