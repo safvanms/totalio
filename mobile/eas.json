@@ -3,7 +3,10 @@
   "build": {
     "base": {
       "node": "22.12.0",
-      "env": { "EXPO_PUBLIC_API_URL": "https://www.totalio.in" }
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://www.totalio.in",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1038061176405-c9pd24dug24loopp50o8e10qebbl2ct3.apps.googleusercontent.com"
+      }
     },
     "development": {
       "extends": "base",
