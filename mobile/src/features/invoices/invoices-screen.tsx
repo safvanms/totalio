@@ -8,7 +8,7 @@ import { Button, Card, CardDescription, CardTitle, Dialog, Field, Icon, Input, S
 import { PageHeader } from "~/components/shared/common";
 import { DateField } from "~/components/shared/date-field";
 import { Screen } from "~/components/layout/screen";
-import { useBusinessProfile, useCreateInvoice, useDeleteInvoice, useInvoices, useSaveBusinessProfile } from "~/hooks/use-data";
+import { useBusinessProfile, useCreateInvoice, useDeleteInvoice, useInvoices, useSaveBusinessProfile, useUpdateInvoice } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { useIsBusiness } from "~/hooks/use-terms";
 import { errorMessage } from "~/lib/api";
@@ -130,6 +130,8 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
   const share = useShare();
   const [editingProfile, setEditingProfile] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
+  /** The saved invoice/bill being fixed (the form opens filled in). */
+  const [editing, setEditing] = React.useState<TaxInvoice | null>(null);
   const [previewing, setPreviewing] = React.useState<TaxInvoice | null>(null);
   const [pageNo, setPageNo] = React.useState(0);
   const ready = !!profile?.name && !!profile.address && !!profile.phone;
@@ -242,6 +244,7 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
                 </Text>
               </View>
               <Button variant="ghost" size="icon" icon={Eye} accessibilityLabel={`Preview ${inv.number}`} onPress={() => setPreviewing(inv)} />
+              <Button variant="ghost" size="icon" icon={Pencil} accessibilityLabel={`Edit ${inv.number}`} onPress={() => setEditing(inv)} />
               <Button variant="ghost" size="icon" icon={Download} loading={share.busy === inv.id} accessibilityLabel={`Save ${inv.number} as PDF`} onPress={() => void share.run(inv)} />
               <Button variant="ghost" size="icon" icon={Trash2} textClassName="text-muted-foreground" accessibilityLabel={`Delete ${inv.number}`} onPress={() => void remove(inv)} />
             </View>
@@ -270,21 +273,29 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
       <BusinessDetailsDialog open={editingProfile} profile={profile ?? null} onClose={() => setEditingProfile(false)} />
       {kind === "bill" ? (
         <BillFormDialog
-          open={creating}
+          open={creating || !!editing}
+          editing={editing}
           profile={profile ?? null}
-          onClose={() => setCreating(false)}
+          onClose={() => {
+            setCreating(false);
+            setEditing(null);
+          }}
           onCreated={(inv, p) => {
-            setPageNo(0);
+            if (!editing) setPageNo(0);
             void share.run(inv, p);
           }}
         />
       ) : (
         <InvoiceFormDialog
-          open={creating}
+          open={creating || !!editing}
+          editing={editing}
           profile={profile ?? null}
-          onClose={() => setCreating(false)}
+          onClose={() => {
+            setCreating(false);
+            setEditing(null);
+          }}
           onCreated={(inv, p) => {
-            setPageNo(0);
+            if (!editing) setPageNo(0);
             void share.run(inv, p);
           }}
         />
@@ -493,24 +504,29 @@ const newItem = (): ItemDraft => ({ key: ++itemKey, name: "", hsn: "", qty: "1",
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(/,/g, "")));
 const GST_OPTIONS = GST_RATES.map((r) => ({ value: String(r), label: r === 0 ? "No GST" : `${r}%` }));
 
-function InvoiceFormDialog(props: { open: boolean; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+function InvoiceFormDialog(props: { open: boolean; editing?: TaxInvoice | null; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
   const session = useOpenSession(props.open);
   return <InvoiceFormBody key={session} {...props} />;
 }
 
-function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+function InvoiceFormBody({ open, editing, profile, onClose, onCreated }: { open: boolean; editing?: TaxInvoice | null; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
   const create = useCreateInvoice();
+  const update = useUpdateInvoice();
+  const saving = create.isPending || update.isPending;
+  const e = editing;
   const { money, currency } = useFormat();
-  const [name, setName] = React.useState("");
-  const [phone, setPhone] = React.useState("");
-  const [address, setAddress] = React.useState("");
-  const [gstin, setGstin] = React.useState("");
-  const [state, setState] = React.useState("");
-  const [fields, setFields] = React.useState<FieldDraft[]>([]);
-  const [date, setDate] = React.useState(todayKey());
-  const [items, setItems] = React.useState<ItemDraft[]>(() => [newItem()]);
-  const [received, setReceived] = React.useState("");
-  const [notes, setNotes] = React.useState("");
+  const [name, setName] = React.useState(e?.customer.name ?? "");
+  const [phone, setPhone] = React.useState(e?.customer.phone ?? "");
+  const [address, setAddress] = React.useState(e?.customer.address ?? "");
+  const [gstin, setGstin] = React.useState(e?.customer.gstin ?? "");
+  const [state, setState] = React.useState(e?.customer.state ?? "");
+  const [fields, setFields] = React.useState<FieldDraft[]>(() => toDrafts(e?.customer.fields));
+  const [date, setDate] = React.useState(e?.date ?? todayKey());
+  const [items, setItems] = React.useState<ItemDraft[]>(() =>
+    e?.items.length ? e.items.map((i) => ({ key: ++itemKey, name: i.name, hsn: i.hsn ?? "", qty: String(i.qty), unit: i.unit ?? "", price: String(i.price), gst: String(i.gst ?? 0) })) : [newItem()],
+  );
+  const [received, setReceived] = React.useState(e?.received ? String(e.received) : "");
+  const [notes, setNotes] = React.useState(e?.notes ?? "");
   const [error, setError] = React.useState<string | null>(null);
 
   const setItem = (key: number, patch: Partial<ItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
@@ -551,15 +567,15 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
   const showPreview = () => {
     const data = check();
     // The real number is given on save.
-    if (data) setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
+    if (data) setPreview(invoicePage({ ...data, id: "preview", number: e?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
   };
 
   const submit = async () => {
     const data = check();
     if (!data) return;
     try {
-      const inv = await create.mutateAsync(data);
-      toast.success(`${inv.number} made`);
+      const inv = e ? await update.mutateAsync({ id: e.id, input: data }) : await create.mutateAsync(data);
+      toast.success(`${inv.number} ${e ? "updated" : "made"}`);
       onClose();
       onCreated(inv, profile);
     } catch (e) {
@@ -574,14 +590,14 @@ function InvoiceFormBody({ open, profile, onClose, onCreated }: { open: boolean;
       open={open}
       onOpenChange={(o) => !o && onClose()}
       size="full"
-      title="New invoice"
-      description="The invoice number is given when you save."
+      title={e ? `Edit invoice ${e.number}` : "New invoice"}
+      description={e ? "Fix anything and save. The invoice number stays the same." : "The invoice number is given when you save."}
       footer={
         <>
           <Button variant="outline" size="lg" icon={Eye} onPress={showPreview}>
             Preview
           </Button>
-          <Button size="lg" icon={Download} loading={create.isPending} onPress={() => void submit()}>
+          <Button size="lg" icon={Download} loading={saving} onPress={() => void submit()}>
             Save & PDF
           </Button>
         </>
@@ -783,22 +799,25 @@ function ExtraFieldsEditor({ fields, onChange }: { fields: FieldDraft[]; onChang
 type BillItemDraft = { key: number; name: string; qty: string; price: string };
 const newBillItem = (): BillItemDraft => ({ key: ++itemKey, name: "", qty: "1", price: "" });
 
-function BillFormDialog(props: { open: boolean; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+function BillFormDialog(props: { open: boolean; editing?: TaxInvoice | null; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
   const session = useOpenSession(props.open);
   return <BillFormBody key={session} {...props} />;
 }
 
-function BillFormBody({ open, profile, onClose, onCreated }: { open: boolean; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+function BillFormBody({ open, editing, profile, onClose, onCreated }: { open: boolean; editing?: TaxInvoice | null; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
   const create = useCreateInvoice();
+  const update = useUpdateInvoice();
+  const saving = create.isPending || update.isPending;
+  const e = editing;
   const { money, currency } = useFormat();
-  const [name, setName] = React.useState("");
-  const [phone, setPhone] = React.useState("");
-  const [address, setAddress] = React.useState("");
-  const [fields, setFields] = React.useState<FieldDraft[]>([]);
-  const [date, setDate] = React.useState(todayKey());
-  const [items, setItems] = React.useState<BillItemDraft[]>(() => [newBillItem()]);
-  const [advance, setAdvance] = React.useState("");
-  const [notes, setNotes] = React.useState("");
+  const [name, setName] = React.useState(e?.customer.name ?? "");
+  const [phone, setPhone] = React.useState(e?.customer.phone ?? "");
+  const [address, setAddress] = React.useState(e?.customer.address ?? "");
+  const [fields, setFields] = React.useState<FieldDraft[]>(() => toDrafts(e?.customer.fields));
+  const [date, setDate] = React.useState(e?.date ?? todayKey());
+  const [items, setItems] = React.useState<BillItemDraft[]>(() => (e?.items.length ? e.items.map((i) => ({ key: ++itemKey, name: i.name, qty: String(i.qty), price: String(i.price) })) : [newBillItem()]));
+  const [advance, setAdvance] = React.useState(e?.received ? String(e.received) : "");
+  const [notes, setNotes] = React.useState(e?.notes ?? "");
   const [error, setError] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<InvoicePage | null>(null);
 
@@ -841,15 +860,15 @@ function BillFormBody({ open, profile, onClose, onCreated }: { open: boolean; pr
 
   const showPreview = () => {
     const data = check();
-    if (data) setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
+    if (data) setPreview(invoicePage({ ...data, id: "preview", number: e?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
   };
 
   const submit = async () => {
     const data = check();
     if (!data) return;
     try {
-      const inv = await create.mutateAsync(data);
-      toast.success(`${inv.number} saved`);
+      const inv = e ? await update.mutateAsync({ id: e.id, input: data }) : await create.mutateAsync(data);
+      toast.success(`${inv.number} ${e ? "updated" : "saved"}`);
       onClose();
       onCreated(inv, profile);
     } catch (e) {
@@ -864,14 +883,14 @@ function BillFormBody({ open, profile, onClose, onCreated }: { open: boolean; pr
         open={open}
         onOpenChange={(o) => !o && onClose()}
         size="full"
-        title="New bill"
-        description="The bill number is given when you save. See it first with See bill."
+        title={e ? `Edit bill ${e.number}` : "New bill"}
+        description={e ? "Fix anything and save. The bill number stays the same." : "The bill number is given when you save. See it first with See bill."}
         footer={
           <>
             <Button variant="outline" size="lg" icon={Eye} onPress={showPreview}>
               See bill
             </Button>
-            <Button size="lg" icon={Download} loading={create.isPending} onPress={() => void submit()}>
+            <Button size="lg" icon={Download} loading={saving} onPress={() => void submit()}>
               Save & PDF
             </Button>
           </>

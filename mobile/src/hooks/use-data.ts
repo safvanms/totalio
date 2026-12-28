@@ -759,6 +759,21 @@ export function useCreateInvoice() {
   });
 }
 
+/** Fixes a saved invoice or bill (same number). */
+export function useUpdateInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: TaxInvoiceInput }) => {
+      needOnline("change this invoice");
+      return api<TaxInvoice>(`/api/invoices/${id}`, { method: "PATCH", json: input });
+    },
+    onSuccess: (saved) => {
+      qc.setQueryData<TaxInvoice[]>(keys.invoices, (list) => list?.map((i) => (i.id === saved.id ? saved : i)));
+      void qc.invalidateQueries({ queryKey: keys.invoices });
+    },
+  });
+}
+
 export function useDeleteInvoice() {
   const qc = useQueryClient();
   return useMutation({

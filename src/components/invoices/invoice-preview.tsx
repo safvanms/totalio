@@ -63,7 +63,10 @@ export function InvoicePreviewDialog({ page, onClose, download = false }: { page
             ) : (
               <div className="relative">
                 <Skeleton className="aspect-[595/842] w-full rounded-md" />
-                <Loader2 className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Making the preview" />
+                {/* Centred by the wrapper: a translate on the icon itself would be overridden by the spin and make it circle. */}
+                <span className="absolute inset-0 flex items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label="Making the preview" />
+                </span>
               </div>
             )}
           </div>

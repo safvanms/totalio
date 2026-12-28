@@ -2,7 +2,7 @@ import { esc, PDF_FOOTER_CSS, pdfFooter, shareHtmlAsPdf } from "~/features/data/
 import type { InvoicePage } from "@/lib/tax-invoice";
 
 /*
- * The tax invoice (or bill) on the phone: the same page as the website's
+ * The tax invoice on the phone (a bill has its own page, billHtml): the same page as the website's
  * (src/lib/tax-invoice-pdf.ts, sketched in src/lib/tax-invoice.ts), drawn as
  * HTML by the phone's print engine on an A4 page, then handed to the share
  * sheet (Save to Files, Drive, WhatsApp…).
@@ -10,23 +10,110 @@ import type { InvoicePage } from "@/lib/tax-invoice";
 
 const A4 = { width: 595, height: 842 };
 
+/**
+ * A bill: a lighter, modern page, unlike the boxed tax invoice (the website's src/lib/bill-pdf.ts):
+ * logo and company on the left, "Bill" with its number and date on the right, Bill To with icons,
+ * a table with a grey header and lines between rows, the totals with a rounded Grand Total, a
+ * thank-you line, and the Totalio footer at the end.
+ */
+function billHtml(p: InvoicePage, money: (n: number) => string, date: (key: string) => string) {
+  const amt = (n: number) => esc(`${n < 0 ? "-" : ""}${money(Math.abs(n))}`);
+  const qty = (n: number) => String(Number(n.toFixed(3)));
+  const s = p.seller;
+  const c = p.customer;
+  const t = p.totals;
+  const sellerLines = [
+    s.address,
+    [s.phone && `Phone: ${s.phone}`, s.email].filter(Boolean).join("  ·  "),
+    [s.gstin && `GSTIN: ${s.gstin}`, s.state && `State: ${s.state}`].filter(Boolean).join("  ·  "),
+    ...s.fields.map((f) => `${f.label}: ${f.value}`),
+  ].filter(Boolean) as string[];
+  const pin = `<svg viewBox="0 0 12 12" width="11" height="11"><path d="M6 11.2C3.9 8.6 2.6 6.8 2.6 5A3.4 3.4 0 0 1 9.4 5c0 1.8-1.3 3.6-3.4 6.2z" fill="#6b7280"/><circle cx="6" cy="5" r="1.3" fill="#fff"/></svg>`;
+  const phone = `<svg viewBox="0 0 12 12" width="11" height="11"><rect x="3.2" y="1" width="5.6" height="10" rx="1.3" fill="none" stroke="#6b7280" stroke-width="1.1"/><circle cx="6" cy="9" r=".7" fill="#6b7280"/></svg>`;
+  const sums = [["Total Items", qty(t.qty)], ["Total Amount", amt(t.total)], ...(t.received > 0 ? [["Advance Paid", `- ${amt(t.received)}`]] : [])];
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #111827; font-size: 9.5px; }
+  .sheet { min-height: ${A4.height}px; padding: 46px 40px 18px; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: flex-start; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid #e5e7eb; }
+  .top img.logo { max-width: 64px; max-height: 64px; width: auto; height: auto; }
+  .who { flex: 1; min-width: 0; align-self: center; }
+  .who .name { font-size: 16px; font-weight: 700; line-height: 1.15; }
+  .who .line { color: #6b7280; font-size: 8.5px; margin-top: 2px; overflow-wrap: anywhere; white-space: pre-line; }
+  .doc { text-align: right; flex-shrink: 0; }
+  .doc h1 { font-size: 26px; margin: 0 0 6px; line-height: 1; }
+  .doc .m { margin-top: 4px; }
+  .doc .m span { color: #6b7280; margin-right: 8px; }
+  .to { margin-top: 20px; }
+  .to .lbl { color: #6b7280; font-size: 10px; }
+  .to .cname { font-size: 14px; font-weight: 700; margin-top: 5px; }
+  .to .row { display: flex; gap: 9px; align-items: flex-start; margin-top: 6px; overflow-wrap: anywhere; white-space: pre-line; }
+  .to .row svg { flex-shrink: 0; margin-top: 1px; }
+  .to .xf { color: #6b7280; margin: 4px 0 0 20px; overflow-wrap: anywhere; }
+  table.it { width: 100%; border-collapse: collapse; margin-top: 20px; table-layout: fixed; }
+  table.it th { background: #f3f4f6; font-weight: 700; text-align: left; padding: 8px 10px; }
+  table.it td { padding: 8px 10px; border-bottom: 0.8px solid #e5e7eb; overflow-wrap: anywhere; }
+  .r { text-align: right !important; }
+  .bottom { display: flex; gap: 24px; margin-top: 20px; break-inside: avoid; }
+  .bottom .left { flex: 1; min-width: 0; padding-top: 6px; }
+  .bottom .left .lbl { color: #6b7280; font-size: 8.5px; margin-bottom: 3px; }
+  .bottom .left .words { font-weight: 700; margin-bottom: 12px; }
+  .bottom .left .notes { white-space: pre-line; }
+  .sums { width: 210px; flex-shrink: 0; }
+  .sums .kv { display: flex; justify-content: space-between; margin: 0 14px; padding: 7px 0; border-bottom: 0.8px solid #e5e7eb; }
+  .grand { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; background: #f3f4f6; border-radius: 9px; padding: 11px 14px; font-weight: 700; font-size: 12px; }
+  .grand b { font-size: 13px; }
+  .thanks { margin-top: 34px; break-inside: avoid; }
+  .thanks b { font-size: 11px; }
+  .thanks div { color: #6b7280; margin-top: 4px; }
+  ${PDF_FOOTER_CSS}
+  .pdf-foot { margin-top: auto; padding-top: 24px; }
+  </style></head><body><div class="sheet">
+  <div class="top">
+    ${s.logo ? `<img class="logo" src="${s.logo}"/>` : ""}
+    <div class="who"><div class="name">${esc(s.name)}</div>${sellerLines.map((l) => `<div class="line">${esc(l)}</div>`).join("")}</div>
+    <div class="doc"><h1>Bill</h1><div class="m"><span>Bill No.</span><b>${esc(p.number)}</b></div><div class="m"><span>Date:</span><b>${esc(date(p.date))}</b></div></div>
+  </div>
+  <div class="to">
+    <div class="lbl">Bill To</div>
+    ${c.name ? `<div class="cname">${esc(c.name)}</div>` : ""}
+    ${c.address ? `<div class="row">${pin}<span>${esc(c.address)}</span></div>` : ""}
+    ${c.phone ? `<div class="row">${phone}<span>Contact No: ${esc(c.phone)}</span></div>` : ""}
+    ${c.fields.map((f) => `<div class="xf">${esc(f.label)}: ${esc(f.value)}</div>`).join("")}
+  </div>
+  <table class="it">
+    <colgroup><col style="width:44px"/><col/><col style="width:74px"/><col style="width:90px"/><col style="width:96px"/></colgroup>
+    <thead><tr><th>No.</th><th>Item</th><th class="r">Quantity</th><th class="r">Price</th><th class="r">Total</th></tr></thead>
+    <tbody>${t.lines.map((l) => `<tr><td>${l.no}</td><td>${esc(l.name)}</td><td class="r">${qty(l.qty)}</td><td class="r">${amt(l.price)}</td><td class="r">${amt(l.amount)}</td></tr>`).join("")}</tbody>
+  </table>
+  <div class="bottom">
+    <div class="left"><div class="lbl">Amount in words</div><div class="words">${esc(p.words)}</div>${p.notes ? `<div class="lbl">Notes</div><div class="notes">${esc(p.notes)}</div>` : ""}</div>
+    <div class="sums">${sums.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${v}</span></div>`).join("")}<div class="grand"><span>Grand Total</span><b>${amt(t.balance)}</b></div></div>
+  </div>
+  <div class="thanks"><b>Thank you for your support!</b><div>${esc(s.name)}</div></div>
+  ${pdfFooter(p.footer.left)}
+  </div></body></html>`;
+}
+
 export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: (key: string) => string) {
+  if (p.kind === "bill") return billHtml(p, money, date);
   const amt = (n: number) => esc(`${n < 0 ? "-" : ""}${money(Math.abs(n))}`);
   const s = p.seller;
   const c = p.customer;
   const t = p.totals;
   const qty = (n: number) => String(Number(n.toFixed(3)));
-  const bill = p.kind === "bill";
   const kv = (k: string, v: string) => (v ? `<div>${esc(k)}: <b>${esc(v)}</b></div>` : "");
   const extra = (fields: { label: string; value: string }[]) => fields.map((f) => `<div class="xf">${esc(f.label)}: <b>${esc(f.value)}</b></div>`).join("");
-  const head = bill ? ["Sl No", "Item", "Quantity", "Price", "Total"] : ["#", "Item Name", "HSN/ SAC", "Quantity", "Unit", "Price/ Unit", ...(t.hasTax ? ["GST"] : []), "Amount"];
-  const num = new Set(bill ? [2, 3, 4] : t.hasTax ? [3, 5, 6, 7] : [3, 5, 6]);
-  const QTY = bill ? 2 : 3;
+  const head = ["#", "Item Name", "HSN/ SAC", "Quantity", "Unit", "Price/ Unit", ...(t.hasTax ? ["GST"] : []), "Amount"];
+  const num = new Set(t.hasTax ? [3, 5, 6, 7] : [3, 5, 6]);
+  const QTY = 3;
   // The same column widths as the website's PDF (points; the item name takes the rest).
-  const widths = bill ? [40, 0, 64, 96, 104] : t.hasTax ? [22, 0, 55, 46, 38, 70, 66, 80] : [22, 0, 62, 56, 46, 78, 86];
+  const widths = t.hasTax ? [22, 0, 55, 46, 38, 70, 66, 80] : [22, 0, 62, 56, 46, 78, 86];
   const rows = t.lines
     .map((l) => {
-      const cells = bill ? [String(l.no), esc(l.name), qty(l.qty), amt(l.price), amt(l.amount)] : [
+      const cells = [
         String(l.no),
         esc(l.name),
         esc(l.hsn),
@@ -42,7 +129,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   const filler = `<tr class="fill">${head.map(() => "<td></td>").join("")}</tr>`;
   const totalRow = head
     .map((_, i) => {
-      const v = i === 1 ? "Total" : i === QTY ? qty(t.qty) : !bill && t.hasTax && i === 6 ? amt(t.taxes.reduce((n, x) => n + x.amount, 0)) : i === head.length - 1 ? amt(t.total) : "";
+      const v = i === 1 ? "Total" : i === QTY ? qty(t.qty) : t.hasTax && i === 6 ? amt(t.taxes.reduce((n, x) => n + x.amount, 0)) : i === head.length - 1 ? amt(t.total) : "";
       return `<td class="${num.has(i) ? "r" : ""}">${v}</td>`;
     })
     .join("");
@@ -107,7 +194,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
     <div style="flex:1">
       <div class="name">${esc(s.name)}</div>
       ${s.address ? `<div class="addr">${esc(s.address)}</div>` : ""}
-      <div class="grid2">${kv("Phone", s.phone)}${kv("Email", s.email)}${bill ? kv("GSTIN", s.gstin) : `<div>GSTIN: <b>${esc(s.gstin)}</b></div>`}${kv("State", s.state)}</div>
+      <div class="grid2">${kv("Phone", s.phone)}${kv("Email", s.email)}<div>GSTIN: <b>${esc(s.gstin)}</b></div>${kv("State", s.state)}</div>
       ${extra(s.fields)}
     </div>
   </div>
@@ -117,8 +204,8 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
       ${c.address ? `<div class="addr" style="white-space:pre-line">${esc(c.address)}</div>` : ""}
       ${kv("Contact No", c.phone)}${kv("GSTIN", c.gstin)}${kv("State", c.stateLabel)}${extra(c.fields)}
     </div></div>
-    <div><div class="hd">${bill ? "Bill Details:" : "Invoice Details:"}</div><div class="bd">
-      ${kv("No", p.number)}${kv("Date", date(p.date))}${bill ? "" : kv("Place of Supply", c.stateLabel)}
+    <div><div class="hd">Invoice Details:</div><div class="bd">
+      ${kv("No", p.number)}${kv("Date", date(p.date))}${kv("Place of Supply", c.stateLabel)}
     </div></div>
   </div>
   <div class="items">
@@ -131,14 +218,14 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   <div class="box bottom">
     <div class="notes">${p.notes ? `<b>Notes:</b><p>${esc(p.notes)}</p>` : ""}</div>
     <div class="sums"><table>
-      ${bill ? `${sum("Total", amt(t.total))}${t.received > 0 ? sum("Advance Paid", `- ${amt(t.received)}`) : ""}${sum("Grand Total", amt(t.balance), true)}<tr><td class="hd" colspan="3">Amount In Words :</td></tr><tr><td colspan="3">${esc(p.words)}</td></tr>` : `
+
       ${sum("Sub Total", amt(t.subTotal))}
       ${t.taxes.map((x) => sum(x.label, amt(x.amount))).join("")}
       ${sum("Total", amt(t.total), true)}
       <tr><td class="hd" colspan="3">Invoice Amount In Words :</td></tr>
       <tr><td colspan="3">${esc(p.words)}</td></tr>
       ${sum("Received", amt(t.received))}
-      ${sum("Balance", amt(t.balance), true)}`}
+      ${sum("Balance", amt(t.balance), true)}
     </table></div>
   </div>
   <div class="box sign">

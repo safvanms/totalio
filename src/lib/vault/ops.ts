@@ -368,3 +368,12 @@ export async function createInvoice(input: TaxInvoiceInput): Promise<TaxInvoice>
   const saved = await api<TaxInvoice>("/api/invoices", { method: "POST", json: { id, date, kind, enc: await sealInvoice(key, id, secret) } });
   return { ...saved, ...secret };
 }
+
+/** Fixes a saved invoice or bill: sealed again under the same id; the server keeps its number. */
+export async function updateInvoice(id: string, input: TaxInvoiceInput): Promise<TaxInvoice> {
+  const key = requireKey();
+  const { date, kind: _kind, ...rest } = taxInvoiceInputSchema.parse(input);
+  const secret = invoiceSecret(rest);
+  const saved = await api<TaxInvoice>(`/api/invoices/${id}`, { method: "PATCH", json: { date, enc: await sealInvoice(key, id, secret) } });
+  return { ...saved, ...secret };
+}

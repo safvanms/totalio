@@ -4,10 +4,9 @@ import { loadFonts, type InvoiceFonts } from "@/lib/party-invoice-pdf";
 import type { InvoicePage } from "@/lib/tax-invoice";
 
 /*
- * The tax invoice (or bill) as a PDF, drawn in the browser (layout sketched in
- * src/lib/tax-invoice.ts). A bill uses the same page with Sl No, Item, Quantity,
- * Price and Total columns, and Total / Advance Paid / Grand Total. Drawn in Geist from /fonts for the "₹"; without it,
- * Helvetica and "Rs.".
+ * The tax invoice as a PDF, drawn in the browser (layout sketched in
+ * src/lib/tax-invoice.ts). A bill has its own, lighter page (src/lib/bill-pdf.ts).
+ * Drawn in Geist from /fonts for the "₹"; without it, Helvetica and "Rs.".
  */
 
 type RGB = [number, number, number];
@@ -42,8 +41,10 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
     FONT = "Geist";
     safe = (s: string) => s;
   }
+  // A bill has its own, lighter page.
+  if (p.kind === "bill") return (await import("@/lib/bill-pdf")).billPdf(p, money, date, doc, { name: FONT, safe });
   const amt = (n: number) => safe(`${n < 0 ? "-" : ""}${money(Math.abs(n))}`);
-  const write = (text: string, x: number, y: number, o: { size?: number; bold?: boolean; color?: RGB; align?: "left" | "right" | "center"; maxWidth?: number } = {}) => {
+  const write =(text: string, x: number, y: number, o: { size?: number; bold?: boolean; color?: RGB; align?: "left" | "right" | "center"; maxWidth?: number } = {}) => {
     doc.setFont(FONT, o.bold ? "bold" : "normal");
     doc.setFontSize(o.size ?? 9);
     doc.setTextColor(...(o.color ?? INK));
@@ -108,11 +109,9 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
     }
     y += 12.5;
   };
-  const bill = p.kind === "bill";
   pair(s.phone ? ["Phone", s.phone] : null, s.email ? ["Email", s.email] : null);
-  // On an invoice GSTIN is always listed, left empty when there is none.
-  if (!bill || s.gstin) pair(["GSTIN", s.gstin], s.state ? ["State", s.state] : null);
-  else if (s.state) pair(["State", s.state], null);
+  // GSTIN is always listed, left empty when there is none.
+  pair(["GSTIN", s.gstin], s.state ? ["State", s.state] : null);
   // Fields the person added: "Label: value", a long value wrapping under itself.
   const field = (label: string, value: string, x: number, width: number, size: number, step: number) => {
     const head = `${label}: `;
@@ -136,7 +135,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
   doc.rect(M, y, CW, 16, "FD");
   doc.line(mid, y, mid, y + 16);
   write("Bill To:", M + 6, y + 11, { size: 8.5, bold: true });
-  write(bill ? "Bill Details:" : "Invoice Details:", mid + 6, y + 11, { size: 8.5, bold: true });
+  write("Invoice Details:", mid + 6, y + 11, { size: 8.5, bold: true });
   y += 16;
   const bodyTop = y;
   const c = p.customer;
@@ -173,7 +172,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
   for (const [k, v] of [
     ["No", p.number],
     ["Date", date(p.date)],
-    ...(c.stateLabel && !bill ? [["Place of Supply", c.stateLabel] as const] : []),
+    ...(c.stateLabel ? [["Place of Supply", c.stateLabel] as const] : []),
   ] as const) {
     write(`${k}: `, mid + 6, ry, { size: 8.5 });
     write(v, mid + 6 + doc.getTextWidth(safe(`${k}: `)), ry, { size: 8.5, bold: true });
@@ -186,15 +185,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
 
   /* Items */
   const t = p.totals;
-  const cols = bill
-    ? [
-        { h: "Sl No", w: 40 },
-        { h: "Item", w: 0 },
-        { h: "Quantity", w: 64 },
-        { h: "Price", w: 96 },
-        { h: "Total", w: 104 },
-      ]
-    : t.hasTax
+  const cols = t.hasTax
     ? [
         { h: "#", w: 22 },
         { h: "Item Name", w: 0 },
@@ -215,8 +206,8 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
         { h: "Amount", w: 86 },
       ];
   cols[1].w = CW - cols.reduce((n, col) => n + col.w, 0);
-  const right = new Set(bill ? [2, 3, 4] : t.hasTax ? [3, 5, 6, 7] : [3, 5, 6]);
-  const QTY = bill ? 2 : 3;
+  const right = new Set(t.hasTax ? [3, 5, 6, 7] : [3, 5, 6]);
+  const QTY = 3;
   const qtyText = (n: number) => String(Number(n.toFixed(3)));
   const columnStyles = Object.fromEntries(cols.map((col, i) => [i, { cellWidth: col.w, halign: right.has(i) ? ("right" as const) : ("left" as const) }]));
   const tableStyle = {
@@ -230,10 +221,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
     ...tableStyle,
     startY: y,
     head: [cols.map((col, i) => ({ content: safe(col.h), styles: { halign: right.has(i) ? ("right" as const) : ("left" as const) } }))],
-    body: t.lines.map((l) =>
-      bill
-        ? [String(l.no), safe(l.name), qtyText(l.qty), amt(l.price), amt(l.amount)]
-        : [
+    body: t.lines.map((l) => [
       String(l.no),
       safe(l.name),
       safe(l.hsn),
@@ -242,8 +230,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
       amt(l.price),
       ...(t.hasTax ? [l.gst > 0 ? `${amt(l.tax)}\n(${Number(l.gst.toFixed(2))}%)` : "—"] : []),
       amt(l.amount),
-          ],
-    ),
+    ]),
   });
   let end = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
 
@@ -270,7 +257,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
       cols.map((_, i) => {
         if (i === 1) return "Total";
         if (i === QTY) return qtyText(t.qty);
-        if (!bill && t.hasTax && i === 6) return amt(t.taxes.reduce((n, x) => n + x.amount, 0));
+        if (t.hasTax && i === 6) return amt(t.taxes.reduce((n, x) => n + x.amount, 0));
         if (i === cols.length - 1) return amt(t.total);
         return "";
       }),
@@ -298,15 +285,7 @@ export async function taxInvoicePdf(p: InvoicePage, money: (n: number) => string
     margin: { left: R, right: M },
     styles: { font: FONT, fontSize: 8.5, textColor: INK, cellPadding: { top: 3.5, bottom: 3.5, left: 6, right: 6 } },
     columnStyles: { 0: { cellWidth: W - M - R - 14 - 104 }, 1: { cellWidth: 14, cellPadding: { top: 3.5, bottom: 3.5, left: 0, right: 0 } }, 2: { cellWidth: 104 } },
-    body: bill
-      ? [
-          kv("Total", amt(t.total)),
-          ...(t.received > 0 ? [kv("Advance Paid", `- ${amt(t.received)}`)] : []),
-          kv("Grand Total", amt(t.balance), true),
-          [{ content: "Amount In Words :", colSpan: 3, styles: { fontStyle: "bold", fillColor: FILL } }],
-          [{ content: safe(p.words), colSpan: 3 }],
-        ]
-      : [
+    body: [
       kv("Sub Total", amt(t.subTotal)),
       ...t.taxes.map((x) => kv(x.label, amt(x.amount))),
       kv("Total", amt(t.total), true),

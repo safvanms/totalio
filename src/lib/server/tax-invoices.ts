@@ -9,7 +9,7 @@ import type { SessionUser } from "./auth";
 import { nextBillNumber, nextInvoiceNumber } from "./business-profile";
 import { isEncrypted, needsEncryptedWrite, rowIdSchema, sealedSummary } from "./vault-mode";
 import { dateKeyToUTC, isValidDateKey, utcToDateKey } from "@/lib/dates";
-import { taxInvoiceInputSchema, taxInvoiceSecretSchema, type TaxInvoice, type TaxInvoiceSecret } from "@/lib/tax-invoice";
+import { kindOf, taxInvoiceInputSchema, taxInvoiceSecretSchema, type TaxInvoice, type TaxInvoiceSecret } from "@/lib/tax-invoice";
 
 /*
  * Tax invoices (Totalio Business). The number comes from the same counter as
@@ -89,6 +89,41 @@ export async function createInvoice(userId: string, input: unknown): Promise<Tax
     action: "invoice.create",
     entityId: row.id,
     summary: sealed ? sealedSummary("invoice.create", number) : kind === "bill" ? `Made bill ${number}${dto.customer.name ? ` for ${quote(dto.customer.name)}` : ""}` : `Made tax invoice ${number} for ${quote(dto.customer.name)}`,
+  });
+  return dto;
+}
+
+const sealedUpdateSchema = z.object({
+  enc: sealedInvoiceSchema,
+  date: z.string().refine(isValidDateKey, "Enter a valid date"),
+});
+
+/**
+ * Fixes a saved invoice or bill: its date, customer, items and amounts change; its number and
+ * kind (invoice or bill) stay, so the numbering never gets a gap or a duplicate.
+ */
+export async function updateInvoice(userId: string, id: string, input: unknown): Promise<TaxInvoice & { enc?: string }> {
+  const row = await prisma.taxInvoice.findFirst({ where: { id, userId } });
+  if (!row) throw notFound("Invoice");
+  const kind = kindOf(row);
+  const sealed = await isEncrypted(userId);
+  let data: { date: Date; data: string; enc: string | null };
+  if (sealed) {
+    if (!hasEnc(input)) throw needsEncryptedWrite();
+    const v = sealedUpdateSchema.parse(input);
+    data = { date: dateKeyToUTC(v.date), ...WIPED_INVOICE, enc: v.enc };
+  } else {
+    const body = input && typeof input === "object" ? input : {};
+    const { date, kind: _kind, ...secret } = taxInvoiceInputSchema.parse({ ...body, kind });
+    data = { date: dateKeyToUTC(date), data: JSON.stringify(secret), enc: null };
+  }
+  const saved = await prisma.taxInvoice.update({ where: { id }, data });
+  const dto = toInvoiceDto(saved);
+  await audit({
+    userId,
+    action: "invoice.update",
+    entityId: id,
+    summary: sealed ? sealedSummary("invoice.update", row.number) : `Changed ${kind === "bill" ? "bill" : "tax invoice"} ${row.number}${dto.customer.name ? ` (${quote(dto.customer.name)})` : ""}`,
   });
   return dto;
 }

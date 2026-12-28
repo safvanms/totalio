@@ -14,7 +14,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MoneyInput } from "@/components/expenses/expense-form-dialog";
 import { useUser } from "@/components/auth/user-context";
-import { useBusinessProfile, useCreateInvoice, useDeleteInvoice, useInvoices, useSaveBusinessProfile } from "@/hooks/use-data";
+import { useBusinessProfile, useCreateInvoice, useDeleteInvoice, useInvoices, useSaveBusinessProfile, useUpdateInvoice } from "@/hooks/use-data";
 import { useFormat } from "@/hooks/use-settings";
 import { useIsBusiness } from "@/hooks/use-terms";
 import { errorMessage } from "@/lib/api-client";
@@ -130,6 +130,8 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
   const download = useDownload();
   const [editingProfile, setEditingProfile] = useState(false);
   const [creating, setCreating] = useState(false);
+  /** The saved invoice/bill being fixed (the form opens filled in). */
+  const [editing, setEditing] = useState<TaxInvoice | null>(null);
   const [deleting, setDeleting] = useState<TaxInvoice | null>(null);
   const [previewing, setPreviewing] = useState<TaxInvoice | null>(null);
   const [pageNo, setPageNo] = useState(0);
@@ -242,6 +244,9 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
                     <Button variant="ghost" size="icon-sm" onClick={() => setPreviewing(inv)} aria-label={`Preview ${inv.number}`} title="Preview">
                       <Eye />
                     </Button>
+                    <Button variant="ghost" size="icon-sm" onClick={() => setEditing(inv)} aria-label={`Edit ${inv.number}`} title="Edit">
+                      <Pencil />
+                    </Button>
                     {/* While the PDF is made, the spinner takes the icon's place. */}
                     <Button
                       variant="ghost"
@@ -293,21 +298,29 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
       <BusinessDetailsDialog open={editingProfile} profile={profile ?? null} onClose={() => setEditingProfile(false)} />
       {kind === "bill" ? (
         <BillFormDialog
-          open={creating}
+          open={creating || !!editing}
+          editing={editing}
           profile={profile ?? null}
-          onClose={() => setCreating(false)}
+          onClose={() => {
+            setCreating(false);
+            setEditing(null);
+          }}
           onCreated={(inv, p) => {
-            setPageNo(0);
+            if (!editing) setPageNo(0);
             void download.run(inv, p);
           }}
         />
       ) : (
         <InvoiceFormDialog
-          open={creating}
+          open={creating || !!editing}
+          editing={editing}
           profile={profile ?? null}
-          onClose={() => setCreating(false)}
+          onClose={() => {
+            setCreating(false);
+            setEditing(null);
+          }}
           onCreated={(inv, p) => {
-            setPageNo(0);
+            if (!editing) setPageNo(0);
             void download.run(inv, p);
           }}
         />
@@ -605,16 +618,21 @@ const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
 
 function InvoiceFormDialog({
   open,
+  editing,
   profile,
   onClose,
   onCreated,
 }: {
   open: boolean;
+  /** A saved one to fix; its number stays. */
+  editing?: TaxInvoice | null;
   profile: BusinessProfile | null;
   onClose: () => void;
   onCreated: (inv: TaxInvoice, profile: BusinessProfile | null) => void;
 }) {
   const create = useCreateInvoice();
+  const update = useUpdateInvoice();
+  const saving = create.isPending || update.isPending;
   const { money, currency } = useFormat();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -630,18 +648,19 @@ function InvoiceFormDialog({
 
   useEffect(() => {
     if (!open) return;
-    setFields([]);
-    setName("");
-    setPhone("");
-    setAddress("");
-    setGstin("");
-    setState("");
-    setDate(todayKey());
-    setItems([newItem()]);
-    setReceived("");
-    setNotes("");
+    const e = editing;
+    setFields(toDrafts(e?.customer.fields));
+    setName(e?.customer.name ?? "");
+    setPhone(e?.customer.phone ?? "");
+    setAddress(e?.customer.address ?? "");
+    setGstin(e?.customer.gstin ?? "");
+    setState(e?.customer.state ?? "");
+    setDate(e?.date ?? todayKey());
+    setItems(e?.items.length ? e.items.map((i) => ({ key: ++itemKey, name: i.name, hsn: i.hsn ?? "", qty: String(i.qty), unit: i.unit ?? "", price: String(i.price), gst: String(i.gst ?? 0) })) : [newItem()]);
+    setReceived(e?.received ? String(e.received) : "");
+    setNotes(e?.notes ?? "");
     setError(null);
-  }, [open]);
+  }, [open, editing]);
 
   const setItem = (key: number, patch: Partial<ItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
 
@@ -693,7 +712,7 @@ function InvoiceFormDialog({
     const data = check();
     if (!data) return;
     // The real number is given on save.
-    setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
+    setPreview(invoicePage({ ...data, id: "preview", number: editing?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -701,8 +720,8 @@ function InvoiceFormDialog({
     const data = check();
     if (!data) return;
     try {
-      const inv = await create.mutateAsync(data);
-      toast.success(`${inv.number} made. Downloading the PDF…`);
+      const inv = editing ? await update.mutateAsync({ id: editing.id, input: data }) : await create.mutateAsync(data);
+      toast.success(`${inv.number} ${editing ? "updated" : "made"}. Downloading the PDF…`);
       onClose();
       onCreated(inv, profile);
     } catch (err) {
@@ -716,8 +735,8 @@ function InvoiceFormDialog({
       <DialogContent size="lg" popup>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>New invoice</DialogTitle>
-            <DialogDescription>The invoice number is given when you save.</DialogDescription>
+            <DialogTitle>{editing ? `Edit invoice ${editing.number}` : "New invoice"}</DialogTitle>
+            <DialogDescription>{editing ? "Fix anything and save. The invoice number stays the same." : "The invoice number is given when you save."}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-5 pb-5">
             {/* Customer */}
@@ -862,7 +881,7 @@ function InvoiceFormDialog({
             <Button type="button" variant="outline" onClick={showPreview}>
               <Eye /> Preview
             </Button>
-            <Button type="submit" loading={create.isPending}>
+            <Button type="submit" loading={saving}>
               <Download /> Save &amp; download
             </Button>
           </DialogFooter>
@@ -966,16 +985,21 @@ const newBillItem = (): BillItemDraft => ({ key: ++itemKey, name: "", qty: "1", 
 
 function BillFormDialog({
   open,
+  editing,
   profile,
   onClose,
   onCreated,
 }: {
   open: boolean;
+  /** A saved one to fix; its number stays. */
+  editing?: TaxInvoice | null;
   profile: BusinessProfile | null;
   onClose: () => void;
   onCreated: (inv: TaxInvoice, profile: BusinessProfile | null) => void;
 }) {
   const create = useCreateInvoice();
+  const update = useUpdateInvoice();
+  const saving = create.isPending || update.isPending;
   const { money, currency } = useFormat();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -990,16 +1014,17 @@ function BillFormDialog({
 
   useEffect(() => {
     if (!open) return;
-    setName("");
-    setPhone("");
-    setAddress("");
-    setFields([]);
-    setDate(todayKey());
-    setItems([newBillItem()]);
-    setAdvance("");
-    setNotes("");
+    const e = editing;
+    setName(e?.customer.name ?? "");
+    setPhone(e?.customer.phone ?? "");
+    setAddress(e?.customer.address ?? "");
+    setFields(toDrafts(e?.customer.fields));
+    setDate(e?.date ?? todayKey());
+    setItems(e?.items.length ? e.items.map((i) => ({ key: ++itemKey, name: i.name, qty: String(i.qty), price: String(i.price) })) : [newBillItem()]);
+    setAdvance(e?.received ? String(e.received) : "");
+    setNotes(e?.notes ?? "");
     setError(null);
-  }, [open]);
+  }, [open, editing]);
 
   const setItem = (key: number, patch: Partial<BillItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   const extra = readFields(fields);
@@ -1045,7 +1070,7 @@ function BillFormDialog({
   const showPreview = () => {
     const data = check();
     if (!data) return;
-    setPreview(invoicePage({ ...data, id: "preview", number: "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
+    setPreview(invoicePage({ ...data, id: "preview", number: editing?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -1053,8 +1078,8 @@ function BillFormDialog({
     const data = check();
     if (!data) return;
     try {
-      const inv = await create.mutateAsync(data);
-      toast.success(`${inv.number} saved. Downloading the PDF…`);
+      const inv = editing ? await update.mutateAsync({ id: editing.id, input: data }) : await create.mutateAsync(data);
+      toast.success(`${inv.number} ${editing ? "updated" : "saved"}. Downloading the PDF…`);
       onClose();
       onCreated(inv, profile);
     } catch (err) {
@@ -1068,8 +1093,8 @@ function BillFormDialog({
       <DialogContent size="lg" popup>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>New bill</DialogTitle>
-            <DialogDescription>The bill number is given when you save. See it first with Preview.</DialogDescription>
+            <DialogTitle>{editing ? `Edit bill ${editing.number}` : "New bill"}</DialogTitle>
+            <DialogDescription>{editing ? "Fix anything and save. The bill number stays the same." : "The bill number is given when you save. See it first with Preview."}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-5 pb-5">
             <fieldset className="space-y-3 rounded-2xl border bg-card p-3">
@@ -1168,7 +1193,7 @@ function BillFormDialog({
             <Button type="button" variant="outline" onClick={showPreview}>
               <Eye /> See bill
             </Button>
-            <Button type="submit" loading={create.isPending}>
+            <Button type="submit" loading={saving}>
               <Download /> Save &amp; download
             </Button>
           </DialogFooter>

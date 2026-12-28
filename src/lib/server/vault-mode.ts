@@ -77,6 +77,7 @@ const LABELS: Record<string, string> = {
   "saving.move": "Moved money into or out of Savings",
   "saving.import": "Moved the old Savings expenses into Savings",
   "invoice.create": "Made a tax invoice",
+  "invoice.update": "Changed a tax invoice",
   "invoice.delete": "Deleted a tax invoice",
   "data.export": "Exported expenses",
   "data.restore": "Restored a data file (replaced all data)",
