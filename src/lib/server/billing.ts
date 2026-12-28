@@ -164,8 +164,13 @@ export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaA
   }
   if (status.state === "locked" && !row.paidUntil && !row.trialEndedAt && !TRIAL_TEST_MODE) {
     // Remember that the free plan ended, so deleting entries can't restart it.
-    await prisma.user.update({ where: { id: user.id }, data: { trialEndedAt: new Date(), expensesAdded: entries } });
-    await audit({ userId: user.id, actor: "system", action: "billing.free_ended", summary: `Free plan ended (${entries} entries over ${status.daysUsed} days)` });
+    // Best effort: this also runs while a page is built, which must never fail because of it (it is simply redone next time).
+    try {
+      await prisma.user.update({ where: { id: user.id }, data: { trialEndedAt: new Date(), expensesAdded: entries } });
+      await audit({ userId: user.id, actor: "system", action: "billing.free_ended", summary: `Free plan ended (${entries} entries over ${status.daysUsed} days)` });
+    } catch (e) {
+      console.warn("[billing] couldn't record the end of the free plan; will retry", e);
+    }
   }
   // The admin looking inside an account is never blocked, but sees the real status.
   return status;

@@ -1,20 +1,37 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- must work even when the app itself failed to load */
-import { useEffect } from "react";
+import { startTransition, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 /**
- * Shown instead of Next's bare "Application error: a client-side exception…" page.
- * The usual causes are a stale page after an update (the browser asks for app files that
- * were replaced) and a brief server hiccup while loading the page (it has a `digest`), e.g.
- * the database waking up. A reload fixes both, so those reload once on their own (the server
- * one after a short pause); anything else waits for the user's "OK, got it".
+ * Shown instead of Next's bare "Application error" page when a page fails to load.
+ *
+ * Nearly every such failure fixes itself: a server hiccup while the page is built (the error
+ * has a `digest`, e.g. the database waking up), a dropped connection, or a stale page after an
+ * update (the browser asks for app files that were replaced). So the person never has to act:
+ * the app shows its loader and recovers on its own:
+ *   1. offline: waits for the connection to come back;
+ *   2. stale files: a full reload straight away;
+ *   3. otherwise: quiet retries of the page (0.6s, 1.5s, 3.5s), then a full reload.
+ * Only if all of that keeps failing (3 reloads in 2 minutes) does it show a message, with a
+ * button to try again. A real bug therefore can never loop.
  */
 
-const RELOAD_KEY = "totalio:auto-reloaded";
+const RELOADS_KEY = "totalio:recover-reloads";
+const RELOAD_WINDOW_MS = 120_000;
+const MAX_RELOADS = 3;
+const RETRY_DELAYS = [600, 1500, 3500];
+
+/** Quiet retries for the current failure (kept outside the component: the fallback remounts on each retry). */
+let softTries = { n: 0, at: 0 };
 
 function isStaleBuild(error: Error) {
-  return /ChunkLoadError|Loading (CSS )?chunk|Failed to fetch dynamically imported module|Importing a module script failed/i.test(`${error.name} ${error.message}`);
+  return /ChunkLoadError|Loading (CSS )?chunk|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(`${error.name} ${error.message}`);
+}
+
+function isNetwork(error: Error) {
+  return /Failed to fetch|Load failed|NetworkError|Network request failed|fetch failed|ERR_NETWORK|connection/i.test(`${error.name} ${error.message}`);
 }
 
 export function reloadApp() {
@@ -22,43 +39,109 @@ export function reloadApp() {
   window.location.reload();
 }
 
-export function AppErrorFallback({ error }: { error: Error & { digest?: string } }) {
+/** Reloads made to recover in the last 2 minutes. */
+function recentReloads(): number[] {
+  try {
+    const list = JSON.parse(sessionStorage.getItem(RELOADS_KEY) ?? "[]") as number[];
+    return list.filter((t) => Date.now() - t < RELOAD_WINDOW_MS);
+  } catch {
+    return [];
+  }
+}
+
+/** A full reload, unless that has already been tried too often. Returns false when it gave up. */
+function tryReload(max = MAX_RELOADS): boolean {
+  const list = recentReloads();
+  if (list.length >= max) return false;
+  try {
+    sessionStorage.setItem(RELOADS_KEY, JSON.stringify([...list, Date.now()]));
+  } catch {
+    // Storage blocked: can't count reloads, so don't risk a loop.
+    return false;
+  }
+  reloadApp();
+  return true;
+}
+
+function Loader() {
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-background" role="status" aria-label="Loading">
+      <img src="/brand/loader.svg" width={576} height={576} alt="" aria-hidden draggable={false} className="h-[54px] w-[54px] select-none" />
+    </main>
+  );
+}
+
+export function AppErrorFallback({ error, reset }: { error: Error & { digest?: string }; reset?: () => void }) {
+  const router = useRouter();
+  const [gaveUp, setGaveUp] = useState(false);
+
   useEffect(() => {
-    console.error("App error caught by the fallback screen", error);
-    const stale = isStaleBuild(error);
-    if (!stale && !error.digest) return;
+    console.error("Page failed to load; recovering", error);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      // Reload by itself, but at most once a minute, so a real problem can never loop.
-      const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
-      if (Date.now() - last < 60_000) return;
-      sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-      if (stale) reloadApp();
-      else timer = setTimeout(reloadApp, 1500);
-    } catch {
-      /* storage blocked: leave it to the button */
+    let stop = false;
+
+    const retry = () => {
+      if (stop) return;
+      // A failure long after the last one starts a fresh round of quiet retries.
+      if (Date.now() - softTries.at > 30_000) softTries = { n: 0, at: 0 };
+      if (reset && !isStaleBuild(error) && softTries.n < RETRY_DELAYS.length) {
+        const delay = RETRY_DELAYS[softTries.n];
+        softTries = { n: softTries.n + 1, at: Date.now() };
+        timer = setTimeout(() => {
+          // Ask the server for the page again, then re-render it.
+          startTransition(() => {
+            router.refresh();
+            reset();
+          });
+        }, delay);
+        return;
+      }
+      softTries = { n: 0, at: 0 };
+      // Known passing causes get up to 3 reloads; an unexplained error in the page itself just one.
+      const known = isStaleBuild(error) || isNetwork(error) || !!error.digest;
+      if (!tryReload(known ? MAX_RELOADS : 1)) setGaveUp(true);
+    };
+
+    // No connection: wait for it, then retry (whatever the error said).
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      const back = () => retry();
+      window.addEventListener("online", back, { once: true });
+      return () => {
+        stop = true;
+        window.removeEventListener("online", back);
+      };
     }
-    return () => clearTimeout(timer);
-  }, [error]);
+    retry();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [error, reset, router]);
+
+  if (!gaveUp) return <Loader />;
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-6 text-foreground">
       <div className="w-full max-w-sm text-center animate-fade-in">
-        <div className="relative mx-auto mb-6 h-16 w-16">
-          <span className="absolute inset-0 animate-ping rounded-2xl bg-primary/20 [animation-duration:2s]" />
-          <img src="/brand/logo-128.png" alt="" width={64} height={64} className="relative h-16 w-16 drop-shadow-[0_6px_16px_rgba(124,50,249,0.35)]" />
-        </div>
-        <h1 className="text-xl font-semibold tracking-tight">We&apos;re getting things ready</h1>
+        <img src="/brand/logo-128.png" alt="" width={64} height={64} className="mx-auto mb-6 h-16 w-16 drop-shadow-[0_6px_16px_rgba(124,50,249,0.35)]" />
+        <h1 className="text-xl font-semibold tracking-tight">Totalio couldn&apos;t load</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          Totalio needs a quick refresh to load properly. This can happen right after an update. Your data is safe.
+          {isNetwork(error) ? "Check your internet connection and try again." : "We tried a few times without luck. Please try again in a moment."} Your data is safe.
         </p>
         <button
           type="button"
-          onClick={reloadApp}
+          onClick={() => {
+            try {
+              sessionStorage.removeItem(RELOADS_KEY);
+            } catch {
+              /* ignore */
+            }
+            reloadApp();
+          }}
           autoFocus
           className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-auto sm:min-w-40"
         >
-          OK, got it
+          Try again
         </button>
         {error.digest && <p className="mt-6 text-[11px] text-muted-foreground/70">Reference: {error.digest}</p>}
       </div>

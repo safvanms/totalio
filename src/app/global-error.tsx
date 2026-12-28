@@ -8,7 +8,7 @@ import "./globals.css";
  * The root layout itself crashed (or its files failed to load). This replaces the whole
  * page, so it brings its own <html>, styles and dark-mode setting.
  */
-export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
+export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <html lang="en" suppressHydrationWarning className={GeistSans.variable}>
       <head>
@@ -21,7 +21,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
         <title>Totalio</title>
       </head>
       <body className="min-h-dvh font-sans">
-        <AppErrorFallback error={error} />
+        <AppErrorFallback error={error} reset={reset} />
       </body>
     </html>
   );

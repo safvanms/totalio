@@ -136,10 +136,10 @@ export async function endSession() {
 }
 
 /**
- * The signed-in user for this request, or null. Cached per request.
+ * The signed-in user for this request, or null (not cached: see getCurrentUser).
  * Expired sessions are removed; active ones are renewed (sliding expiry).
  */
-export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+export async function loadCurrentUser(): Promise<SessionUser | null> {
   const current = await requestToken();
   const token = current?.token;
   if (!current || !token || token.length > 100) return null;
@@ -175,7 +175,10 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     emailPending,
     demoPromptSeen: !!demoPromptSeenAt,
   };
-});
+}
+
+/** The signed-in user for this request, or null. Cached per request. */
+export const getCurrentUser = cache(loadCurrentUser);
 
 /** For API routes: the signed-in user, or a 401. */
 export async function requireUser(): Promise<SessionUser> {
