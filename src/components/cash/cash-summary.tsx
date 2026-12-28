@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowDown, ArrowUp, Banknote, CalendarClock, Plus, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, Banknote, CalendarClock, Plus, Wallet } from "lucide-react";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { CountUp } from "@/components/shared/count-up";
 import { useCash, useExpensePoints, useSavings } from "@/hooks/use-data";
@@ -456,8 +456,9 @@ export function OverspentCard({
 /* Cash page: two cards side by side ------------------------------------------ */
 
 /**
- * Account page: the total left across every account on a soft violet card, with
- * Add money, and how much of what was added is spent.
+ * Account page: the total left across every account, centred on a light glass
+ * card with a green wallet tab on its top edge, Add money, and a pill with how
+ * much of what was added is spent and left.
  */
 export function CashAmountCard({
   position,
@@ -471,64 +472,83 @@ export function CashAmountCard({
   const { money } = useFormat();
   const openCash = useDialogs((s) => s.openCash);
   const p = position.state === "active" ? position : null;
-  const pct = p ? Math.round(p.spentShare * 100) : 0;
-  const tone = !p ? "" : p.overspent > 0 ? "bg-destructive" : p.spentShare >= 0.85 ? "bg-warning" : "bg-primary";
+  const pct = p ? Math.min(100, Math.round(p.spentShare * 100)) : 0;
   return (
     <section
       aria-label="Total Balance"
       className={cn(
-        // Liquid glass: frosted, see-through white over soft colour, with a bright top edge.
-        "relative isolate overflow-hidden rounded-3xl border border-white/70 bg-white/45 p-4 backdrop-blur-2xl backdrop-saturate-[1.8] xs:p-5 sm:p-6",
-        "shadow-[0_18px_40px_-22px_rgba(91,33,182,0.5),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-1px_0_rgba(255,255,255,0.4)]",
+        // Liquid glass: frosted, see-through white with a bright top edge.
+        "relative isolate mt-5 rounded-3xl border border-white/80 bg-white/60 px-4 pb-4 pt-14 text-center backdrop-blur-2xl backdrop-saturate-[1.8] sm:px-6 sm:pb-5 sm:pt-9",
+        "shadow-[0_18px_40px_-24px_rgba(16,94,64,0.45),inset_0_1px_0_rgba(255,255,255,0.95)]",
         "dark:border-white/[0.09] dark:bg-white/[0.05] dark:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]",
         className,
       )}
     >
-      {/* The colour the glass frosts */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-20">
-        <div className="absolute -left-12 -top-16 h-48 w-48 rounded-full bg-violet-400/35 blur-3xl dark:bg-violet-500/25" />
-        <div className="absolute -right-10 top-0 h-44 w-44 rounded-full bg-fuchsia-300/30 blur-3xl dark:bg-fuchsia-500/15" />
-        <div className="absolute -bottom-16 left-1/3 h-40 w-56 rounded-full bg-sky-300/30 blur-3xl dark:bg-sky-500/10" />
+      {/* Soft green in two corners, under the glass */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
+        <div className="absolute -left-14 -top-14 h-36 w-36 rounded-full bg-emerald-300/45 blur-2xl dark:bg-emerald-500/20" />
+        <div className="absolute -bottom-14 -right-12 h-36 w-36 rounded-full bg-emerald-300/50 blur-2xl dark:bg-emerald-500/20" />
       </div>
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(160deg,rgba(255,255,255,0.55)_0%,rgba(255,255,255,0.1)_35%,transparent_55%)] dark:bg-[linear-gradient(160deg,rgba(255,255,255,0.08)_0%,transparent_45%)]" />
-      <div className="flex items-start gap-3 sm:gap-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/60 text-primary shadow-[inset_0_1px_0_rgba(255,255,255,1),0_6px_16px_-8px_rgba(91,33,182,0.5)] ring-1 ring-inset ring-white/80 backdrop-blur-md sm:h-14 sm:w-14 dark:bg-white/10 dark:ring-white/15 dark:shadow-none">
-          <Wallet className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-muted-foreground sm:text-[15px]">Total Balance</p>
-          {loading ? (
-            <Skeleton className="mt-1.5 h-9 w-40" />
-          ) : p ? (
-            <span className={cn("tabular mt-0.5 block truncate text-[30px] font-bold leading-tight tracking-tight xs:text-[34px] sm:text-[40px]", p.cashInHand < 0 && "text-destructive")}>
-              <CountUp value={p.cashInHand} format={(n) => money(n)} />
-            </span>
-          ) : (
-            <p className="mt-0.5 text-2xl font-semibold tracking-tight text-muted-foreground">Nothing added</p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => openCash()}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold text-primary shadow-[0_8px_20px_-10px_rgba(91,33,182,0.55)] ring-1 ring-violet-200/70 transition hover:-translate-y-px md:hidden dark:bg-card dark:ring-violet-500/30"
-        >
-          <Plus className="h-4 w-4" aria-hidden /> Add money
-        </button>
-      </div>
+
+      {/* The wallet tab, half over the top edge */}
+      <span
+        aria-hidden
+        className="absolute left-1/2 top-0 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-2xl bg-emerald-200 text-emerald-800 shadow-[0_8px_18px_-8px_rgba(16,94,64,0.55)] ring-4 ring-white dark:bg-emerald-500/30 dark:text-emerald-200 dark:ring-background"
+      >
+        <Wallet className="h-5 w-5" />
+      </span>
+
+      <button
+        type="button"
+        onClick={() => openCash()}
+        className="absolute right-3 top-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold text-primary shadow-[0_8px_20px_-10px_rgba(91,33,182,0.5)] ring-1 ring-black/[0.04] transition hover:-translate-y-px md:hidden dark:bg-card dark:ring-white/10"
+      >
+        <Plus className="h-4 w-4" aria-hidden /> Add money
+      </button>
+
+      <p className="flex items-center justify-center gap-3 text-sm font-medium text-muted-foreground sm:text-[15px]">
+        <span aria-hidden className="h-px w-10 bg-gradient-to-l from-foreground/25 to-transparent sm:w-24" />
+        Total Balance
+        <span aria-hidden className="h-px w-10 bg-gradient-to-r from-foreground/25 to-transparent sm:w-24" />
+      </p>
+
       {loading ? (
-        <Skeleton className="mt-5 h-2 w-full" />
+        <Skeleton className="mx-auto mt-2 h-10 w-44" />
       ) : p ? (
-        <div className="mt-5">
-          <div className="h-2 overflow-hidden rounded-full bg-white/60 ring-1 ring-inset ring-white/70 dark:bg-white/10 dark:ring-white/10" role="meter" aria-label="Share of cash spent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pct)}>
-            <div className={cn("h-full rounded-full transition-[width] duration-700", tone)} style={{ width: `${p.spent > 0 ? Math.max(2, Math.min(100, pct)) : 0}%` }} />
-          </div>
-          <p className="mt-2.5 flex justify-between gap-3 text-[13px] font-medium text-primary sm:text-sm">
-            <span className={cn(p.overspent > 0 && "text-destructive")}>{p.overspent > 0 ? `${money(p.overspent)} overspent` : `${pct}% spent`}</span>
-            <span>{Math.max(0, 100 - pct)}% left</span>
-          </p>
+        <span className={cn("tabular mt-1 block truncate text-[34px] font-bold leading-tight tracking-tight text-emerald-800 sm:text-[42px] dark:text-emerald-400", p.cashInHand < 0 && "text-destructive dark:text-destructive")}>
+          <CountUp value={p.cashInHand} format={(n) => money(n)} />
+        </span>
+      ) : (
+        <p className="mt-1 text-2xl font-semibold tracking-tight text-muted-foreground">Nothing added</p>
+      )}
+
+      {loading ? (
+        <Skeleton className="mx-auto mt-3 h-10 w-64 rounded-full" />
+      ) : p ? (
+        <div
+          role="meter"
+          aria-label="Share of cash spent"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          className="mx-auto mt-3 flex w-full max-w-[19rem] items-center rounded-full bg-violet-100/60 py-1.5 ring-1 ring-inset ring-white/70 dark:bg-white/[0.06] dark:ring-white/10"
+        >
+          <span className={cn("flex flex-1 items-center justify-center gap-2 text-[13px] font-semibold sm:text-sm", p.overspent > 0 && "text-destructive")}>
+            <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-violet-200/80 text-primary dark:bg-violet-500/25">
+              <ArrowUpRight className="h-4 w-4" />
+            </span>
+            {p.overspent > 0 ? `${money(p.overspent)} over` : `${pct}% spent`}
+          </span>
+          <span aria-hidden className="h-6 w-px bg-foreground/10" />
+          <span className="flex flex-1 items-center justify-center gap-2 text-[13px] font-semibold sm:text-sm">
+            <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-violet-200/80 text-primary dark:bg-violet-500/25">
+              <ArrowDownLeft className="h-4 w-4" />
+            </span>
+            {Math.max(0, 100 - pct)}% left
+          </span>
         </div>
       ) : (
-        <p className="mt-3 text-xs text-muted-foreground">Add your salary or any income to see how much is left to spend.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Add your salary or any income to see how much is left to spend.</p>
       )}
     </section>
   );

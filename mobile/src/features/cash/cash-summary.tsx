@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
-import { AlertTriangle, ArrowDown, ArrowUp, Banknote, CalendarClock, Plus, Wallet } from "lucide-react-native";
+import { AlertTriangle, ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, Banknote, CalendarClock, Plus, Wallet } from "lucide-react-native";
 import { Card, Glass, Icon, Skeleton, Text } from "~/components/ui";
 import { useCash, useExpensePoints, useSavings } from "~/hooks/use-data";
 import { useFormat, useSettings } from "~/hooks/use-settings";
@@ -13,7 +13,6 @@ import { cn, pluralize } from "~/lib/utils";
 import { activeCashWindow, cashBalanceSeries, cashPosition, type CashPosition, type CashSeriesPoint } from "@/lib/cash";
 import { todayKey } from "@/lib/dates";
 import { Meter } from "./kit";
-import { useTheme } from "~/lib/theme";
 
 /**
  * Cash in hand on a day (today by default), with the expenses of its period.
@@ -251,76 +250,84 @@ export function OverspentCard({ position, className }: { position: CashPosition;
 }
 
 /**
- * Account tab: the total left across every account on a soft violet card, with
- * Add money, and how much of what was added is spent (the website's CashAmountCard).
+ * Account tab: the total left across every account, centred on a light glass card
+ * with a green wallet tab on its top edge, Add money, and a pill with how much of
+ * what was added is spent and left (the website's CashAmountCard).
  */
 export function CashAmountCard({ position, loading, className }: { position: CashPosition; loading?: boolean; className?: string }) {
   const { money } = useFormat();
-  const { dark } = useTheme();
   const openCash = useDialogs((s) => s.openCash);
   const p = position.state === "active" ? position : null;
-  const pct = p ? Math.round(p.spentShare * 100) : 0;
-  const fill = !p ? "" : p.overspent > 0 ? "bg-destructive" : p.spentShare >= 0.85 ? "bg-warning" : "bg-primary";
+  const pct = p ? Math.min(100, Math.round(p.spentShare * 100)) : 0;
   return (
-    <View style={{ borderRadius: 24, shadowColor: "#5b21b6", shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 3 }}>
-    {/* Liquid glass: soft colour under a frosted, see-through layer with a bright top edge */}
-    <View style={{ borderRadius: 24, overflow: "hidden" }}>
-      <LinearGradient
-        colors={dark ? ["#3b2a7a", "#1c1a33", "#173049"] : ["#ddd6fe", "#fae8ff", "#e0f2fe"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ position: "absolute", inset: 0 }}
-      />
-      <Glass radius={24} blur style={{ borderRadius: 24 }}>
-      <LinearGradient pointerEvents="none" colors={dark ? ["rgba(255,255,255,0.08)", "rgba(255,255,255,0)"] : ["rgba(255,255,255,0.6)", "rgba(255,255,255,0.1)", "rgba(255,255,255,0)"]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ position: "absolute", inset: 0 }} />
-      <View className={cn("p-4", className)}>
-        <View className="flex-row items-start gap-3">
-          <View className="h-12 w-12 items-center justify-center rounded-full border border-white/80 bg-white/60 dark:border-white/15 dark:bg-white/10">
-            <Icon as={Wallet} size={24} className="text-primary" />
-          </View>
-          <View className="min-w-0 flex-1">
-            <Text numberOfLines={1} className="text-sm font-medium text-muted-foreground">
-              Total Balance
-            </Text>
+    <View className={cn("mt-6", className)} style={{ borderRadius: 24, shadowColor: "#105e40", shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 3 }}>
+      <View style={{ borderRadius: 24, overflow: "hidden" }}>
+        {/* Soft green in two corners, frosted by the glass */}
+        <View pointerEvents="none" className="absolute -left-12 -top-12 h-36 w-36 rounded-full bg-emerald-300/60 dark:bg-emerald-500/25" />
+        <View pointerEvents="none" className="absolute -bottom-12 -right-10 h-36 w-36 rounded-full bg-emerald-300/60 dark:bg-emerald-500/25" />
+        <Glass radius={24} blur style={{ borderRadius: 24 }}>
+          <View className="items-center px-4 pb-4 pt-14">
+            <View className="flex-row items-center gap-3">
+              <LinearGradient colors={["transparent", "rgba(100,116,139,0.35)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 1, width: 40 }} />
+              <Text className="text-sm font-medium text-muted-foreground">Total Balance</Text>
+              <LinearGradient colors={["rgba(100,116,139,0.35)", "transparent"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 1, width: 40 }} />
+            </View>
             {loading ? (
-              <Skeleton className="mt-1.5 h-9 w-40" />
+              <Skeleton className="mt-2 h-10 w-44" />
             ) : p ? (
-              <Text numberOfLines={1} adjustsFontSizeToFit className={cn("mt-0.5 text-[32px] font-bold tracking-tight", p.cashInHand < 0 && "text-destructive")}>
+              <Text numberOfLines={1} adjustsFontSizeToFit className={cn("mt-1 text-[36px] font-bold tracking-tight text-emerald-800 dark:text-emerald-400", p.cashInHand < 0 && "text-destructive dark:text-destructive")}>
                 {money(p.cashInHand)}
               </Text>
             ) : (
-              <Text className="mt-0.5 text-2xl font-semibold tracking-tight text-muted-foreground">Nothing added</Text>
+              <Text className="mt-1 text-2xl font-semibold tracking-tight text-muted-foreground">Nothing added</Text>
+            )}
+            {loading ? (
+              <Skeleton className="mt-3 h-10 w-64 rounded-full" />
+            ) : p ? (
+              <View
+                accessibilityRole="progressbar"
+                accessibilityLabel="Share of cash spent"
+                accessibilityValue={{ min: 0, max: 100, now: pct }}
+                className="mt-3 w-full max-w-[304px] flex-row items-center rounded-full border border-white/70 bg-violet-100/70 py-1.5 dark:border-white/10 dark:bg-white/[0.06]"
+              >
+                <View className="flex-1 flex-row items-center justify-center gap-2">
+                  <View className="h-7 w-7 items-center justify-center rounded-full bg-violet-200/80 dark:bg-violet-500/25">
+                    <Icon as={ArrowUpRight} size={16} className="text-primary" />
+                  </View>
+                  <Text className={cn("text-[13px] font-semibold", p.overspent > 0 && "text-destructive")}>{p.overspent > 0 ? `${money(p.overspent)} over` : `${pct}% spent`}</Text>
+                </View>
+                <View className="h-6 w-px bg-foreground/10" />
+                <View className="flex-1 flex-row items-center justify-center gap-2">
+                  <View className="h-7 w-7 items-center justify-center rounded-full bg-violet-200/80 dark:bg-violet-500/25">
+                    <Icon as={ArrowDownLeft} size={16} className="text-primary" />
+                  </View>
+                  <Text className="text-[13px] font-semibold">{Math.max(0, 100 - pct)}% left</Text>
+                </View>
+              </View>
+            ) : (
+              <Text className="mt-2 text-center text-xs text-muted-foreground">Add your salary or any income to see how much is left to spend.</Text>
             )}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => openCash()}
-            hitSlop={6}
-            className="h-9 flex-row items-center gap-1.5 rounded-full border border-white/90 bg-white/80 px-3.5 active:opacity-80 dark:border-white/15 dark:bg-white/10"
-            style={{ shadowColor: "#5b21b6", shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}
-          >
-            <Icon as={Plus} size={16} className="text-primary" />
-            <Text className="text-[13px] font-semibold text-primary">Add money</Text>
-          </Pressable>
-        </View>
-        {loading ? (
-          <Skeleton className="mt-5 h-2 w-full" />
-        ) : p ? (
-          <View className="mt-5">
-            <View className="h-2 overflow-hidden rounded-full border border-white/70 bg-white/60 dark:border-white/10 dark:bg-white/10" accessibilityRole="progressbar" accessibilityLabel="Share of cash spent" accessibilityValue={{ min: 0, max: 100, now: Math.min(100, pct) }}>
-              {p.spent > 0 ? <View className={cn("h-full rounded-full", fill)} style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} /> : null}
-            </View>
-            <View className="mt-2.5 flex-row justify-between gap-3">
-              <Text className={cn("text-[13px] font-medium text-primary", p.overspent > 0 && "text-destructive")}>{p.overspent > 0 ? `${money(p.overspent)} overspent` : `${pct}% spent`}</Text>
-              <Text className="text-[13px] font-medium text-primary">{Math.max(0, 100 - pct)}% left</Text>
-            </View>
-          </View>
-        ) : (
-          <Text className="mt-3 text-xs text-muted-foreground">Add your salary or any income to see how much is left to spend.</Text>
-        )}
+        </Glass>
       </View>
-      </Glass>
-    </View>
+
+      {/* The wallet tab, half over the top edge */}
+      <View pointerEvents="none" className="absolute left-0 right-0 items-center" style={{ top: -22 }}>
+        <View className="h-11 w-11 items-center justify-center rounded-2xl border-4 border-background bg-emerald-200 dark:bg-emerald-800" style={{ shadowColor: "#105e40", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 }}>
+          <Icon as={Wallet} size={20} className="text-emerald-800 dark:text-emerald-100" />
+        </View>
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => openCash()}
+        hitSlop={6}
+        className="absolute right-3 top-3 h-9 flex-row items-center gap-1.5 rounded-full bg-white px-3.5 active:opacity-80 dark:bg-card"
+        style={{ shadowColor: "#5b21b6", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}
+      >
+        <Icon as={Plus} size={16} className="text-primary" />
+        <Text className="text-[13px] font-semibold text-primary">Add money</Text>
+      </Pressable>
     </View>
   );
 }
