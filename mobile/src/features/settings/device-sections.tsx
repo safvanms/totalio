@@ -8,6 +8,8 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dial
 import { getNotificationPrefs, registerForPush, saveNotificationPrefs, type NotificationPrefs } from "~/lib/notifications";
 import { useTheme } from "~/lib/theme";
 import { rescheduleEmiReminders } from "~/features/emis/emi-notifications";
+import { rescheduleMoneyReminders } from "~/features/reminders/money-reminders";
+import { useIsBusiness } from "~/hooks/use-terms";
 import { biometricSupport, useLock } from "~/stores/lock-store";
 
 /* Phone-only settings (the website has no equivalent): notifications and the app lock. */
@@ -41,11 +43,16 @@ function usePermission() {
   return { granted, check };
 }
 
+function GroupLabel({ children }: { children: string }) {
+  return <Text className="-mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{children}</Text>;
+}
+
 export function NotificationsSection() {
   const [prefs, setPrefs] = React.useState<NotificationPrefs>(getNotificationPrefs);
   const { granted, check } = usePermission();
   const { dark } = useTheme();
   const [iosPicker, setIosPicker] = React.useState<Date | null>(null);
+  const business = useIsBusiness();
 
   const update = async (patch: Partial<NotificationPrefs>) => {
     const next = { ...prefs, ...patch };
@@ -53,6 +60,7 @@ export function NotificationsSection() {
     try {
       await saveNotificationPrefs(next);
       if (patch.emi !== undefined) await rescheduleEmiReminders();
+      if (patch.savings !== undefined || patch.loans !== undefined) await rescheduleMoneyReminders();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't save the notification settings.");
     }
@@ -62,6 +70,7 @@ export function NotificationsSection() {
     const ok = await registerForPush(true);
     await check();
     void rescheduleEmiReminders();
+    void rescheduleMoneyReminders();
     if (!ok) {
       const p = await Notifications.getPermissionsAsync().catch(() => null);
       if (p && !p.granted && !p.canAskAgain) void Linking.openSettings();
@@ -101,10 +110,20 @@ export function NotificationsSection() {
             </View>
           </View>
         )}
+        <GroupLabel>Alerts</GroupLabel>
         <ToggleRow label="Budget alerts" description="When spending reaches a budget's alert level or goes over it" checked={prefs.budget} onChange={(v) => update({ budget: v })} />
         <ToggleRow label="Plan & payments" description="Payment receipts and reminders before your plan ends" checked={prefs.plan} onChange={(v) => update({ plan: v })} />
         <ToggleRow label="Account" description="Important changes to your account" checked={prefs.account} onChange={(v) => update({ account: v })} />
         <Separator />
+        <GroupLabel>Summaries</GroupLabel>
+        <ToggleRow
+          label="Weekly & monthly summary"
+          description="Sunday evening: how your week went. On the 1st: last month at a glance"
+          checked={prefs.summary}
+          onChange={(v) => update({ summary: v })}
+        />
+        <Separator />
+        <GroupLabel>Reminders</GroupLabel>
         <ToggleRow
           label="Daily reminder"
           description={prefs.daily ? `Every day at ${timeText(prefs.daily)}: “Log today's spending”` : "A nudge each evening to add what you spent"}
@@ -129,6 +148,31 @@ export function NotificationsSection() {
             void update({ emi: v });
           }}
         />
+        <ToggleRow
+          label="Savings goals"
+          description="What to put in each month to stay on track, a nudge before a target date, and milestones as you save"
+          checked={prefs.savings}
+          onChange={(v) => {
+            if (v && granted === false) void enable();
+            void update({ savings: v });
+          }}
+        />
+        <ToggleRow
+          label={business ? "Loans & Credit Book" : "Loans"}
+          description={
+            business
+              ? "Before money you lent or borrowed is due, and each Monday what customers owe you"
+              : "Before money you lent or borrowed is due, and when it's overdue"
+          }
+          checked={prefs.loans}
+          onChange={(v) => {
+            if (v && granted === false) void enable();
+            void update({ loans: v });
+          }}
+        />
+        <Separator />
+        <GroupLabel>From Totalio</GroupLabel>
+        <ToggleRow label="Announcements" description="New features, offers and service updates. Rare, we promise" checked={prefs.news} onChange={(v) => update({ news: v })} />
       </CardContent>
       <Dialog
         open={!!iosPicker}

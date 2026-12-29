@@ -33,6 +33,7 @@ import { useTheme } from "~/lib/theme";
 import { openFromNotification, unregisterPush } from "~/lib/notifications";
 import { unregisterBackgroundSync } from "~/lib/sync";
 import { cancelEmiReminders } from "~/features/emis/emi-notifications";
+import { cancelMoneyReminders } from "~/features/reminders/money-reminders";
 import { Toaster, toast } from "~/components/ui";
 import { LockOverlay } from "~/components/layout/lock-screen";
 import { LaunchAnimation } from "~/components/layout/launch-animation";
@@ -53,6 +54,7 @@ applyThemePreference();
 onSignOut(async () => {
   await unregisterPush();
   await cancelEmiReminders();
+  await cancelMoneyReminders();
   await unregisterBackgroundSync();
   await queryClient.cancelQueries();
   queryClient.clear();

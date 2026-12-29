@@ -15,8 +15,8 @@ export const EMI_NOTIFICATION_PREFIX = "emi:";
 /** Local time the reminders arrive */
 export const REMINDER_HOUR = 9;
 export const WINDOW_DAYS = 35;
-/** iOS keeps at most 64 scheduled notifications per app; leave room for the daily reminder. */
-export const MAX_REMINDERS = 50;
+/** iOS keeps at most 64 scheduled notifications per app: 36 here, the rest for the daily, Savings, loan and Credit Book reminders (features/reminders). */
+export const MAX_REMINDERS = 36;
 
 export interface PlannedReminder {
   id: string;

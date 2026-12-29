@@ -1,3 +1,4 @@
+/* eslint-disable import/namespace -- false positive on expo-notifications' re-exported enums (AndroidImportance, IosAuthorizationStatus); tsc checks them */
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
@@ -9,24 +10,42 @@ import { kv, KEYS } from "./storage";
 /*
  * Notifications:
  *  - push from the server (Expo push → APNs/FCM): budget alerts, plan reminders,
- *    payment confirmations. The device token is registered with POST /api/devices
- *    after sign-in and removed on sign-out.
+ *    payment confirmations, the weekly (Sunday evening) and monthly spending
+ *    summaries, Savings milestones and announcements from the Totalio team.
+ *    The device token is registered with POST /api/devices after sign-in and
+ *    removed on sign-out; the server only sends the kinds switched on here.
  *  - a local daily reminder to log expenses (scheduled on the phone, works offline);
- *  - local EMI & bill reminders before each due date (features/emis/emi-notifications.ts).
+ *  - local EMI & bill reminders before each due date (features/emis/emi-notifications.ts);
+ *  - local Savings, loan and Credit Book reminders (features/reminders/money-reminders.ts).
  * Tapping a notification opens data.url (e.g. "/budgets").
  */
 
-export type PushPrefs = { budget: boolean; plan: boolean; account: boolean };
+/** Kinds the server sends (see src/lib/server/push.ts). "savings" also covers the Savings reminders planned on the phone. */
+export type PushPrefs = { budget: boolean; plan: boolean; account: boolean; summary: boolean; savings: boolean; news: boolean };
 export interface NotificationPrefs extends PushPrefs {
   /** Daily "log today's spending" reminder at hour:minute, or null when off */
   daily: { hour: number; minute: number } | null;
   /** Local reminders before each EMI or bill due date (scheduled on the phone) */
   emi: boolean;
+  /** Local reminders for loans with a due date and money to collect in the Credit Book */
+  loans: boolean;
 }
-export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { budget: true, plan: true, account: true, daily: null, emi: true };
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  budget: true,
+  plan: true,
+  account: true,
+  summary: true,
+  savings: true,
+  news: true,
+  daily: null,
+  emi: true,
+  loans: true,
+};
 
 /** Android channel for the EMI & bill reminders. */
 export const EMI_CHANNEL = "emis";
+/** Android channel for the loan and Credit Book reminders (Savings reminders use "savings"). */
+export const LOANS_CHANNEL = "loans";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
@@ -40,8 +59,11 @@ export async function ensureChannels() {
     Notifications.setNotificationChannelAsync("plan", { name: "Plan & payments", importance: Notifications.AndroidImportance.DEFAULT }),
     Notifications.setNotificationChannelAsync("account", { name: "Account", importance: Notifications.AndroidImportance.DEFAULT }),
     Notifications.setNotificationChannelAsync("reminders", { name: "Daily reminder", importance: Notifications.AndroidImportance.DEFAULT }),
-    // eslint-disable-next-line import/namespace -- same false positive as the lines above (the enum exists; tsc checks it)
     Notifications.setNotificationChannelAsync(EMI_CHANNEL, { name: "EMI & bill reminders", importance: Notifications.AndroidImportance.HIGH, lightColor: "#F59E0B" }),
+    Notifications.setNotificationChannelAsync("summary", { name: "Weekly & monthly summary", importance: Notifications.AndroidImportance.DEFAULT }),
+    Notifications.setNotificationChannelAsync("savings", { name: "Savings goals", importance: Notifications.AndroidImportance.DEFAULT, lightColor: "#16A34A" }),
+    Notifications.setNotificationChannelAsync(LOANS_CHANNEL, { name: "Loans & Credit Book", importance: Notifications.AndroidImportance.HIGH, lightColor: "#4F46E5" }),
+    Notifications.setNotificationChannelAsync("news", { name: "Announcements", importance: Notifications.AndroidImportance.DEFAULT }),
   ]);
 }
 
@@ -62,7 +84,7 @@ export async function registerForPush(ask = false): Promise<boolean> {
     await ensureChannels();
     if (!(await permissionGranted(ask))) return false;
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
-    const { daily: _daily, emi: _emi, ...prefs } = getNotificationPrefs();
+    const { daily: _daily, emi: _emi, loans: _loans, ...prefs } = getNotificationPrefs();
     await api("/api/devices", { method: "POST", json: { token, platform: Platform.OS === "ios" ? "ios" : "android", appVersion: APP_VERSION, prefs } });
     kv.set(KEYS.pushToken, token);
     return true;

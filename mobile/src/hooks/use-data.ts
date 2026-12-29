@@ -426,9 +426,9 @@ export function useDataAction() {
 
 /* Borrowing & lending ------------------------------------------------- */
 
-export function useLoans() {
+export function useLoans(opts: { enabled?: boolean } = {}) {
   const qc = useQueryClient();
-  return useQuery({ queryKey: keys.loans, queryFn: async () => (vaultOn() ? local.sortLoans(await plainData(qc)) : api<LoanEntry[]>("/api/loans")) });
+  return useQuery({ queryKey: keys.loans, queryFn: async () => (vaultOn() ? local.sortLoans(await plainData(qc)) : api<LoanEntry[]>("/api/loans")), enabled: opts.enabled ?? true });
 }
 
 function localLoan(input: LoanInput, id = newLocalId()): LoanEntry {
@@ -541,9 +541,9 @@ export function useDeleteBudget() {
 
 /* Cash in hand ------------------------------------------------------- */
 
-export function useCash() {
+export function useCash(opts: { enabled?: boolean } = {}) {
   const qc = useQueryClient();
-  return useQuery({ queryKey: keys.cash, queryFn: async () => (vaultOn() ? local.sortCash(await plainData(qc)) : api<CashEntry[]>("/api/cash")) });
+  return useQuery({ queryKey: keys.cash, queryFn: async () => (vaultOn() ? local.sortCash(await plainData(qc)) : api<CashEntry[]>("/api/cash")), enabled: opts.enabled ?? true });
 }
 
 export function useSaveCash() {
@@ -908,9 +908,9 @@ export function useDeleteInvoice() {
   });
 }
 
-export function useSavings() {
+export function useSavings(opts: { enabled?: boolean } = {}) {
   const qc = useQueryClient();
-  return useQuery({ queryKey: keys.savings, queryFn: async () => (vaultOn() ? (await plainData(qc)).savings : api<Saving[]>("/api/savings")) });
+  return useQuery({ queryKey: keys.savings, queryFn: async () => (vaultOn() ? (await plainData(qc)).savings : api<Saving[]>("/api/savings")), enabled: opts.enabled ?? true });
 }
 
 export function useSaveSaving() {

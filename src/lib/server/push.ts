@@ -21,10 +21,20 @@ const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const TOKEN_RE = /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/;
 const MAX_DEVICES_PER_USER = 10;
 
-/** Kinds of notification; each can be switched off per device in the app's settings. */
-export type PushKind = "budget" | "plan" | "account";
+/**
+ * Kinds of notification; each can be switched off per device in the app's settings
+ * (and each is its own Android channel). Devices registered before a kind existed get it (on by default).
+ *  budget  · a budget passed its alert level or its limit
+ *  plan    · payment received, plan ending soon
+ *  account · important account changes
+ *  summary · the weekly (Sunday evening) and monthly (1st) spending summaries
+ *  savings · Savings milestones (25 / 50 / 75 % and goal reached)
+ *  news    · announcements from the Totalio team (admin), "we're back" after maintenance
+ */
+export const PUSH_KINDS = ["budget", "plan", "account", "summary", "savings", "news"] as const;
+export type PushKind = (typeof PUSH_KINDS)[number];
 export type PushPrefs = Record<PushKind, boolean>;
-const DEFAULT_PREFS: PushPrefs = { budget: true, plan: true, account: true };
+const DEFAULT_PREFS: PushPrefs = { budget: true, plan: true, account: true, summary: true, savings: true, news: true };
 
 export interface PushMessage {
   title: string;
@@ -34,7 +44,7 @@ export interface PushMessage {
   kind: PushKind;
 }
 
-const prefsSchema = z.object({ budget: z.boolean(), plan: z.boolean(), account: z.boolean() }).partial();
+const prefsSchema = z.object({ budget: z.boolean(), plan: z.boolean(), account: z.boolean(), summary: z.boolean(), savings: z.boolean(), news: z.boolean() }).partial();
 const registerSchema = z.object({
   token: z.string().regex(TOKEN_RE, "Invalid push token"),
   platform: z.enum(["ios", "android"]),
@@ -75,27 +85,51 @@ export async function unregisterDevice(user: SessionUser, input: unknown) {
   return { ok: true };
 }
 
-/** Sends to every device of these people that wants this kind of notification. Never throws. */
-export async function sendPush(userIds: string | string[], msg: PushMessage): Promise<number> {
+/** The push token of the phone that made this request (the app sends it), so a notification about what it just did can skip it. */
+export const requestPushToken = (req: Request) => {
+  const t = req.headers.get("x-push-token")?.trim() ?? "";
+  return TOKEN_RE.test(t) ? t : undefined;
+};
+
+/** Sends to every device of these people that wants this kind of notification (but `except`, a device's token). Never throws. */
+export async function sendPush(userIds: string | string[], msg: PushMessage, opts: { except?: string } = {}): Promise<number> {
+  const ids = Array.isArray(userIds) ? userIds : [userIds];
+  return sendPushMany(ids.map((userId) => ({ userId, msg })), opts);
+}
+
+/**
+ * Sends a different message to each person (summaries, announcements), 100 per
+ * request to the Expo push service. Only devices that want the message's kind get it. Never throws.
+ */
+export async function sendPushMany(items: { userId: string; msg: PushMessage }[], opts: { except?: string } = {}): Promise<number> {
   try {
-    const ids = Array.isArray(userIds) ? userIds : [userIds];
-    if (!ids.length) return 0;
-    const devices = (await prisma.pushDevice.findMany({ where: { userId: { in: ids } }, select: { token: true, prefs: true } })).filter(
-      (d) => readPrefs(d.prefs)[msg.kind],
-    );
-    if (!devices.length) return 0;
+    if (!items.length) return 0;
+    const byUser = new Map<string, PushMessage[]>();
+    for (const it of items) byUser.set(it.userId, [...(byUser.get(it.userId) ?? []), it.msg]);
+    const rows: { token: string; userId: string; prefs: string }[] = [];
+    const ids = [...byUser.keys()];
+    for (let i = 0; i < ids.length; i += 1000) {
+      rows.push(...(await prisma.pushDevice.findMany({ where: { userId: { in: ids.slice(i, i + 1000) } }, select: { token: true, userId: true, prefs: true } })));
+    }
+    const out: { token: string; msg: PushMessage }[] = [];
+    for (const d of rows) {
+      if (d.token === opts.except) continue;
+      const prefs = readPrefs(d.prefs);
+      for (const msg of byUser.get(d.userId) ?? []) if (prefs[msg.kind]) out.push({ token: d.token, msg });
+    }
+    if (!out.length) return 0;
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
     const access = process.env.EXPO_ACCESS_TOKEN?.trim();
     if (access) headers.Authorization = `Bearer ${access}`;
     let sent = 0;
-    for (let i = 0; i < devices.length; i += 100) {
-      const batch = devices.slice(i, i + 100);
+    for (let i = 0; i < out.length; i += 100) {
+      const batch = out.slice(i, i + 100);
       const res = await fetch(EXPO_PUSH_URL, {
         method: "POST",
         headers,
         body: JSON.stringify(
-          batch.map((d) => ({
-            to: d.token,
+          batch.map(({ token, msg }) => ({
+            to: token,
             title: msg.title,
             body: msg.body,
             data: { ...msg.data, kind: msg.kind },

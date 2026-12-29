@@ -60,11 +60,14 @@ function EmergencyCard({ emergency }: { emergency: Emergency }) {
   const [title, setTitle] = useState(emergency.title === DEFAULT_EMERGENCY_TITLE ? "" : emergency.title);
   const [message, setMessage] = useState(emergency.message === DEFAULT_EMERGENCY_MESSAGE ? "" : emergency.message);
   const [confirmOn, setConfirmOn] = useState(false);
+  // Phone notifications to app users: optional when it starts, on by default when it ends.
+  const [notifyStart, setNotifyStart] = useState(false);
+  const [notifyBack, setNotifyBack] = useState(true);
   const shownTitle = title.trim() || DEFAULT_EMERGENCY_TITLE;
   const shownMessage = message.trim() || DEFAULT_EMERGENCY_MESSAGE;
 
   const save = useMutation({
-    mutationFn: (on: boolean) => api<Emergency>("/api/admin/emergency", { method: "PUT", json: { on, title: title.trim() || undefined, message: message.trim() || undefined } }),
+    mutationFn: (on: boolean) => api<Emergency>("/api/admin/emergency", { method: "PUT", json: { on, title: title.trim() || undefined, message: message.trim() || undefined, notify: on ? notifyStart : notifyBack } }),
     onSuccess: (v, on) => {
       qc.invalidateQueries({ queryKey: KEY });
       toast.success(on === emergency.on ? "Emergency message updated" : v.on ? "Emergency mode is on" : "Emergency mode is off. Everyone can use Totalio again");
@@ -99,6 +102,15 @@ function EmergencyCard({ emergency }: { emergency: Emergency }) {
               </div>
               <Switch checked={emergency.on} disabled={save.isPending} aria-label="Emergency mode" onCheckedChange={(on) => (on ? setConfirmOn(true) : save.mutate(false))} />
             </div>
+            {emergency.on && (
+              <div className="flex items-start justify-between gap-4 rounded-xl border p-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Tell app users when it&apos;s back</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">When you turn it off, phones with the app get “Totalio is back”.</p>
+                </div>
+                <Switch checked={notifyBack} aria-label="Tell app users when it's back" onCheckedChange={setNotifyBack} />
+              </div>
+            )}
             <Field label="Title" htmlFor="emergency-title-input" hint={`Leave empty for: “${DEFAULT_EMERGENCY_TITLE}”`}>
               <Input id="emergency-title-input" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={DEFAULT_EMERGENCY_TITLE} />
             </Field>
@@ -135,6 +147,10 @@ function EmergencyCard({ emergency }: { emergency: Emergency }) {
             <span className="mt-2 block rounded-lg bg-muted px-3 py-2 text-foreground">
               <span className="block font-medium">{shownTitle}</span>
               <span className="mt-1 block whitespace-pre-line">{shownMessage}</span>
+            </span>
+            <span className="mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-foreground">
+              <span className="text-sm">Also send it as a phone notification to app users</span>
+              <Switch checked={notifyStart} aria-label="Send a phone notification" onCheckedChange={setNotifyStart} />
             </span>
           </>
         }

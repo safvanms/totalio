@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { prisma } from "./db";
 import { HttpError, badRequest, notFound } from "./http";
 import {
@@ -113,7 +114,7 @@ export async function getEmergency(): Promise<Emergency> {
 }
 
 export async function setEmergency(input: unknown): Promise<Emergency> {
-  const { on, title, message } = emergencySchema.parse(input);
+  const { on, title, message, notify } = emergencySchema.parse(input);
   const before = await readEmergency().catch(() => OFF);
   const value: Emergency = {
     on,
@@ -124,6 +125,13 @@ export async function setEmergency(input: unknown): Promise<Emergency> {
   await prisma.siteSetting.upsert({ where: { key: EMERGENCY }, create: { key: EMERGENCY, value: JSON.stringify(value) }, update: { value: JSON.stringify(value) } });
   cached = { at: Date.now(), value };
   console.info(`[admin] emergency mode ${on ? "on" : "off"}`);
+  // A phone notification to everyone with the app, when the admin asked for it and the mode really changed.
+  if (notify && before.on !== on) {
+    const msg = on
+      ? { title: value.title, body: value.message.length > 200 ? `${value.message.slice(0, 197)}…` : value.message }
+      : { title: "Totalio is back", body: "Thanks for waiting. Everything is working again." };
+    after(() => import("./push-alerts").then((m) => m.announcementPush(msg)).catch((e) => console.error("[push] emergency notice failed:", e)));
+  }
   return value;
 }
 

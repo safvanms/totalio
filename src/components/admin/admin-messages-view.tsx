@@ -9,6 +9,7 @@ import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Field
 import { Segmented } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageHeader } from "@/components/shared/common";
+import { AdminPushCard } from "./admin-push-card";
 import { NoticeItem } from "@/components/shared/notice-banners";
 import { DateTimeField } from "@/components/shared/date-time-field";
 import { api, errorMessage } from "@/lib/api-client";
@@ -213,7 +214,7 @@ export function AdminMessagesView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Messages" description="Post a festival wish, news or an alert. It shows as a banner between the times you choose." />
+      <PageHeader title="Messages" description="Post a festival wish, news or an alert as a banner between the times you choose, or send it to phones as an app notification." />
 
       <div className="grid items-start gap-6">
         <Card>
@@ -537,6 +538,8 @@ export function AdminMessagesView() {
           </CardContent>
         </Card>
       </div>
+
+      <AdminPushCard />
 
       <ConfirmDialog
         open={!!toDelete}

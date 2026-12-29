@@ -129,6 +129,8 @@ export const emergencySchema = z.object({
   on: z.boolean(),
   title: z.string().trim().max(80, "Keep the title under 80 characters").optional(),
   message: z.string().trim().max(600, "Keep the description under 600 characters").optional(),
+  /** Also tell the app users with a phone notification when it turns on / off (only when it changes). */
+  notify: z.boolean().optional(),
 });
 
 export interface FestivalLogoInfo {

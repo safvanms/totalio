@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { monthsBetween, perDayAfterSavings, savedIn, savingProgress, savingRowAmount, savingsSummary } from "./savings";
+import { monthsBetween, perDayAfterSavings, savedIn, savingMilestone, savingMilestoneText, savingProgress, savingRowAmount, savingsSummary } from "./savings";
 import { cashPosition } from "./cash";
 
 const row = (savingId: string, amount: number, startDate: string) => ({ savingId, amount, startDate });
@@ -74,5 +74,21 @@ describe("savings", () => {
     expect(p.saved).toBe(5000);
     expect(p.spent).toBe(1000);
     expect(p.balance).toBe(24000);
+  });
+});
+
+describe("savingMilestone", () => {
+  it("returns the highest milestone just passed, only when money went in", () => {
+    expect(savingMilestone(2000, 3000, 10000)).toBe(25);
+    expect(savingMilestone(2000, 8000, 10000)).toBe(75);
+    expect(savingMilestone(9000, 10000, 10000)).toBe(100);
+    expect(savingMilestone(3000, 4000, 10000)).toBeNull();
+    expect(savingMilestone(6000, 5000, 10000)).toBeNull();
+    expect(savingMilestone(0, 5000, null)).toBeNull();
+  });
+  it("words the milestone", () => {
+    const money = (n: number) => `₹${n}`;
+    expect(savingMilestoneText(50, "Goa trip", 5000, 10000, money).title).toBe("50% of Goa trip saved");
+    expect(savingMilestoneText(100, "Goa trip", 10000, 10000, money).title).toBe("Goa trip: goal reached! 🎉");
   });
 });

@@ -13,6 +13,7 @@ import { GlobalDialogs } from "~/components/layout/global-dialogs";
 import { UpdateRequired, VaultNotice } from "~/components/layout/gates";
 import { Paywall } from "~/features/billing/paywall";
 import { useEmiReminderSync } from "~/features/emis/emi-notifications";
+import { useMoneyReminderSync } from "~/features/reminders/money-reminders";
 import { VaultUnlockScreen } from "~/features/vault/unlock-screen";
 import { startVaultSession } from "~/lib/vault";
 import { useVaultStore } from "@/stores/vault-store";
@@ -59,6 +60,8 @@ export default function AppLayout() {
   }, [user?.id, vault.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // EMI & bill reminders on this phone (encrypted accounts: once unlocked).
   useEmiReminderSync(!!user && !user.viaAdmin && vaultReady);
+  // Savings, loan and Credit Book reminders on this phone (same conditions).
+  useMoneyReminderSync(!!user && !user.viaAdmin && vaultReady);
 
   React.useEffect(() => {
     if (!user || user.viaAdmin) return;

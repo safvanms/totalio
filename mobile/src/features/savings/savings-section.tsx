@@ -14,7 +14,7 @@ import { useMoneySources } from "~/features/cash/source-style";
 import { ExpenseDateInput } from "~/features/expenses/parts";
 import { todayKey } from "@/lib/dates";
 import { monthLabel, monthOf } from "@/lib/budget";
-import { monthsUntil, oldSavingsCategory, progressLine, SAVING_LOOKS, savingProgress, savingRows, savingsSummary, type SavingDirection, type SavingProgress } from "@/lib/savings";
+import { monthsUntil, oldSavingsCategory, progressLine, SAVING_LOOKS, savingProgress, savingRows, savingsSummary, type SavingDirection, type SavingProgress, savingMilestone, savingMilestoneText } from "@/lib/savings";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
 import type { CashEntry, Category, Saving } from "@/lib/types";
 
@@ -347,7 +347,12 @@ function MoveDialogBody({ open, saving, saved, direction, onClose }: { open: boo
     setError(null);
     try {
       await move.mutateAsync({ saving, input: { direction, amount: n, date, note, sourceType: source.sourceType, bankName: source.bankName } });
-      toast.success(into ? `${money(n)} put into ${saving.name}` : `${money(n)} taken out of ${saving.name}`);
+      // Passing 25 / 50 / 75 % of the target, or reaching it: celebrate it.
+      const milestone = into ? savingMilestone(saved, saved + n, saving.target) : null;
+      if (milestone && saving.target) {
+        const t = savingMilestoneText(milestone, saving.name, saved + n, saving.target, money);
+        toast.success(t.title, { description: t.body, duration: 5000 });
+      } else toast.success(into ? `${money(n)} put into ${saving.name}` : `${money(n)} taken out of ${saving.name}`);
       onClose();
     } catch (e) {
       setError(errorMessage(e));

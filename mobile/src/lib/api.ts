@@ -1,5 +1,6 @@
 import { API_URL, CLIENT_ID } from "./config";
 import { emit } from "./events";
+import { kv, KEYS } from "./storage";
 import { EMERGENCY_STATUS } from "@/lib/notices";
 import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retryStatus, wait } from "@/lib/retry-policy";
 
@@ -57,6 +58,14 @@ export interface ApiInit extends Omit<RequestInit, "body"> {
   idempotencyKey?: string;
 }
 
+const pushToken = () => {
+  try {
+    return kv.get(KEYS.pushToken);
+  } catch {
+    return null;
+  }
+};
+
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   const { json, headers, quiet401, timeoutMs, idempotencyKey, ...rest } = init;
   const outer = rest.signal;
@@ -95,6 +104,8 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
           ...(myToken ? { Authorization: `Bearer ${myToken}` } : {}),
           ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
           ...(key ? { "Idempotency-Key": key } : {}),
+          // This phone's push token: a notification about what it just did (a Savings milestone) skips it.
+          ...(pushToken() ? { "X-Push-Token": pushToken()! } : {}),
           ...(headers as Record<string, string> | undefined),
         },
         body: json !== undefined ? JSON.stringify(json) : rest.body,

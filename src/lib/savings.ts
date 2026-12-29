@@ -168,3 +168,22 @@ export function progressLine(p: SavingProgress, money: (n: number) => string) {
 
 /** Months from this month to a target date ("YYYY-MM-DD"), both counted, at least 1. */
 export const monthsUntil = (today: string, targetDate: string) => Math.max(1, monthsBetween(monthOf(today), monthOf(targetDate)));
+
+/** Savings milestones, as a share of the target. */
+export const SAVING_MILESTONES = [25, 50, 75, 100] as const;
+export type SavingMilestone = (typeof SAVING_MILESTONES)[number];
+
+/** The highest milestone that money put in just passed (from `before` to `after` saved), or null. */
+export function savingMilestone(before: number, after: number, target: number | null): SavingMilestone | null {
+  if (!target || target <= 0 || toMinor(after) <= toMinor(before)) return null;
+  const t = toMinor(target);
+  let hit: SavingMilestone | null = null;
+  for (const m of SAVING_MILESTONES) if (toMinor(before) * 100 < t * m && toMinor(after) * 100 >= t * m) hit = m;
+  return hit;
+}
+
+/** "50% of Goa trip saved" / "Goa trip: goal reached! 🎉" (title and body, for a notification or a toast). */
+export function savingMilestoneText(m: SavingMilestone, name: string, saved: number, target: number, money: (n: number) => string) {
+  if (m === 100) return { title: `${name}: goal reached! 🎉`, body: `You've saved ${money(saved)}, your full target. Well done!` };
+  return { title: `${m}% of ${name} saved`, body: `${money(saved)} of ${money(target)}. ${money(Math.max(0, target - saved))} to go. Keep it up!` };
+}
