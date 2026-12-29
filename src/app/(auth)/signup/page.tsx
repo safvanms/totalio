@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 
 export default async function SignupPage() {
   // The very first account can always be created, even with sign-ups closed.
-  const allowed = signupsAllowed() || (await prisma.user.count({ where: { isDemo: false } })) === 0;
+  // (If the count can't be read right now, sign-ups simply stay as configured: no 500 error.)
+  const allowed = signupsAllowed() || (await prisma.user.count({ where: { isDemo: false } }).catch(() => 1)) === 0;
   return <SignupForm allowed={allowed} providers={enabledProviders()} />;
 }

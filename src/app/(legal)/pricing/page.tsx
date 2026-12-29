@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/primitives";
 import { EncryptionShield, PricingBusinessUpgrade, PricingPayButton } from "@/components/billing/billing";
 import { BusinessBadge } from "@/components/billing/business-badge";
 import { Feature, FeatureList } from "@/components/billing/feature-list";
-import { getCurrentUser } from "@/lib/server/auth";
+import { optionalUser } from "@/lib/server/auth";
 import { billingEnabled, getBilling, plans as getPlans } from "@/lib/server/billing";
 import { FREE_DAYS, FREE_ENTRIES, type BillingStatus } from "@/lib/billing";
 import { BUSINESS_FEATURES, BUSINESS_PLAN_ID, CORE_FEATURES, durationLabel, GENERAL_PLAN_ID, type PlanOffer } from "@/lib/plans";
@@ -28,9 +28,10 @@ export default async function PricingPage() {
   const offers = getPlans();
   const hasFree = FREE_DAYS > 0 || FREE_ENTRIES > 0;
   const cards = offers.length + (hasFree ? 1 : 0);
-  const user = await getCurrentUser();
+  const user = await optionalUser();
   // The signed-in person's plan (null when signed out, or when payments aren't set up / demo).
-  const plan: BillingStatus | null = user && billingEnabled() ? await getBilling(user) : null;
+  // If it can't be read right now (database waking up), show the plans rather than a 500 error.
+  const plan: BillingStatus | null = user && billingEnabled() ? await getBilling(user).catch(() => null) : null;
   const usable = plan && plan.state !== "off" ? plan : null;
 
   if (usable?.state === "paid") return <Subscribed plan={usable} />;

@@ -34,7 +34,7 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
-import { getCurrentUser } from "@/lib/server/auth";
+import { optionalUser } from "@/lib/server/auth";
 import { plans as getPlans } from "@/lib/server/billing";
 import { durationLabel, startingPrice, type PlanOffer } from "@/lib/plans";
 import { FeatureList } from "@/components/billing/feature-list";
@@ -1335,7 +1335,7 @@ function Compare({ offers, hasFree }: { offers: PlanOffer[]; hasFree: boolean })
 }
 
 export default async function LandingPage() {
-  if (await getCurrentUser()) redirect("/dashboard");
+  if (await optionalUser()) redirect("/dashboard");
   const offers = getPlans();
   const priceLine = startingPrice(offers); // "₹199 a year", or "from ₹29 a month" with several plans
   const hasFree = FREE_DAYS > 0 || FREE_ENTRIES > 0;

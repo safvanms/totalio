@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Check, PauseCircle } from "lucide-react";
-import { getCurrentUser } from "@/lib/server/auth";
+import { optionalUser } from "@/lib/server/auth";
 import { getEmergency, getSignInPause, liveNotices } from "@/lib/server/site-controls";
 import { EmergencyScreen } from "@/components/shared/emergency-screen";
 import { NoticeBanners } from "@/components/shared/notice-banners";
@@ -18,7 +18,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   // Emergency mode (admin › Site): only its message, nothing else on this page.
   const emergency = await getEmergency();
   if (emergency.on) return <EmergencyScreen title={emergency.title} message={emergency.message} />;
-  if (await getCurrentUser()) redirect("/dashboard");
+  if (await optionalUser()) redirect("/dashboard");
   const [pause, notices] = await Promise.all([getSignInPause(), liveNotices(false)]);
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 
-import { getCurrentUser } from "@/lib/server/auth";
+import { getCurrentUser, loadCurrentUser } from "@/lib/server/auth";
+import { PageRetry } from "@/components/shared/page-retry";
 import { prisma } from "@/lib/server/db";
 import { VerifyEmailForm } from "@/components/auth/verify-email-form";
 import { BrandLogo } from "@/components/shared/brand-logo";
@@ -19,19 +20,33 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
   // Emergency mode (admin › Site): only its message, nothing else on this page.
   const emergency = await getEmergency();
   if (emergency.on) return <EmergencyScreen title={emergency.title} message={emergency.message} />;
-  const user = await getCurrentUser();
-  if (user && (!user.emailPending || user.viaAdmin)) redirect("/dashboard");
-
-  let email: string;
-  let pending = false;
-  if (user) email = user.email;
-  else {
+  const load = async (currentUser: typeof getCurrentUser) => {
+    const user = await currentUser();
+    if (user && (!user.emailPending || user.viaAdmin)) redirect("/dashboard");
+    if (user) return { email: user.email, pending: false };
     const raw = ((await searchParams).email ?? "").trim().toLowerCase();
     const row = raw ? await prisma.pendingSignup.findUnique({ where: { email: raw }, select: { email: true } }) : null;
     if (!row) redirect("/signup");
-    email = row.email;
-    pending = true;
+    return { email: row.email, pending: true };
+  };
+
+  // A database hiccup (it sleeps when idle) must not end on a 500 error: try once more,
+  // then let the browser keep retrying behind the loader.
+  let found: { email: string; pending: boolean };
+  try {
+    found = await load(getCurrentUser);
+  } catch (e) {
+    unstable_rethrow(e); // redirects
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      found = await load(loadCurrentUser); // not the per-request cache, which keeps the failure
+    } catch (e2) {
+      unstable_rethrow(e2);
+      console.error("[verify-email] couldn't load the page; the browser will retry", e2);
+      return <PageRetry />;
+    }
   }
+  const { email, pending } = found;
 
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">

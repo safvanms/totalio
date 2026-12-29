@@ -3,6 +3,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { Providers } from "@/components/providers";
 import { Tracking } from "@/components/tracking";
+import { RecoveryScript } from "@/components/shared/recovery-script";
 import { SITE, TRACKING } from "@/lib/site";
 import "./globals.css";
 
@@ -125,6 +126,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <head>
+        {/* Runs before the app: never leaves Next's bare "Application error" screen up (see the file). */}
+        <RecoveryScript />
+      </head>
       <body className="min-h-dvh font-sans">
         <Providers>{children}</Providers>
         <Tracking metaPixelId={metaPixelId} gaId={gaId} />

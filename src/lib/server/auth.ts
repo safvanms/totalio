@@ -180,6 +180,27 @@ export async function loadCurrentUser(): Promise<SessionUser | null> {
 /** The signed-in user for this request, or null. Cached per request. */
 export const getCurrentUser = cache(loadCurrentUser);
 
+/**
+ * For public pages (home, sign-in, pricing, policies), where knowing the user is a nicety: the
+ * signed-in user, or null when signed out OR when the database can't be reached right now
+ * (waking up, busy). One quick retry first; never throws, so a database hiccup shows the page
+ * as signed out instead of a 500 error.
+ */
+export async function optionalUser(): Promise<SessionUser | null> {
+  try {
+    return await getCurrentUser();
+  } catch (e) {
+    console.warn("[auth] couldn't load the user for a public page, retrying", (e as Error)?.message?.slice(0, 160));
+  }
+  await new Promise((r) => setTimeout(r, 800));
+  try {
+    return await loadCurrentUser(); // not the per-request cache, which keeps the failure
+  } catch (e) {
+    console.error("[auth] couldn't load the user for a public page; showing it signed out", (e as Error)?.message?.slice(0, 160));
+    return null;
+  }
+}
+
 /** For API routes: the signed-in user, or a 401. */
 export async function requireUser(): Promise<SessionUser> {
   const user = await getCurrentUser();

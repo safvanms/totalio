@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal/legal";
 import { TopicLinks } from "@/components/marketing/seo-page";
-import { getCurrentUser } from "@/lib/server/auth";
+import { optionalUser } from "@/lib/server/auth";
 import { SITE } from "@/lib/site";
 import { BrandLogo, BrandWordmark } from "@/components/shared/brand-logo";
 import { LegalNav } from "@/components/legal/legal-nav";
@@ -17,7 +17,7 @@ export default async function LegalLayout({ children }: { children: React.ReactN
   // Emergency mode (admin › Site): only its message, nothing else on this page.
   const emergency = await getEmergency();
   if (emergency.on) return <EmergencyScreen title={emergency.title} message={emergency.message} />;
-  const user = await getCurrentUser();
+  const user = await optionalUser();
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
