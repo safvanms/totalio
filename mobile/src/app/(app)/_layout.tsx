@@ -109,7 +109,8 @@ export default function AppLayout() {
         <Stack.Screen name="bills" options={{ title: "Bills" }} />
         <Stack.Screen name="income-expense" options={{ title: "Income & Expense" }} />
         <Stack.Screen name="formula-builder" options={{ title: "Formula Builder" }} />
-        <Stack.Screen name="settings" options={{ title: "Settings" }} />
+        {/* One screen per section (?s=…), so going back from a section, by any means, lands on the Settings menu */}
+        <Stack.Screen name="settings" options={{ title: "Settings" }} getId={({ params }) => (params as { s?: string } | undefined)?.s ?? "menu"} />
         <Stack.Screen name="plans" options={{ title: "Plans & pricing" }} />
         <Stack.Screen name="categories/[id]" options={{ title: "Category" }} />
         <Stack.Screen name="account/[key]" options={{ title: "Account" }} />

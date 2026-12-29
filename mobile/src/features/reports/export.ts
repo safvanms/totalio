@@ -2,9 +2,10 @@ import { File, Paths } from "expo-file-system";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
-import type { ExportColumn, ExportFormat, ExportTable } from "@/lib/export";
+import type { ExportFormat, ExportTable } from "@/lib/export";
 import { amountLast } from "@/lib/export-order";
-import { A4, PDF_FOOTER_CSS, PDF_FRAME_CSS, pdfBrand, pdfFramed } from "~/features/data/files";
+import { A4 } from "~/features/data/files";
+import { reportDocument } from "~/features/data/report-pages";
 
 /*
  * The website's src/lib/export.ts on the phone: the same tables become a CSV,
@@ -86,45 +87,9 @@ function workbook(tables: ExportTable[], currencySymbol: string) {
   return wb;
 }
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: number) => string, look: { period?: string; business?: boolean } = {}) {
-  const cell = (c: ExportColumn, v: string | number | null | undefined) => (v === null || v === undefined ? "" : c.money && typeof v === "number" ? formatMoney(v) : String(v));
-  const align = (c: ExportColumn) => (c.money || c.numeric ? "right" : "left");
-  const body = tables
-    .map(
-      (t) => `
-      <section class="pdf-table">
-        <h2>${esc(t.title)}</h2>
-        ${t.subtitle ? `<p class="sub">${esc(t.subtitle)}</p>` : ""}
-        <table>
-          <thead><tr>${t.columns.map((c) => `<th style="text-align:${align(c)}">${esc(c.header)}</th>`).join("")}</tr></thead>
-          <tbody>${t.rows.map((r) => `<tr>${t.columns.map((c) => `<td style="text-align:${align(c)}">${esc(cell(c, r[c.key]))}</td>`).join("")}</tr>`).join("")}</tbody>
-          ${t.footer ? `<tfoot><tr>${t.columns.map((c) => `<td style="text-align:${align(c)}">${esc(cell(c, t.footer![c.key]))}</td>`).join("")}</tr></tfoot>` : ""}
-        </table>
-      </section>`,
-    )
-    .join("");
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
-    @page { margin: 36px 32px 18px; }
-    ${PDF_FOOTER_CSS}
-    ${PDF_FRAME_CSS}
-    body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e1e28; font-size: 10px; }
-    h1 { font-size: 18px; margin: 0 0 2px; color: #111118; }
-    .gen { color: #6e6e78; font-size: 9px; margin: 0 0 18px; }
-    section { page-break-inside: auto; }
-    h2 { font-size: 12.5px; margin: 0 0 2px; }
-    .sub { color: #6e6e78; font-size: 9px; margin: 0 0 6px; }
-    table { width: 100%; border-collapse: collapse; }
-    th { background: #7c32f9; color: #fff; font-weight: 600; padding: 5px 6px; }
-    td { padding: 5px 6px; border-bottom: 1px solid #eceef3; }
-    tbody tr:nth-child(even) td { background: #f7f7fb; }
-    tfoot td { background: #f3ecfe; font-weight: 700; color: #14141e; }
-  </style></head><body>
-    ${pdfFramed(`<h1>${esc(heading)}</h1>
-    <p class="gen">Generated ${esc(new Date().toLocaleString())}</p>
-    ${body}`, look.business, pdfBrand(look.business ? undefined : look.period, look.business))}
-  </body></html>`;
+/** The PDF: the report template on every page (see features/data/report-pages.ts). */
+function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: number) => string, period?: string) {
+  return reportDocument(tables, { heading, period, money: formatMoney });
 }
 
 /** Builds the file and opens the share sheet. */
@@ -132,8 +97,8 @@ export async function runExport(
   format: ExportFormat,
   tables: ExportTable[],
   filename: string,
-  /** `period` goes at the top right of the PDF; `business` is the Income & Expense statement look. */
-  opts: { formatMoney: (n: number) => string; currencySymbol: string; heading?: string; period?: string; business?: boolean },
+  /** `period` goes at the top right of every page of the PDF. */
+  opts: { formatMoney: (n: number) => string; currencySymbol: string; heading?: string; period?: string },
 ) {
   const heading = opts.heading ?? "Totalio report";
   tables = amountLast(tables);
@@ -149,7 +114,7 @@ export async function runExport(
     return share(f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "org.openxmlformats.spreadsheetml.sheet", heading);
   }
   // Always A4 portrait, like every Totalio PDF.
-  const { uri } = await Print.printToFileAsync({ html: reportHtml(tables, heading, opts.formatMoney, { period: opts.period, business: opts.business }), ...A4 });
+  const { uri } = await Print.printToFileAsync({ html: reportHtml(tables, heading, opts.formatMoney, opts.period), ...A4 });
   const printed = new File(uri);
   const f = cacheFile(`${filename}.pdf`);
   await printed.move(f);

@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Ban,
   CalendarX,
+  Crown,
   Eye,
   Hourglass,
   Moon,
@@ -38,7 +39,6 @@ import type { AdminFilter, AdminSort, AdminUserRow } from "@/lib/admin-types";
 import {
   Avatar,
   DeleteUserDialog,
-  money,
   relativeTime,
   fullDate,
   SuspendDialog,
@@ -50,7 +50,6 @@ import {
 import { openAccount } from "./open-account";
 import { DeletedAccountsCard, RecentEntriesCard, RecentSignInsCard } from "./admin-activity";
 import { BusinessBadge } from "@/components/billing/business-badge";
-import { EncryptedMark } from "@/components/vault/encrypted-mark";
 
 const FILTERS: { value: AdminFilter; label: string; hint?: string }[] = [
   { value: "all", label: "All users" },
@@ -76,6 +75,16 @@ const PLAN_BADGE: Record<AdminUserRow["planState"], { label: string; variant: "s
 };
 
 /** A summary card that, when clicked, shows the matching users in the list below. */
+/** Crown beside the name of anyone on an active Business plan. */
+function BusinessCrown({ user }: { user: AdminUserRow }) {
+  if (!(user.planState === "subscribed" && user.business)) return null;
+  return (
+    <span title="Business plan" className="inline-flex shrink-0">
+      <Crown className="h-4 w-4 fill-amber-400 text-amber-500" aria-label="Business plan" />
+    </span>
+  );
+}
+
 function SegmentCard({
   label,
   value,
@@ -277,6 +286,7 @@ export function AdminUsersView() {
                                 {u.name}
                                 <LinkPendingOverlay label="Opening…" />
                               </Link>
+                              <BusinessCrown user={u} />
                               <UserBadges user={u} />
                             </div>
                             <p className="truncate text-xs text-muted-foreground" title={u.email}>
@@ -287,7 +297,6 @@ export function AdminUsersView() {
                       </TableCell>
                       <TableCell className="text-right tabular">
                         <div className="font-medium">{u.expenseCount.toLocaleString()}</div>
-                        <div className="text-xs text-muted-foreground">{u.encrypted ? <EncryptedMark className="text-xs" /> : money(u.totalSpent, u.currency)}</div>
                       </TableCell>
                       <TableCell>
                         {u.planState === "subscribed" && u.business ? <BusinessBadge /> : <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>}
@@ -316,10 +325,13 @@ export function AdminUsersView() {
                   <div className="flex items-start gap-3">
                     <Avatar name={u.name} email={u.email} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <Link href={`/admin/users/${u.id}`} className="block truncate font-medium after:absolute after:inset-0" title={u.name}>
-                        {u.name}
-                        <LinkPendingOverlay label="Opening…" />
-                      </Link>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Link href={`/admin/users/${u.id}`} className="block truncate font-medium after:absolute after:inset-0" title={u.name}>
+                          {u.name}
+                          <LinkPendingOverlay label="Opening…" />
+                        </Link>
+                        <BusinessCrown user={u} />
+                      </div>
                       <p className="truncate text-xs text-muted-foreground">{u.email}</p>
                       <span className="mt-1.5 flex flex-wrap items-center gap-1">
                         {u.planState === "subscribed" && u.business ? <BusinessBadge /> : <Badge variant={PLAN_BADGE[u.planState].variant}>{PLAN_BADGE[u.planState].label}</Badge>}
@@ -330,14 +342,10 @@ export function AdminUsersView() {
                       <UserRowActions user={u} />
                     </div>
                   </div>
-                  <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
                     <div className="min-w-0">
                       <dt className="text-muted-foreground">Expenses</dt>
                       <dd className="truncate font-medium tabular">{u.expenseCount.toLocaleString()}</dd>
-                    </div>
-                    <div className="min-w-0">
-                      <dt className="text-muted-foreground">Total</dt>
-                      <dd className="truncate font-medium tabular">{u.encrypted ? <EncryptedMark /> : money(u.totalSpent, u.currency)}</dd>
                     </div>
                     <div className="min-w-0">
                       <dt className="text-muted-foreground">Last active</dt>

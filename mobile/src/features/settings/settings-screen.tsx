@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Linking, Pressable, View } from "react-native";
-import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -71,45 +71,19 @@ const SECTIONS: Record<SectionId, string> = {
   data: "Data",
   danger: "Danger zone",
 };
-/** The stack navigator's "beforeRemove" event (header back, Android back, swipe). */
-type BeforeRemoveSource = { addListener(event: "beforeRemove", cb: (e: { preventDefault(): void }) => void): () => void };
-
 const asSection = (v: unknown): SectionId | null => (typeof v === "string" && v in SECTIONS ? (v as SectionId) : null);
 
 /**
- * The open section: starts from ?s=… (links such as "/settings?s=plan"); opening one
- * from the menu and going back (header back, Android back) returns to the menu.
+ * The open section comes from ?s=… : picking one from the menu pushes "/settings?s=…" as its own screen
+ * (the stack keeps one per section, see the settings screen's getId in app/(app)/_layout.tsx). So every
+ * way back (the header, Android's back button, and the iOS edge swipe, which can't be intercepted) returns to
+ * the menu. Links from elsewhere ("/settings?s=plan") open the section directly and go back to where they came from.
  */
 function useOpenSection() {
   const params = useLocalSearchParams<{ s?: string; highlight?: string }>();
-  const navigation = useNavigation();
-  const [section, setSection] = React.useState<SectionId | null>(() => asSection(params.s) ?? (params.highlight === "demo" ? "data" : null));
-  const openedHere = React.useRef(false);
-  React.useEffect(() => {
-    const s = asSection(params.s);
-    if (s) {
-      setSection(s);
-      openedHere.current = false;
-    }
-  }, [params.s]);
-  React.useEffect(
-    () =>
-      (navigation as unknown as BeforeRemoveSource).addListener("beforeRemove", (e) => {
-        if (!section || !openedHere.current) return;
-        e.preventDefault();
-        openedHere.current = false;
-        setSection(null);
-      }),
-    [navigation, section],
-  );
-  const open = (id: SectionId) => {
-    openedHere.current = true;
-    setSection(id);
-  };
-  const close = () => {
-    openedHere.current = false;
-    setSection(null);
-  };
+  const section = asSection(params.s) ?? (params.highlight === "demo" ? "data" : null);
+  const open = (id: SectionId) => router.push({ pathname: "/settings", params: { s: id } });
+  const close = () => (router.canGoBack() ? router.back() : router.replace("/settings"));
   return { section, open, close };
 }
 

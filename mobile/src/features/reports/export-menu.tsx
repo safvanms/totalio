@@ -18,7 +18,6 @@ export function ExportMenu({
   filename,
   heading,
   period,
-  business,
   label = "Export",
   disabled,
   variant = "outline",
@@ -30,8 +29,6 @@ export function ExportMenu({
   heading?: string;
   /** The period at the top right of the PDF; today's date when left out. */
   period?: string;
-  /** The Business statement PDF look (Income & Expense), like the tax invoice. */
-  business?: boolean;
   label?: string;
   disabled?: boolean;
   variant?: ButtonVariant;
@@ -54,7 +51,7 @@ export function ExportMenu({
       setOpen(false);
       // iOS can't present the share sheet while this sheet is still sliding away.
       await new Promise((r) => setTimeout(r, Platform.OS === "ios" ? 450 : 50));
-      await runExport(format, tables, `${filename}-${stamp}`, { formatMoney: (n) => money(n), currencySymbol: currency.symbol, heading, period, business });
+      await runExport(format, tables, `${filename}-${stamp}`, { formatMoney: (n) => money(n), currencySymbol: currency.symbol, heading, period });
     } catch (e) {
       toast.error(`Export failed: ${errorMessage(e)}`);
     } finally {

@@ -89,7 +89,7 @@ function IncomeExpenseSection() {
     <PageHeader
       title={TITLE}
       description={DESCRIPTION}
-      actions={<ExportMenu getTables={() => incomeExpenseTables(s, period, date)} filename="totalio-income-expense" heading={`${TITLE} – ${period}`} business label="Download" variant="default" disabled={loading || empty} />}
+      actions={<ExportMenu getTables={() => incomeExpenseTables(s, period, date)} filename="totalio-income-expense" heading={TITLE} period={period} label="Download" variant="default" disabled={loading || empty} />}
     >
       <DateRangeFilter state={state} range={range} onChange={setState} />
     </PageHeader>

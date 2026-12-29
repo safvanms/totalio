@@ -123,22 +123,22 @@ export async function exportExcel(tables: ExportTable[], filename: string, curre
   download(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${filename}.xlsx`);
 }
 
-/** How the PDF looks: `period` goes at the top right; `business` is the Income & Expense statement look. */
-export type PdfLook = { period?: string; business?: boolean };
+/** How the PDF looks: `period` goes at the top right of every page. */
+export type PdfLook = { period?: string };
 
 export async function exportPDF(tables: ExportTable[], filename: string, formatMoney: (n: number) => string, heading = "Totalio report", look: PdfLook = {}) {
   const doc = await reportPdf(tables, formatMoney, heading, look);
   doc.save(`${filename}.pdf`);
 }
 
-/** The report PDF: A4 portrait, the Totalio letterhead, each table starting on its own page. */
+/** The report PDF: A4 portrait, the Totalio letterhead on every page, the tables one after another. */
 export async function reportPdf(tables: ExportTable[], formatMoney: (n: number) => string, heading = "Totalio report", look: PdfLook = {}) {
   tables = amountLast(tables);
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   // Always A4 portrait; wide tables get a smaller font instead of a landscape page.
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
-  const { applyPdfTemplate, PDF_BRAND, PDF_CONTENT_TOP, PDF_MARGIN, PDF_TABLE_MARGIN } = await import("./pdf-template");
+  const { applyPdfTemplate, PDF_BRAND, PDF_CONTENT_BOTTOM, PDF_CONTENT_TOP, PDF_MARGIN, PDF_TABLE_MARGIN } = await import("./pdf-template");
   const M = PDF_MARGIN;
   // Built-in PDF fonts can't render some currency glyphs (e.g. ₹); use the ISO-safe fallback.
   const safe = (s: string) => s.replace(/₹/g, "Rs.").replace(/[–—]/g, "-").replace(/−/g, "-").replace(/[^\x00-\xFF]/g, "");
@@ -156,8 +156,9 @@ export async function reportPdf(tables: ExportTable[], formatMoney: (n: number) 
 
   let y = PDF_CONTENT_TOP + 50;
   for (const [ti, t] of tables.entries()) {
-    // Every table after the first starts on a fresh page; a long one flows on to the next pages.
-    if (ti > 0) {
+    // The next table follows on the same page when its heading and a few rows fit; a long one flows on.
+    const pageBottom = doc.internal.pageSize.getHeight() - PDF_CONTENT_BOTTOM;
+    if (ti > 0 && y + 110 > pageBottom) {
       doc.addPage();
       y = PDF_CONTENT_TOP + 8;
     }
@@ -205,7 +206,7 @@ export async function runExport(
   tables = amountLast(tables);
   if (format === "csv") return exportCSV(tables, filename);
   if (format === "xlsx") return exportExcel(tables, filename, opts.currencySymbol);
-  return exportPDF(tables, filename, opts.formatMoney, opts.heading, { period: opts.period, business: opts.business });
+  return exportPDF(tables, filename, opts.formatMoney, opts.heading, { period: opts.period });
 }
 
 export function downloadJSON(data: unknown, filename: string) {

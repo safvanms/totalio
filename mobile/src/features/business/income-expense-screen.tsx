@@ -85,7 +85,7 @@ function IncomeExpenseSection() {
   const header = (
     <PageHeader title={TITLE} description={DESCRIPTION}>
       <DateRangeFilter state={state} range={range} onChange={setState} />
-      <ExportMenu getTables={() => incomeExpenseTables(s, period, date)} filename="totalio-income-expense" heading={`${TITLE} – ${period}`} business label="Download" variant="default" disabled={loading || empty} />
+      <ExportMenu getTables={() => incomeExpenseTables(s, period, date)} filename="totalio-income-expense" heading={TITLE} period={period} label="Download" variant="default" disabled={loading || empty} />
     </PageHeader>
   );
 

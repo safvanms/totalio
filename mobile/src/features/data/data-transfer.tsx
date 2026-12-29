@@ -46,7 +46,7 @@ import { fetchBackup, useDataAction } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { errorMessage } from "~/lib/api";
 import { cn, pluralize } from "~/lib/utils";
-import { pdfPage, readWorkbook, saveAndShare, shareHtmlAsPdf, tablesToHtml, workbookBytes } from "./files";
+import { readWorkbook, reportPdfHtml, saveAndShare, shareHtmlAsPdf, workbookBytes } from "./files";
 
 /* The website's components/data/data-transfer.tsx: export everything / import a Totalio file. */
 
@@ -225,7 +225,7 @@ type ExportFormat = "csv" | "xlsx" | "json" | "pdf";
 
 async function exportBackup(format: ExportFormat, b: Backup, dateFormat: string, money: (n: number) => string) {
   const stamp = new Date().toISOString().slice(0, 10);
-  if (format === "pdf") return shareHtmlAsPdf(pdfPage("Totalio – all data", tablesToHtml(backupTables(b, dateFormat), money)), `totalio-report-${stamp}`, "Export data");
+  if (format === "pdf") return shareHtmlAsPdf(reportPdfHtml(backupTables(b, dateFormat), "Totalio – all data", money), `totalio-report-${stamp}`, "Export data");
   const name = `totalio-data-${stamp}`;
   if (format === "json") return saveAndShare(name, "json", JSON.stringify(b, null, 2), "Export data");
   if (format === "csv") return saveAndShare(name, "csv", backupToCsv(b), "Export data");
@@ -515,7 +515,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   setPdfBusy(true);
                   try {
                     const base = (fileName ?? "import").replace(/\.[^.]+$/, "");
-                    await shareHtmlAsPdf(pdfPage(`Totalio - full data (${fileName ?? "file"})`, tablesToHtml(fullFileTables(result.backup, dateFormat, cutoff), (n) => money(n))), `totalio-full-data-${base}`);
+                    await shareHtmlAsPdf(reportPdfHtml(fullFileTables(result.backup, dateFormat, cutoff), `Totalio - full data (${fileName ?? "file"})`, (n) => money(n)), `totalio-full-data-${base}`);
                   } catch (e) {
                     toast.error(`Couldn't create the PDF: ${errorMessage(e)}`);
                   } finally {

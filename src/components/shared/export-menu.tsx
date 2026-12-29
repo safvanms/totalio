@@ -18,7 +18,6 @@ export function ExportMenu({
   filename,
   heading,
   period,
-  business,
   label = "Export",
   disabled,
   variant = "outline",
@@ -29,8 +28,6 @@ export function ExportMenu({
   heading?: string;
   /** The period at the top right of the PDF; today's date when left out. */
   period?: string;
-  /** The Business statement PDF look (Income & Expense), like the tax invoice. */
-  business?: boolean;
   label?: string;
   disabled?: boolean;
   variant?: ButtonProps["variant"];
@@ -48,7 +45,7 @@ export function ExportMenu({
         return;
       }
       const stamp = new Date().toISOString().slice(0, 10);
-      await runExport(format, tables, `${filename}-${stamp}`, { formatMoney: (n) => money(n), currencySymbol: currency.symbol, heading, period, business });
+      await runExport(format, tables, `${filename}-${stamp}`, { formatMoney: (n) => money(n), currencySymbol: currency.symbol, heading, period });
       toast.success(`Exported ${format.toUpperCase()}`);
     } catch (e) {
       toast.error(`Export failed: ${errorMessage(e)}`);

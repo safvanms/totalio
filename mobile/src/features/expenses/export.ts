@@ -4,7 +4,8 @@ import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 import type { ExportTable } from "@/lib/export";
 import { amountLast } from "@/lib/export-order";
-import { A4, PDF_FOOTER_CSS, PDF_FRAME_CSS, pdfBrand, pdfFramed } from "~/features/data/files";
+import { A4 } from "~/features/data/files";
+import { reportDocument } from "~/features/data/report-pages";
 
 /*
  * The website's src/lib/export.ts for phones: the same report tables become a CSV,
@@ -68,29 +69,9 @@ function workbook(tables: ExportTable[], currencySymbol: string): Uint8Array {
   return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as Uint8Array;
 }
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
+/** The PDF: the report template on every page (see features/data/report-pages.ts). */
 function html(tables: ExportTable[], formatMoney: (n: number) => string, heading: string, period?: string) {
-  const cell = (money: boolean | undefined, v: string | number | null | undefined) => (v === null || v === undefined ? "" : money && typeof v === "number" ? formatMoney(v) : String(v));
-  const body = tables
-    .map(
-      (t) => `<section class="pdf-table"><h2>${esc(t.title)}</h2>${t.subtitle ? `<p class="sub">${esc(t.subtitle)}</p>` : ""}
-<table><thead><tr>${t.columns.map((c) => `<th class="${c.money || c.numeric ? "r" : ""}">${esc(c.header)}</th>`).join("")}</tr></thead>
-<tbody>${t.rows.map((r) => `<tr>${t.columns.map((c) => `<td class="${c.money || c.numeric ? "r" : ""}">${esc(cell(c.money, r[c.key]))}</td>`).join("")}</tr>`).join("")}</tbody>
-${t.footer ? `<tfoot><tr>${t.columns.map((c) => `<td class="${c.money || c.numeric ? "r" : ""}">${esc(cell(c.money, t.footer![c.key]))}</td>`).join("")}</tr></tfoot>` : ""}</table></section>`,
-    )
-    .join("");
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-body{font-family:-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#111118;margin:0;font-size:11px}
-h1{font-size:18px;margin:0}.gen{color:#6e6e78;font-size:9px;margin:4px 0 20px}
-h2{font-size:13px;margin:18px 0 2px}.sub{color:#6e6e78;font-size:9px;margin:0 0 6px}
-table{width:100%;border-collapse:collapse}th{background:#7c32f9;color:#fff;text-align:left;padding:5px}
-td{padding:5px;border-bottom:1px solid #eee}tbody tr:nth-child(even){background:#f7f7fb}.r{text-align:right}
-tfoot td{background:#f3ecfe;font-weight:bold}
-@page{margin:28px 28px 18px}
-${PDF_FOOTER_CSS}
-${PDF_FRAME_CSS}
-</style></head><body>${pdfFramed(`<h1>${esc(heading)}</h1><p class="gen">Generated ${esc(new Date().toLocaleString())} · Totalio</p>${body}`, false, pdfBrand(period))}</body></html>`;
+  return reportDocument(tables, { heading, period, money: formatMoney });
 }
 
 const MIME = {
