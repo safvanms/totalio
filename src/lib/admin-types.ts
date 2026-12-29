@@ -115,6 +115,10 @@ export interface AdminTotals {
   newLast7: number;
   expenses: number;
   subscribed: number;
+  /** Subscribed on the General plan */
+  general: number;
+  /** Subscribed on the Business plan */
+  business: number;
   limit: number;
   expired: number;
   free: number;
@@ -138,6 +142,8 @@ export type AdminFilter =
   | "active"
   | "inactive"
   | "subscribed"
+  | "general"
+  | "business"
   | "limit"
   | "expired"
   | "free"

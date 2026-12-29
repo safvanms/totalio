@@ -87,7 +87,7 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
                 { label: "Spent", value: position.spent, icon: ArrowUpRight },
                 { label: "Saved", value: position.saved, icon: PiggyBank },
               ].map((r) => (
-                <View key={r.label} className="min-w-0 flex-1 rounded-2xl border border-white/20 bg-white/[0.12] px-2.5 py-2">
+                <View key={r.label} className="min-w-0 flex-1 rounded-2xl border border-white/15 bg-white/10 px-2.5 py-2">
                   <View className="flex-row items-center gap-1">
                     <Icon as={r.icon} size={12} color="rgba(255,255,255,0.75)" />
                     <Text numberOfLines={1} className="text-[11px] font-medium text-white/75">
@@ -105,9 +105,9 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
         {/* "% left" on the left, Details at the end of the same line */}
         <View className="mt-2.5 flex-row items-center justify-between gap-3 pt-1">
           {leftShare !== null && !loading ? (
-            <View className="min-w-0 flex-1 flex-row items-center gap-1">
-              <Icon as={position.state === "active" && position.overspent > 0 ? ArrowDown : ArrowUp} size={14} color={toneColor} />
-              <Text numberOfLines={1} className="text-[14px] font-medium" style={{ color: toneColor }}>
+            <View className="min-w-0 flex-row items-center gap-1 rounded-full bg-black/10 px-2.5 py-1">
+              <Icon as={position.state === "active" && position.overspent > 0 ? ArrowDown : ArrowUp} size={13} color={toneColor} />
+              <Text numberOfLines={1} className="text-[13px] font-semibold" style={{ color: toneColor }}>
                 {position.state === "active" && position.overspent > 0 ? `${money(position.overspent)} overspent` : `${leftShare}% left`}
               </Text>
             </View>

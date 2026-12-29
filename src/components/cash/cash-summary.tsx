@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, Banknote, CalendarClock, Plus, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, Banknote, CalendarClock, ChevronRight, PiggyBank, Plus, Wallet } from "lucide-react";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { CountUp } from "@/components/shared/count-up";
 import { useCash, useExpensePoints, useSavings } from "@/hooks/use-data";
@@ -126,6 +126,30 @@ function Sparkline({
   );
 }
 
+/**
+ * The purple balance card's surface, the same as the app's (mobile HeroGradient): the brand
+ * gradient, one soft light in the top-right corner and a hairline inner border. No blur
+ * (Safari paints boxes behind text under one) and no extra colours.
+ */
+const HERO_CARD =
+  "relative isolate overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#4338ca_0%,#6d3df2_55%,#8b5cf6_100%)] text-white shadow-[0_18px_36px_-18px_rgba(76,29,149,0.65)] ring-1 ring-inset ring-white/15 sm:rounded-3xl";
+
+function HeroGlow() {
+  return <div aria-hidden className="pointer-events-none absolute -right-24 -top-28 -z-10 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.22),rgba(255,255,255,0.06)_60%,transparent)]" />;
+}
+
+/** "Details ›": a small frosted pill, so it reads as tappable. */
+function DetailsPill() {
+  return (
+    <Link
+      href="/cash"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-white/15 py-1 pl-3 pr-2 text-xs font-semibold text-white ring-1 ring-inset ring-white/20 transition-colors hover:bg-white/25"
+    >
+      Details <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+    </Link>
+  );
+}
+
 /** The dashboard's balance card before any money is added: a ₹0, one line of help and an Add money button. */
 function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: string | null; className?: string }) {
   const { money } = useFormat();
@@ -133,12 +157,12 @@ function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: st
   return (
     <div
       className={cn(
-        "relative isolate flex flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 px-4 py-3.5 text-white shadow-lg shadow-violet-600/25 xs:px-5 xs:py-4 sm:rounded-3xl sm:px-6 sm:py-5",
+        HERO_CARD,
+        "flex flex-col px-4 py-3.5 xs:px-5 xs:py-4 sm:px-6 sm:py-5",
         className,
       )}
     >
-      <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 -z-10 h-56 w-56 rounded-full bg-white/15 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-24 -left-10 -z-10 h-48 w-48 rounded-full bg-indigo-400/30 blur-3xl" />
+      <HeroGlow />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-[13px] font-medium text-white/85 sm:text-sm">
@@ -147,7 +171,7 @@ function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: st
           </p>
           <p className="mt-2 text-[26px] font-bold leading-none tracking-tight text-white/90 xs:text-[30px] sm:text-[34px]">{money(0)}</p>
         </div>
-        <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20 backdrop-blur-sm sm:h-12 sm:w-12">
+        <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-inset ring-white/20 sm:h-12 sm:w-12">
           <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />
         </span>
       </div>
@@ -164,9 +188,7 @@ function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: st
         >
           <Plus className="h-4 w-4" /> Add money
         </button>
-        <Link href="/cash" className="shrink-0 text-xs font-semibold text-white/85 hover:text-white hover:underline">
-          Details
-        </Link>
+        <DetailsPill />
       </div>
     </div>
   );
@@ -224,15 +246,12 @@ export function CashInHandCard({
     return (
       <div
         className={cn(
-          "relative isolate flex flex-col gap-2 overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-700 via-violet-600 to-violet-500 px-4 py-3.5 text-white shadow-lg shadow-violet-600/25 xs:px-5 xs:py-4 sm:rounded-3xl sm:px-6 sm:py-5",
+          HERO_CARD,
+          "flex flex-col gap-2 px-4 py-3.5 xs:px-5 xs:py-4 sm:px-6 sm:py-5",
           className,
         )}
       >
-        {/* Soft highlight in the top-right corner */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-16 -top-20 -z-10 h-56 w-56 rounded-full bg-white/15 blur-3xl"
-        />
+        <HeroGlow />
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-[13px] font-medium text-white/85 sm:text-sm">
@@ -276,13 +295,16 @@ export function CashInHandCard({
             </div>
             <dl className="mt-2.5 grid grid-cols-3 gap-2 text-white">
               {[
-                { label: "Added", value: position.added },
-                { label: "Spent", value: position.spent },
-                { label: "Saved", value: position.saved },
+                { label: "Added", value: position.added, icon: ArrowDownLeft },
+                { label: "Spent", value: position.spent, icon: ArrowUpRight },
+                { label: "Saved", value: position.saved, icon: PiggyBank },
               ].map((r) => (
-                <div key={r.label} className="min-w-0 rounded-2xl bg-white/15 px-3 py-2 shadow-[0_4px_10px_-3px_rgba(30,10,80,0.35)] ring-1 ring-white/15 backdrop-blur-sm">
-                  <dt className="text-[10px] font-medium uppercase tracking-wide text-white/65">{r.label}</dt>
-                  <dd className="tabular truncate text-[13px] font-semibold sm:text-sm">{money(r.value || 0)}</dd>
+                <div key={r.label} className="min-w-0 rounded-xl bg-white/10 px-2.5 py-2 ring-1 ring-inset ring-white/15 sm:rounded-2xl sm:px-3">
+                  <dt className="flex items-center gap-1 text-[11px] font-medium text-white/75">
+                    <r.icon className="h-3 w-3 shrink-0" aria-hidden />
+                    {r.label}
+                  </dt>
+                  <dd className="tabular mt-0.5 truncate text-[13px] font-semibold xs:text-sm sm:text-[15px]">{money(r.value || 0)}</dd>
                 </div>
               ))}
             </dl>
@@ -292,7 +314,7 @@ export function CashInHandCard({
         <div className="mt-auto flex items-center justify-between gap-3 pt-2.5">
           {leftShare !== null && !loading ? (
             <p
-              className="flex min-w-0 items-center gap-1 truncate text-[13px] font-medium sm:text-sm"
+              className="flex min-w-0 items-center gap-1 truncate rounded-full bg-black/10 px-2.5 py-1 text-xs font-semibold sm:text-[13px]"
               style={{ color: toneColor }}
             >
               {position.state === "active" && position.overspent > 0 ? (
@@ -308,12 +330,7 @@ export function CashInHandCard({
           ) : (
             <span />
           )}
-          <Link
-            href="/cash"
-            className="shrink-0 text-xs font-semibold text-white hover:underline"
-          >
-            Details
-          </Link>
+          <DetailsPill />
         </div>
       </div>
     );

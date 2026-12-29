@@ -491,7 +491,7 @@ export function AppShell({ children, notices = [] }: { children: React.ReactNode
         <DemoBanner />
         <PlanBanner />
         <NoticeBanners notices={notices} />
-        <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+        <header className="sticky top-0 z-20 border-b bg-background/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-background/90">
           <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-2 px-4 sm:gap-3 sm:px-6 md:h-16 lg:px-8">
             <div className="md:hidden">
               <Brand />

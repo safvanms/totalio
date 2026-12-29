@@ -200,6 +200,8 @@ export async function filterUsers(query: unknown) {
   const dormant = (r: AdminUserRow) => !sleeping(r) && (!r.lastActiveAt || Date.parse(r.lastActiveAt) < since30);
   const frequent = (r: AdminUserRow) => r.activeDays14 >= FREQUENT_DAYS;
   const isNew = (r: AdminUserRow) => Date.parse(r.createdAt) >= since7;
+  const onBusiness = (r: AdminUserRow) => r.planState === "subscribed" && r.business;
+  const onGeneral = (r: AdminUserRow) => r.planState === "subscribed" && !r.business;
   const totals = {
     users: rows.length,
     suspended: rows.filter((r) => r.suspended).length,
@@ -209,6 +211,8 @@ export async function filterUsers(query: unknown) {
     newLast7: rows.filter(isNew).length,
     expenses: rows.reduce((n, r) => n + r.expenseCount, 0),
     subscribed: rows.filter((r) => r.planState === "subscribed").length,
+    general: rows.filter(onGeneral).length,
+    business: rows.filter(onBusiness).length,
     limit: rows.filter((r) => r.planState === "limit").length,
     expired: rows.filter((r) => r.planState === "expired").length,
     free: rows.filter((r) => r.planState === "free").length,
@@ -241,6 +245,10 @@ export async function filterUsers(query: unknown) {
       case "expired":
       case "free":
         return r.planState === filter;
+      case "general":
+        return onGeneral(r);
+      case "business":
+        return onBusiness(r);
       case "frequent":
         return frequent(r);
       case "sleeping":

@@ -292,7 +292,7 @@ export type Backup = z.infer<typeof backupSchema>;
 export const adminListQuerySchema = z.object({
   q: z.string().trim().max(120).optional().default(""),
   filter: z
-    .enum(["all", "suspended", "locked", "active", "inactive", "subscribed", "limit", "expired", "free", "frequent", "sleeping", "dormant", "new"])
+    .enum(["all", "suspended", "locked", "active", "inactive", "subscribed", "general", "business", "limit", "expired", "free", "frequent", "sleeping", "dormant", "new"])
     .optional()
     .default("all"),
   sort: z.enum(["newest", "oldest", "name", "lastLogin", "expenses"]).optional().default("newest"),

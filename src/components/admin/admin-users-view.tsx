@@ -54,6 +54,8 @@ import { BusinessBadge } from "@/components/billing/business-badge";
 const FILTERS: { value: AdminFilter; label: string; hint?: string }[] = [
   { value: "all", label: "All users" },
   { value: "subscribed", label: "Subscribed", hint: "Paid plan active right now" },
+  { value: "general", label: "General plan", hint: "Subscribed on the General plan" },
+  { value: "business", label: "Business plan", hint: "Subscribed on the Business plan" },
   { value: "limit", label: "Limit reached, not subscribed", hint: "Free plan used up and never paid" },
   { value: "expired", label: "Plan expired", hint: "Paid before; the year has run out" },
   { value: "free", label: "On free plan", hint: "Still within the free days or entries" },
@@ -74,16 +76,18 @@ const PLAN_BADGE: Record<AdminUserRow["planState"], { label: string; variant: "s
   free: { label: "Free", variant: "secondary" },
 };
 
-/** A summary card that, when clicked, shows the matching users in the list below. */
-/** Crown beside the name of anyone on an active Business plan. */
-function BusinessCrown({ user }: { user: AdminUserRow }) {
-  if (!(user.planState === "subscribed" && user.business)) return null;
+/** Crown beside the name of anyone on an active paid plan: gold for Business, grey for General. */
+function PlanCrown({ user }: { user: AdminUserRow }) {
+  if (user.planState !== "subscribed") return null;
+  const label = user.business ? "Business plan" : "General plan";
   return (
-    <span title="Business plan" className="inline-flex shrink-0">
-      <Crown className="h-4 w-4 fill-amber-400 text-amber-500" aria-label="Business plan" />
+    <span title={label} className="inline-flex shrink-0">
+      <Crown className={cn("h-4 w-4", user.business ? "fill-amber-400 text-amber-500" : "fill-slate-300 text-slate-400 dark:fill-slate-400 dark:text-slate-300")} aria-label={label} />
     </span>
   );
 }
+
+/** A summary card that, when clicked, shows the matching users in the list below. */
 
 function SegmentCard({
   label,
@@ -178,8 +182,10 @@ export function AdminUsersView() {
 
       {/* Plans */}
       <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Plans</h2>
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
         <SegmentCard label="Subscribed" value={t?.subscribed.toLocaleString() ?? "—"} sub={t ? pct(t.subscribed) : undefined} icon={BadgeCheck} tone="bg-success/10 text-success" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
+        <SegmentCard label="General plan" value={t?.general.toLocaleString() ?? "—"} sub="Subscribed on General" icon={Crown} tone="bg-slate-500/10 text-slate-500 dark:text-slate-300" active={query.filter === "general"} loading={isLoading} onClick={() => show("general")} />
+        <SegmentCard label="Business plan" value={t?.business.toLocaleString() ?? "—"} sub="Subscribed on Business" icon={Crown} tone="bg-amber-500/10 text-amber-500 dark:text-amber-400" active={query.filter === "business"} loading={isLoading} onClick={() => show("business")} />
         <SegmentCard label="Limit reached, not subscribed" value={t?.limit.toLocaleString() ?? "—"} sub="Free plan used up, never paid" icon={Hourglass} tone="bg-amber-500/10 text-amber-600 dark:text-amber-400" active={query.filter === "limit"} loading={isLoading} onClick={() => show("limit")} />
         <SegmentCard label="Plan expired" value={t?.expired.toLocaleString() ?? "—"} sub="Paid before, not renewed" icon={CalendarX} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "expired"} loading={isLoading} onClick={() => show("expired")} />
         <SegmentCard label="On free plan" value={t?.free.toLocaleString() ?? "—"} sub="Still within free limits" icon={Sparkles} tone="bg-sky-500/10 text-sky-600 dark:text-sky-400" active={query.filter === "free"} loading={isLoading} onClick={() => show("free")} />
@@ -286,7 +292,7 @@ export function AdminUsersView() {
                                 {u.name}
                                 <LinkPendingOverlay label="Opening…" />
                               </Link>
-                              <BusinessCrown user={u} />
+                              <PlanCrown user={u} />
                               <UserBadges user={u} />
                             </div>
                             <p className="truncate text-xs text-muted-foreground" title={u.email}>
@@ -330,7 +336,7 @@ export function AdminUsersView() {
                           {u.name}
                           <LinkPendingOverlay label="Opening…" />
                         </Link>
-                        <BusinessCrown user={u} />
+                        <PlanCrown user={u} />
                       </div>
                       <p className="truncate text-xs text-muted-foreground">{u.email}</p>
                       <span className="mt-1.5 flex flex-wrap items-center gap-1">

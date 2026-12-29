@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { DateRange as DayRange } from "react-day-picker";
 import { Activity, AlertTriangle, CalendarClock, CalendarRange, IndianRupee, LogIn, LogOut, MonitorSmartphone, Users, UserPlus, Crown } from "lucide-react";
 import { Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
@@ -173,21 +173,21 @@ export function AdminInsightsView() {
 
               <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-4">
                 <ChartCard title="Devices" sub="People who signed in, by device type">
-                  <BarList items={d.devices.map((x) => ({ label: x.kind, value: x.users }))} unit="people" empty="No sign-ins in this range" />
+                  <Donut items={colored(d.devices.map((x) => ({ label: x.kind, value: x.users })), DEVICE_COLORS)} unit="people" empty="No sign-ins in this range" />
                 </ChartCard>
                 <ChartCard title="Devices per person" sub="How many different devices each person used">
-                  <BarList items={d.deviceCounts.map((x) => ({
+                  <Columns items={d.deviceCounts.map((x) => ({
                     label: x.devices === "1" ? "1 device" : `${x.devices} devices`,
                     value: x.users,
                     // 3 devices: worth a look (yellow); 4 or more: unusual (red).
-                    color: x.devices === "3" ? "var(--s4)" : x.devices === "4+" ? "var(--crit)" : undefined,
+                    color: x.devices === "3" ? "var(--s4)" : x.devices === "4+" ? "var(--crit)" : "var(--s1)",
                   }))} unit="people" empty="No sign-ins in this range" />
                 </ChartCard>
                 <ChartCard title="Browsers" sub="People, by browser">
-                  <BarList items={d.browsers.map((x) => ({ label: x.name, value: x.users }))} unit="people" empty="No sign-ins in this range" />
+                  <SplitBar items={colored(d.browsers.map((x) => ({ label: x.name, value: x.users })), BROWSER_COLORS)} unit="people" empty="No sign-ins in this range" />
                 </ChartCard>
                 <ChartCard title="Operating systems" sub="People, by system">
-                  <BarList items={d.systems.map((x) => ({ label: x.name, value: x.users }))} unit="people" empty="No sign-ins in this range" />
+                  <Tiles items={colored(d.systems.map((x) => ({ label: x.name, value: x.users })), SYSTEM_COLORS)} unit="people" empty="No sign-ins in this range" />
                 </ChartCard>
               </div>
 
@@ -196,7 +196,7 @@ export function AdminInsightsView() {
                   <BarList items={d.methods.map((x) => ({ label: x.method, value: x.count }))} unit="sessions" empty="No sign-ins in this range" />
                 </ChartCard>
                 <ChartCard title="Plans right now" sub="Every account (demo excluded)">
-                  <BarList items={d.plans.map((x) => ({ label: x.plan, value: x.users, color: x.plan === "Business" ? "var(--s6)" : undefined }))} unit="people" empty="No users yet" />
+                  <Donut items={colored(d.plans.map((x) => ({ label: x.plan, value: x.users })), PLAN_COLORS)} unit="people" empty="No users yet" />
                 </ChartCard>
                 <ChartCard title="Revenue by month" sub="Razorpay payments, last 12 months (admin-granted access not counted)">
                   <RevenueBars data={d.revenueByMonth} />
@@ -355,6 +355,188 @@ function BarList({ items, unit, empty }: { items: { label: string; value: number
         </li>
       ))}
     </ul>
+  );
+}
+
+/* Part-of-a-whole charts -------------------------------------------------------
+ * Each entity keeps its own colour (never by rank), in the validated slot order; anything
+ * not named takes the next free slot, and "Other" is always neutral grey. Every chart prints
+ * its labels and numbers, so colour is never the only way to read it.
+ */
+type Part = { label: string; value: number; color: string };
+
+const DEVICE_COLORS: Record<string, string> = { Phone: "var(--s1)", Computer: "var(--s2)", Tablet: "var(--s3)" };
+const BROWSER_COLORS: Record<string, string> = { Chrome: "var(--s1)", Safari: "var(--s2)", "Samsung Internet": "var(--s3)", Firefox: "var(--s4)", Edge: "var(--s5)" };
+const SYSTEM_COLORS: Record<string, string> = { Android: "var(--s3)", iOS: "var(--s1)", Windows: "var(--s2)", macOS: "var(--s5)", Linux: "var(--s4)", ChromeOS: "var(--s6)" };
+const PLAN_COLORS: Record<string, string> = { Free: "var(--s1)", General: "var(--s4)", Business: "var(--s6)", Ended: "var(--s2)" };
+
+function colored(items: { label: string; value: number }[], fixed: Record<string, string>): Part[] {
+  const used = new Set(Object.values(fixed));
+  const spare = SLOTS.filter((c) => !used.has(c));
+  let next = 0;
+  return items.map((i) => ({
+    ...i,
+    color: i.label === "Other" ? "var(--other)" : (fixed[i.label] ?? spare[next++] ?? "var(--other)"),
+  }));
+}
+
+const share = (v: number, total: number) => (total ? Math.round((v / total) * 100) : 0);
+const Empty = ({ text }: { text: string }) => <p className="py-8 text-center text-sm text-muted-foreground">{text}</p>;
+
+/** A list of the parts: colour dot, name, number and share (the chart's legend and labels). */
+function PartList({ items, total, active, onHover }: { items: Part[]; total: number; active?: number | null; onHover?: (i: number | null) => void }) {
+  return (
+    <ul className="min-w-0 flex-1 space-y-1.5">
+      {items.map((p, i) => (
+        <li
+          key={p.label}
+          onMouseEnter={() => onHover?.(i)}
+          onMouseLeave={() => onHover?.(null)}
+          className={cn("flex items-center gap-2 rounded-md px-1.5 py-0.5 text-xs transition-colors", active === i && "bg-muted")}
+        >
+          <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
+          <span className="min-w-0 flex-1 truncate font-medium">{p.label}</span>
+          <span className="tabular shrink-0 text-muted-foreground">
+            <span className="font-semibold text-foreground">{nf.format(p.value)}</span> · {share(p.value, total)}%
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Ring chart: the total in the middle, or the part under the pointer. */
+function Donut({ items, unit, empty }: { items: Part[]; unit: string; empty: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const parts = items.filter((p) => p.value > 0);
+  const total = parts.reduce((n, p) => n + p.value, 0);
+  if (!total) return <Empty text={empty} />;
+  const size = 128, stroke = 16, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const gap = parts.length > 1 ? 2.5 : 0; // the surface shows between parts
+  let offset = 0;
+  const shown = hover !== null ? parts[hover] : null;
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <div className="relative mx-auto shrink-0" style={{ width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" role="img" aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}>
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(var(--muted))" strokeWidth={stroke} />
+          {parts.map((p, i) => {
+            const len = (p.value / total) * c;
+            const dash = Math.max(0.5, len - gap);
+            const el = (
+              <circle
+                key={p.label}
+                cx={size / 2}
+                cy={size / 2}
+                r={r}
+                fill="none"
+                stroke={p.color}
+                strokeWidth={hover === i ? stroke + 4 : stroke}
+                strokeDasharray={`${dash} ${c - dash}`}
+                strokeDashoffset={-offset}
+                onMouseEnter={() => setHover(i)}
+                onMouseLeave={() => setHover(null)}
+                className="cursor-default transition-[stroke-width] duration-150"
+              >
+                <title>{`${p.label}: ${nf.format(p.value)} ${unit} (${share(p.value, total)}%)`}</title>
+              </circle>
+            );
+            offset += len;
+            return el;
+          })}
+        </svg>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="tabular text-xl font-semibold leading-none">{nf.format(shown ? shown.value : total)}</span>
+          <span className="mt-1 max-w-[5.5rem] truncate text-[11px] text-muted-foreground">{shown ? `${shown.label} · ${share(shown.value, total)}%` : unit}</span>
+        </div>
+      </div>
+      <PartList items={parts} total={total} active={hover} onHover={setHover} />
+    </div>
+  );
+}
+
+/** One bar split into the parts, with the list under it. */
+function SplitBar({ items, unit, empty }: { items: Part[]; unit: string; empty: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const parts = items.filter((p) => p.value > 0);
+  const total = parts.reduce((n, p) => n + p.value, 0);
+  if (!total) return <Empty text={empty} />;
+  return (
+    <div>
+      <div className="flex h-3.5 gap-[2px] overflow-hidden rounded-full">
+        {parts.map((p, i) => (
+          <div
+            key={p.label}
+            title={`${p.label}: ${nf.format(p.value)} ${unit} (${share(p.value, total)}%)`}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+            className={cn("h-full min-w-[4px] transition-opacity", hover !== null && hover !== i && "opacity-40")}
+            style={{ width: `${(p.value / total) * 100}%`, backgroundColor: p.color }}
+          />
+        ))}
+      </div>
+      <div className="mt-3.5 flex">
+        <PartList items={parts} total={total} active={hover} onHover={setHover} />
+      </div>
+    </div>
+  );
+}
+
+/** Small number tiles, one per part. */
+function Tiles({ items, unit, empty }: { items: Part[]; unit: string; empty: string }) {
+  const total = items.reduce((n, p) => n + p.value, 0);
+  if (!total) return <Empty text={empty} />;
+  return (
+    <ul className="grid grid-cols-2 gap-2">
+      {items.map((p) => (
+        <li key={p.label} title={`${p.label}: ${nf.format(p.value)} ${unit} (${share(p.value, total)}%)`} className="min-w-0 rounded-lg bg-muted/60 px-2.5 py-2">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+            <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
+            <span className="truncate">{p.label}</span>
+          </div>
+          <div className="mt-1 flex items-baseline gap-1.5">
+            <span className="tabular text-lg font-semibold leading-none">{nf.format(p.value)}</span>
+            <span className="tabular text-[11px] text-muted-foreground">{share(p.value, total)}%</span>
+          </div>
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-background/80">
+            <div className="h-full rounded-full" style={{ width: `${Math.max(3, share(p.value, total))}%`, backgroundColor: p.color }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Upright bars for a few ordered groups (1, 2, 3, 4+), the number printed on each. */
+function Columns({ items, unit, empty }: { items: Part[]; unit: string; empty: string }) {
+  const total = items.reduce((n, p) => n + p.value, 0);
+  if (!total) return <Empty text={empty} />;
+  return (
+    <div className="h-44">
+      <ResponsiveContainer>
+        <BarChart data={items} margin={{ top: 18, right: 4, left: 4, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+          <XAxis dataKey="label" tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} interval={0} />
+          <YAxis hide allowDecimals={false} />
+          <Tooltip
+            cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }}
+            content={<ChartTooltip valueFormatter={(v) => `${nf.format(v)} ${unit} (${share(v, total)}%)`} />}
+          />
+          <Bar
+            dataKey="value"
+            name="People"
+            radius={[4, 4, 0, 0]}
+            maxBarSize={40}
+            minPointSize={2}
+            label={{ position: "top", fontSize: 11, fill: "hsl(var(--foreground))", formatter: (v: unknown) => nf.format(Number(v)) }}
+          >
+            {items.map((p) => (
+              <Cell key={p.label} fill={p.color} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
