@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, ApiRequestError, setApiToken } from "~/lib/api";
+import { api, ApiRequestError, getApiToken, setApiToken } from "~/lib/api";
 import { kv, KEYS, secure } from "~/lib/storage";
 import { useWelcome } from "./welcome-store";
 
@@ -40,6 +40,17 @@ const statusOf = (u: CurrentUser | null): AuthStatus => (!u ? "signedOut" : u.em
 const signOutHooks: (() => Promise<void> | void)[] = [];
 export const onSignOut = (fn: () => Promise<void> | void) => signOutHooks.push(fn);
 
+/**
+ * Hooks that wipe everything held for an account (query cache, encryption state, offline
+ * queue). Run when a new session starts, so the account signing in never sees anything left
+ * from the one before, whatever path led here (sign-out, demo, a deleted account).
+ */
+const sessionResetHooks: (() => Promise<void> | void)[] = [];
+export const onSessionReset = (fn: () => Promise<void> | void) => sessionResetHooks.push(fn);
+const resetSession = async () => {
+  for (const fn of sessionResetHooks) await Promise.resolve(fn()).catch(() => {});
+};
+
 export const useAuth = create<AuthState>()((set, get) => ({
   status: "loading",
   user: null,
@@ -60,8 +71,11 @@ export const useAuth = create<AuthState>()((set, get) => ({
   signInWithToken: async (token) => {
     // The animated logo until the first data is in (components/layout/welcome-loader.tsx).
     useWelcome.getState().arm();
-    await secure.set(KEYS.token, token);
+    // The new token first: answers still on their way for the previous session are now dropped (lib/api).
     setApiToken(token);
+    await secure.set(KEYS.token, token);
+    kv.remove(KEYS.user);
+    await resetSession();
     return get().refresh();
   },
 
@@ -87,11 +101,17 @@ export const useAuth = create<AuthState>()((set, get) => ({
   },
 
   signOut: async (opts = {}) => {
-    for (const fn of signOutHooks) await Promise.resolve(fn()).catch(() => {});
-    if (!opts.local) await api("/api/auth/logout", { method: "POST", quiet401: true }).catch(() => {});
-    await secure.remove(KEYS.token).catch(() => {});
-    await secure.remove(KEYS.ownToken).catch(() => {});
+    // Cut the session off first: from here no request goes out with it, and answers still on
+    // their way are dropped, so nothing can refill the cache while the hooks below clear it.
+    // (Clearing first let open screens refetch the old account's data, which the next account
+    // signed in on this phone then saw, encryption state included.)
+    const old = getApiToken();
+    await secure.remove(KEYS.token).catch(() => {}); // before setApiToken(null): background sync reloads the token from here
     setApiToken(null);
+    for (const fn of signOutHooks) await Promise.resolve(fn()).catch(() => {});
+    if (!opts.local && old) await api("/api/auth/logout", { method: "POST", quiet401: true, headers: { Authorization: `Bearer ${old}` } }).catch(() => {});
+    await secure.remove(KEYS.ownToken).catch(() => {});
+    await resetSession();
     kv.clearExcept([KEYS.prefs, KEYS.pushToken]);
     set({ status: "signedOut", user: null });
   },

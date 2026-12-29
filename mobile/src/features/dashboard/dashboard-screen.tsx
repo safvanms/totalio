@@ -211,7 +211,8 @@ export function DashboardScreen() {
             const formula = s.category.formula?.length ? formulaToString(s.category.formula, (id) => byId.get(id)?.name ?? "?", { pretty: true }) : "No formula yet";
             return (
               <Pressable key={s.category.id} className="min-w-0 flex-1" onPress={() => router.push(`/categories/${s.category.id}`)} accessibilityRole="button">
-                <Card className="h-full min-w-0 p-3.5">
+                {/* flex-1, not h-full: a % height in an auto-height row blew the card up on iOS. */}
+                <Card className="min-w-0 flex-1 p-3.5">
                   <View className="flex-row items-start justify-between gap-2">
                     <Text numberOfLines={1} className="min-w-0 flex-1 text-xs font-medium leading-snug text-muted-foreground">
                       {s.category.name}
@@ -226,7 +227,7 @@ export function DashboardScreen() {
                     ) : (
                       <CountUp value={s.total} format={(n) => money(n)} className="text-xl font-semibold tracking-tight" />
                     )}
-                    <Text numberOfLines={1} className="mt-1 font-mono text-[11px] text-muted-foreground">
+                    <Text numberOfLines={1} className="mt-1 font-mono text-[12px] text-muted-foreground">
                       {formula}
                     </Text>
                   </View>

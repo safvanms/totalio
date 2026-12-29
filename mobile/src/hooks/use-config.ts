@@ -20,6 +20,8 @@ export interface MobileConfig {
 export function useMobileConfig() {
   return useQuery({ queryKey: ["mobile-config"], queryFn: () => api<MobileConfig>("/api/mobile/config"),
     staleTime: 5 * 60_000,
+    // Re-checked whenever the app comes back to the front (one request, shared by every user of the config), so emergency mode on or off shows straight away.
+    refetchOnWindowFocus: "always",
     // Emergency mode: checked every 20 s while on (to come back quickly), every 2 min otherwise (only while the app is open).
     refetchInterval: (q) => (q.state.data?.emergency?.on ? 20_000 : 120_000),
   });

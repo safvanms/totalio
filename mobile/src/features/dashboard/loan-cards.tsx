@@ -53,7 +53,7 @@ export function LoanSummaryCards({ className }: { className?: string }) {
             </View>
             <View className="mt-auto min-w-0 pt-1">
               <CountUp value={c.amount} format={(n) => money(n)} className="text-xl font-semibold tracking-tight" />
-              <Text numberOfLines={1} className="mt-0.5 text-[11px] text-muted-foreground">
+              <Text numberOfLines={1} className="mt-0.5 text-[12px] text-muted-foreground">
                 {c.count ? pluralize(c.count, "open entry", "open entries") : "All settled"}
               </Text>
             </View>

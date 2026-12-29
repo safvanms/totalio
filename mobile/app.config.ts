@@ -44,6 +44,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSSpeechRecognitionUsageDescription: "Totalio turns what you say into expense entries.",
       NSFaceIDUsageDescription: "Totalio uses Face ID to keep your money data locked.",
       ITSAppUsesNonExemptEncryption: false,
+      // The app sets the status bar itself (dark text in light mode, light text in dark mode, via expo-status-bar),
+      // which on iOS only works when it isn't left to each view controller. Without this the time and battery stayed white.
+      UIViewControllerBasedStatusBarAppearance: false,
     },
     privacyManifests: {
       NSPrivacyAccessedAPITypes: [

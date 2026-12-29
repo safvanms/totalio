@@ -459,13 +459,18 @@ export async function finishNativeOAuth(id: string, input: unknown): Promise<{ u
     throw new NativeOAuthError("oauth_failed");
   }
   if (!claims.sub) throw new NativeOAuthError("oauth_failed");
-  // The nonce ties the token to this sign-in (Apple may carry its SHA-256). Google's native
-  // SDK can't always pass one: then the token must have been issued in the last 10 minutes.
-  if (claims.nonce) {
-    const n = String(claims.nonce);
-    if (!sameString(n, row.nonce) && !sameString(n, createHash("sha256").update(row.nonce).digest("hex"))) throw new NativeOAuthError("oauth_failed");
-  } else if (p.id === "apple" || !claims.iat || Date.now() / 1000 - claims.iat > STATE_MINUTES * 60) {
-    throw new NativeOAuthError("oauth_failed");
+  // The nonce ties the token to this sign-in (Apple may carry its SHA-256). Apple always gets ours.
+  // Google's native SDKs can't be given one: Android sends none, and the iOS SDK (GoogleSignIn 7+)
+  // puts in a random nonce of its own. A Google token without OUR nonce must then have been issued
+  // in the last 10 minutes (on top of the signature, issuer, audience and expiry checks above).
+  const n = claims.nonce ? String(claims.nonce) : "";
+  const oursNonce = !!n && (sameString(n, row.nonce) || sameString(n, createHash("sha256").update(row.nonce).digest("hex")));
+  if (!oursNonce) {
+    const fresh = !!claims.iat && Date.now() / 1000 - claims.iat <= STATE_MINUTES * 60;
+    if (p.id === "apple" || !fresh) {
+      console.error(`Native ${p.id} ID token refused: ${n ? "nonce doesn't match" : "no nonce"}${p.id === "google" ? `, issued ${claims.iat ? Math.round(Date.now() / 1000 - claims.iat) : "?"} s ago` : ""}`);
+      throw new NativeOAuthError("oauth_failed");
+    }
   }
   const profile = toProfile(claims);
   if (!profile.name && name) profile.name = name; // Apple gives the name to the app only, the first time

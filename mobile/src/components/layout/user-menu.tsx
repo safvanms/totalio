@@ -1,8 +1,8 @@
 import * as React from "react";
-import { Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { BookOpen, BookUser, CalendarClock, ChevronRight, Coins, FlaskConical, LogOut, Moon, PiggyBank, Settings, Sigma, Sun, SunMoon, type LucideIcon } from "lucide-react-native";
+import { BookOpen, ChevronRight, FlaskConical, LogOut, Moon, Settings, Sun, SunMoon, type LucideIcon } from "lucide-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "~/lib/utils";
 import { api, errorMessage } from "~/lib/api";
@@ -14,16 +14,19 @@ import { Badge, Icon, Separator, Segmented, Text, toast } from "~/components/ui"
 import { useOutbox } from "~/lib/outbox";
 import { confirm } from "~/components/ui/confirm";
 
-function Item({ icon, label, onPress, className, textClassName }: { icon: LucideIcon; label: string; onPress: () => void; className?: string; textClassName?: string }) {
+function Item({ icon, label, onPress, className, textClassName, loading }: { icon: LucideIcon; label: string; onPress: () => void; className?: string; textClassName?: string; loading?: boolean }) {
   return (
-    <Pressable accessibilityRole="menuitem" onPress={onPress} className={cn("h-11 flex-row items-center gap-3 rounded-lg px-2 active:bg-accent", className)}>
-      <Icon as={icon} size={18} className={cn("text-muted-foreground", textClassName)} />
+    <Pressable accessibilityRole="menuitem" accessibilityState={{ busy: !!loading, disabled: !!loading }} disabled={loading} onPress={onPress} className={cn("h-11 flex-row items-center gap-3 rounded-lg px-2 active:bg-accent", className)}>
+      {loading ? <ActivityIndicator size="small" /> : <Icon as={icon} size={18} className={cn("text-muted-foreground", textClassName)} />}
       <Text className={cn("flex-1 text-[15px]", textClassName)}>{label}</Text>
     </Pressable>
   );
 }
 
-/** The website's account menu (avatar, top right): a dropdown under the avatar with profile, Budgets, Formula Builder, Settings, sign out. */
+/**
+ * The account menu (avatar, top right): profile, Settings, user guide, theme and sign out.
+ * Budgets, EMIs, Savings, Credit Book and the builder live on the More page, so they aren't repeated here.
+ */
 export function UserMenu() {
   const user = useUser();
   const t = useTerms();
@@ -60,10 +63,15 @@ export function UserMenu() {
         onPress={openMenu}
         className="h-10 w-10 items-center justify-center rounded-full border-2 border-background bg-violet-600"
       >
-        <Text className="text-[13px] font-semibold text-white">{initials(user.name, user.email)}</Text>
+        <Text className="text-[14px] font-semibold text-white">{initials(user.name, user.email)}</Text>
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setOpen(false)}>
-        <Pressable accessibilityLabel="Close menu" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} onPress={() => setOpen(false)} />
+      <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => {
+        if (!busy) setOpen(false);
+      }}>
+        <Pressable accessibilityLabel="Close menu" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} onPress={() => {
+            if (!busy) setOpen(false);
+          }}
+        />
         <View
           accessibilityRole="menu"
           className="w-72 rounded-2xl border border-border bg-card p-1.5 shadow-lg"
@@ -98,11 +106,6 @@ export function UserMenu() {
                   }}
                 />
               )}
-              <Item icon={PiggyBank} label="Budgets" onPress={() => go("/budgets")} />
-              <Item icon={CalendarClock} label="EMIs & bills" onPress={() => go("/budgets?section=emis")} />
-              <Item icon={Coins} label="Savings" onPress={() => go("/budgets?section=savings")} />
-              <Item icon={BookUser} label="Credit Book" onPress={() => go("/credit-book")} />
-              <Item icon={Sigma} label={t.builder} onPress={() => go("/formula-builder")} />
               <Item icon={Settings} label="Settings" onPress={() => go("/settings")} />
               {guide?.url ? <Item icon={BookOpen} label="User guide" onPress={() => void WebBrowser.openBrowserAsync(guide.url.startsWith("http") ? guide.url : `${API_URL}${guide.url}`)} /> : null}
             </View>
@@ -120,16 +123,24 @@ export function UserMenu() {
               />
             </View>
             <Separator />
+            {/* The menu stays open with a spinner until signing out is done (then the sign-in screen takes over), rather than vanishing while nothing seems to happen. */}
             <Item
               icon={LogOut}
               label={busy ? "Signing out…" : "Sign out"}
+              loading={busy}
+              textClassName="text-destructive"
               onPress={async () => {
                 const pending = useOutbox.getState().items.length;
                 if (pending && !(await confirm({ title: "Sign out?", message: `${pending} change${pending === 1 ? " hasn't" : "s haven't"} synced yet and will be lost.`, confirmLabel: "Sign out", destructive: true }))) return;
                 setBusy(true);
-                setOpen(false);
-                await signOut();
-                setBusy(false);
+                try {
+                  await signOut();
+                } catch (e) {
+                  toast.error(errorMessage(e));
+                } finally {
+                  setBusy(false);
+                  setOpen(false);
+                }
               }}
             />
           </ScrollView>

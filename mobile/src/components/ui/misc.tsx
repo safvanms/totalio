@@ -90,7 +90,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
             className={cn("flex-1 flex-row items-center justify-center gap-1.5 rounded-md", size === "sm" ? "h-8 px-2" : "h-9 px-3", active ? "bg-card shadow-sm" : "shadow-none")}
           >
             {o.icon ? <Icon as={o.icon} size={14} className={active ? "text-foreground" : "text-muted-foreground"} /> : null}
-            <Text numberOfLines={1} className={cn("text-[13px] font-medium", active ? "text-foreground" : "text-muted-foreground")}>
+            <Text numberOfLines={1} className={cn("text-[14px] font-medium", active ? "text-foreground" : "text-muted-foreground")}>
               {o.label}
             </Text>
           </Pressable>

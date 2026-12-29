@@ -10,12 +10,11 @@ import { Button, Card, CardContent, CardHeader, Dialog, Field, Icon, Input, Text
 import { useZodForm } from "~/hooks/use-form";
 import { useMobileConfig } from "~/hooks/use-config";
 import { api, errorMessage } from "~/lib/api";
-import { GOOGLE_WEB_CLIENT_ID } from "~/lib/config";
 import { useOutbox } from "~/lib/outbox";
 import { cn } from "~/lib/utils";
 import { initials, useAuth, useUser } from "~/stores/auth-store";
 import { PasswordInput } from "~/features/auth/password-input";
-import { appleAvailable, AppleMark, GoogleMark, nativeOAuth, SignInCancelled, type SocialProvider } from "~/features/auth/social";
+import { appleAvailable, AppleMark, GOOGLE_READY, GoogleMark, nativeOAuth, SignInCancelled, type SocialProvider } from "~/features/auth/social";
 import { useTheme } from "~/lib/theme";
 
 /* The website's components/settings/account-section.tsx. */
@@ -207,8 +206,8 @@ function DeleteAccount({ hasPassword }: { hasPassword: boolean }) {
         ) : (
           <Field
             label={
-              <Text className="text-[13px] font-medium">
-                Type <Text className="font-mono text-[13px]">{user.email}</Text> to confirm
+              <Text className="text-[14px] font-medium">
+                Type <Text className="font-mono text-[14px]">{user.email}</Text> to confirm
               </Text>
             }
             error={error ?? undefined}
@@ -243,7 +242,7 @@ function SignInMethodsRow({ methods }: { methods: SignInMethods }) {
   }, []);
   // Connectable here: on sale on the site, set up for the app, and supported by this phone.
   const canConnect = (p: SocialProvider) =>
-    methods.available.includes(p) && (config.data?.providers ?? []).includes(p) && (p === "apple" ? apple : !!GOOGLE_WEB_CLIENT_ID);
+    methods.available.includes(p) && (config.data?.providers ?? []).includes(p) && (p === "apple" ? apple : GOOGLE_READY);
   const providers = (["google", "apple"] as SocialProvider[]).filter((p) => methods.available.includes(p) || methods.linked.some((l) => l.provider === p));
   if (!providers.length) return null;
   const canDisconnect = methods.hasPassword || methods.linked.length > 1;
@@ -290,7 +289,7 @@ function SignInMethodsRow({ methods }: { methods: SignInMethods }) {
                   {linked ? <Icon as={Check} size={14} className="text-success" /> : null}
                 </View>
                 <Text className="text-xs text-muted-foreground">{linked ? (linked.email ?? "Connected") : "Not connected"}</Text>
-                {isRelay(linked?.email) ? <Text className="mt-0.5 text-[11px] text-muted-foreground/80">Hidden by Apple, forwards to your Apple ID email</Text> : null}
+                {isRelay(linked?.email) ? <Text className="mt-0.5 text-[12px] text-muted-foreground/80">Hidden by Apple, forwards to your Apple ID email</Text> : null}
               </View>
               {linked ? (
                 <Button variant="ghost" size="sm" loading={busy === p} disabled={!canDisconnect} icon={busy === p ? undefined : Unlink} onPress={() => disconnect(p)}>
@@ -325,7 +324,7 @@ export function AccountSection() {
           <Text numberOfLines={1} className="text-[15px] font-semibold tracking-tight">
             {user.name}
           </Text>
-          <Text className="text-[13px] text-muted-foreground">{user.email}</Text>
+          <Text className="text-[14px] text-muted-foreground">{user.email}</Text>
         </View>
         {!editing && (
           <Button variant="outline" size="sm" icon={Pencil} accessibilityLabel="Edit your name" onPress={() => setEditing(true)}>

@@ -164,7 +164,7 @@ export function AccountScreen() {
 function Stat({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
     <View className="min-w-0 flex-1 items-center rounded-xl border border-border bg-card px-2 py-2">
-      <Text className="text-[11px] text-muted-foreground">{label}</Text>
+      <Text className="text-[12px] text-muted-foreground">{label}</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit className={cn("mt-0.5 text-sm font-semibold", className)}>
         {value}
       </Text>

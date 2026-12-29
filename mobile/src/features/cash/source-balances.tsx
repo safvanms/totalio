@@ -69,19 +69,19 @@ export function AccountTile({ label, tone, balance, added, moved, spent, actions
         <Icon as={tone.Icon} size={16} className={tone.fg} />
       </View>
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-[13px] font-medium">
+        <Text numberOfLines={1} className="text-[14px] font-medium">
           {label}
         </Text>
         <View className="mt-1 flex-row items-center gap-2">
           <Meter className="h-1 flex-1" pct={Math.max(share > 0 ? 3 : 0, pct)} fillClassName={negative ? "bg-destructive" : share >= 0.85 ? "bg-warning" : tone.bar} />
-          <Text className="text-[10px] text-muted-foreground">{negative ? "Overspent" : `${pct}% spent`}</Text>
+          <Text className="text-[11px] text-muted-foreground">{negative ? "Overspent" : `${pct}% spent`}</Text>
         </View>
       </View>
       <View className="items-end">
         <Text numberOfLines={1} className={cn("text-sm font-semibold tracking-tight", negative && "text-destructive")}>
           {money(balance)}
         </Text>
-        <Text className="mt-0.5 text-[10px] text-muted-foreground">{money(spent)} spent</Text>
+        <Text className="mt-0.5 text-[11px] text-muted-foreground">{money(spent)} spent</Text>
       </View>
       {actions}
     </Card>

@@ -577,7 +577,7 @@ function UnlockForm({ meta, onRecover, onDone }: { meta: NonNullable<VaultStatus
   return (
     <form onSubmit={submit} className="space-y-4">
       <Field label="Encryption passphrase" htmlFor="unlock-pass" error={error ?? undefined}>
-        <SecretInput id="unlock-pass" value={pass} onChange={setPass} autoFocus autoComplete="current-password" />
+        <SecretInput id="unlock-pass" value={pass} onChange={setPass} autoFocus autoComplete="current-password" placeholder="Enter your encryption passphrase" />
       </Field>
       <div className="flex items-start gap-2.5">
         <Checkbox id="remember" checked={remember} onCheckedChange={(v) => setRemember(v === true)} className="mt-0.5" />
@@ -840,7 +840,7 @@ function NewRecoveryKeyDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <form onSubmit={submit}>
             <DialogBody>
               <Field label="Encryption passphrase" htmlFor="rk-pass" error={error ?? undefined}>
-                <SecretInput id="rk-pass" value={pass} onChange={setPass} autoFocus autoComplete="current-password" />
+                <SecretInput id="rk-pass" value={pass} onChange={setPass} autoFocus autoComplete="current-password" placeholder="Enter your encryption passphrase" />
               </Field>
             </DialogBody>
             <DialogFooter>

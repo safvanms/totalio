@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ActivityIndicator, View } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { useAuth } from "~/stores/auth-store";
 import { useLocked, usePlan, useBillingEvents, useVaultStatus } from "~/hooks/use-billing";
@@ -26,7 +27,20 @@ export default function AppLayout() {
   const user = useAuth((s) => s.user);
   const plan = usePlan();
   const locked = useLocked();
-  const vault = useVaultStatus();
+  const vaultQuery = useVaultStatus();
+  const qc = useQueryClient();
+  // Only this account's status counts: one left from another account signed in on this phone
+  // (encrypted or not) would ask the wrong account for a passphrase, or show encrypted data as empty.
+  const foreign = !!vaultQuery.data?.userId && !!user && vaultQuery.data.userId !== user.id;
+  const vault = { data: foreign ? undefined : vaultQuery.data };
+  const refetchedFor = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!foreign || !user) return;
+    const pair = `${user.id}:${vaultQuery.data?.userId}`;
+    if (refetchedFor.current === pair) return;
+    refetchedFor.current = pair;
+    void qc.invalidateQueries({ queryKey: ["vault-status"] });
+  }, [foreign, user?.id, vaultQuery.data?.userId]); // eslint-disable-line react-hooks/exhaustive-deps
   const config = useMobileConfig();
   const vaultUser = useVaultStore((s) => s.userId);
   const vaultKey = useVaultStore((s) => s.key);
@@ -61,7 +75,7 @@ export default function AppLayout() {
       );
     }
     if (!vaultKey) return <VaultUnlockScreen />;
-  } else if (vault.data && !vaultLoaded) {
+  } else if (foreign || (vault.data && !vaultLoaded)) {
     // Plain account: the store learns that in the same render pass.
     return <View className="flex-1 bg-background" />;
   }

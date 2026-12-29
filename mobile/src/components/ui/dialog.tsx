@@ -1,5 +1,5 @@
 import * as React from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, LayoutAnimation, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import { cn } from "~/lib/utils";
@@ -16,6 +16,33 @@ import { Toaster } from "./toast";
  *     …fields…
  *   </Dialog>
  */
+/**
+ * iOS: the keyboard's height while it's up. A sheet pads itself by this much, so the
+ * sheet's own colour runs down behind the keyboard. Padding the outside instead left
+ * a see-through gap above iOS's floating, rounded keyboard.
+ */
+function useIOSKeyboardHeight(active: boolean) {
+  const [height, setHeight] = React.useState(0);
+  React.useEffect(() => {
+    if (!active || Platform.OS !== "ios") return;
+    const animate = (duration: number) => LayoutAnimation.configureNext({ duration: duration || 250, update: { type: LayoutAnimation.Types.keyboard } });
+    const show = Keyboard.addListener("keyboardWillShow", (e) => {
+      animate(e.duration);
+      setHeight(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener("keyboardWillHide", (e) => {
+      animate(e.duration);
+      setHeight(0);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+      setHeight(0);
+    };
+  }, [active]);
+  return height;
+}
+
 export function Dialog({
   open,
   onOpenChange,
@@ -48,19 +75,32 @@ export function Dialog({
   popup?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { height: screenH } = useWindowDimensions();
+  // iOS bottom sheets handle the keyboard themselves (see useIOSKeyboardHeight); Android and centred pop-ups use KeyboardAvoidingView.
+  const sheetIOS = Platform.OS === "ios" && !popup;
+  const keyboard = useIOSKeyboardHeight(open && sheetIOS);
   const close = () => {
     if (dismissable) onOpenChange(false);
   };
   return (
     <Modal visible={open} transparent animationType={popup ? "fade" : "slide"} statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className={cn("flex-1", popup && "items-center justify-center px-4")}>
+      <KeyboardAvoidingView enabled={!sheetIOS} behavior={Platform.OS === "ios" ? "padding" : "height"} className={cn("flex-1", popup && "items-center justify-center px-4")}>
         <Pressable accessibilityLabel="Close" className={cn("bg-slate-950/50", popup ? "absolute inset-0" : "flex-1")} onPress={close} />
         <View
           className={cn(
             "w-full overflow-hidden border border-border bg-card",
             popup ? "max-h-[85%] max-w-md rounded-2xl" : cn("rounded-t-2xl", size === "full" ? "h-[94%]" : size === "lg" ? "max-h-[92%]" : "max-h-[88%]"),
           )}
-          style={{ shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 24, elevation: 24 }}
+          style={{
+            shadowColor: "#000",
+            shadowOpacity: 0.25,
+            shadowRadius: 24,
+            elevation: 24,
+            paddingBottom: keyboard,
+            // The keyboard's padding counts towards the sheet's height: let it grow up to the status bar, so the
+            // fields keep their room instead of being squeezed into a sliver above the keyboard.
+            ...(keyboard > 0 ? { maxHeight: screenH - insets.top - 8 } : null),
+          }}
         >
           {popup ? <View className="h-2" /> : <View className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-muted" />}
           {title || !hideClose ? (
@@ -77,7 +117,11 @@ export function Dialog({
             </View>
           ) : null}
           {scroll ? (
-            <ScrollView keyboardShouldPersistTaps="handled" className="shrink grow-0" contentContainerClassName={cn("gap-4 px-5 py-2", bodyClassName)}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              // A full-height sheet: the body fills it, so the footer sits at the bottom (not halfway up with blank space below).
+              className={size === "full" ? "min-h-0 flex-1" : "shrink grow-0"}
+              contentContainerClassName={cn("gap-4 px-5 py-2", bodyClassName)}>
               {children}
             </ScrollView>
           ) : (
@@ -85,11 +129,11 @@ export function Dialog({
             <View className={cn("px-5 py-2", size === "full" && "min-h-0 flex-1", bodyClassName)}>{children}</View>
           )}
           {footer ? (
-            <View className="flex-row flex-wrap justify-end gap-2 border-t border-border bg-muted/30 px-5 pt-4" style={{ paddingBottom: popup ? 16 : Math.max(16, insets.bottom + 8) }}>
+            <View className="flex-row flex-wrap justify-end gap-2 border-t border-border bg-muted/30 px-5 pt-4" style={{ paddingBottom: popup ? 16 : keyboard > 0 ? 10 : Math.max(16, insets.bottom + 8) }}>
               {footer}
             </View>
           ) : (
-            <View style={{ height: popup ? 16 : Math.max(16, insets.bottom) }} />
+            <View style={{ height: popup ? 16 : keyboard > 0 ? 12 : Math.max(16, insets.bottom) }} />
           )}
         </View>
       </KeyboardAvoidingView>

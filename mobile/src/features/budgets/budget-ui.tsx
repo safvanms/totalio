@@ -31,7 +31,7 @@ export function StatusChip({ status, className }: { status: BudgetStatus; classN
   return (
     <View className={cn("flex-row items-center gap-1 self-start rounded-full px-2 py-0.5", s.chip, className)}>
       <Icon as={s.icon} size={12} className={s.text} />
-      <Text className={cn("text-[11px] font-semibold", s.text)}>{s.label}</Text>
+      <Text className={cn("text-[12px] font-semibold", s.text)}>{s.label}</Text>
     </View>
   );
 }

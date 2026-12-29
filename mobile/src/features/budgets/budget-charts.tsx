@@ -33,7 +33,7 @@ export function LegendRow({ items, className }: { items: { label: string; color:
       {items.map((i) => (
         <View key={i.label} className="flex-row items-center gap-1.5">
           <View className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: i.color }} />
-          <Text className="text-[11px] text-muted-foreground">{i.label}</Text>
+          <Text className="text-[12px] text-muted-foreground">{i.label}</Text>
         </View>
       ))}
     </View>
@@ -345,7 +345,7 @@ export function OverviewChart({ data }: { data: OverviewPoint[] }) {
         }))}
       />
       <LegendRow items={[{ label: "Budgeted", color: OTHER }, { label: "Spent", color: colors.primary }, ...(anyOver ? [{ label: "Overspent", color: colors.destructive }] : [])]} />
-      {data.some((d) => d.estimated) ? <Text className="text-[11px] text-muted-foreground">Faded months are before your budgets started, compared with today's amounts.</Text> : null}
+      {data.some((d) => d.estimated) ? <Text className="text-[12px] text-muted-foreground">Faded months are before your budgets started, compared with today's amounts.</Text> : null}
     </View>
   );
 }

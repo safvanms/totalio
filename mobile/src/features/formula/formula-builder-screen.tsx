@@ -2,7 +2,6 @@ import * as React from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -46,6 +45,7 @@ import {
 } from "@/lib/formula";
 import type { Category } from "@/lib/types";
 import { Badge, Button, Card, Dialog, Field, Icon, Input, Select, Skeleton, Text, toast, type SelectOption } from "~/components/ui";
+import { HeroGradient } from "~/components/shared/hero-gradient";
 import { confirm } from "~/components/ui/confirm";
 import { CategoryIcon, EmptyState, ErrorState } from "~/components/shared/common";
 import { DateRangeFilter } from "~/components/shared/date-range-filter";
@@ -351,7 +351,7 @@ export function FormulaBuilderScreen() {
 
         {/* Live result & checks */}
         <Card className="mb-4 overflow-hidden">
-          <LinearGradient colors={["#4f46e5", "#7c3aed", "#6d28d9"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: 20 }}>
+          <HeroGradient radius={0} contentStyle={{ padding: 20 }}>
             <View className="flex-row items-center gap-1.5">
               <Icon as={Calculator} size={14} className="text-white/70" />
               <Text className="text-xs font-medium uppercase tracking-wide text-white/70">Live result</Text>
@@ -362,9 +362,9 @@ export function FormulaBuilderScreen() {
             <Text adjustsFontSizeToFit numberOfLines={1} className="mt-1 text-3xl font-semibold tracking-tight text-white">
               {resultText}
             </Text>
-            <Text className="mt-3 rounded-lg bg-white/10 px-3 py-2 font-mono text-[13px] text-white">{formulaCodes || "Formula is empty"}</Text>
+            <Text className="mt-3 rounded-lg bg-white/10 px-3 py-2 font-mono text-[14px] text-white">{formulaCodes || "Formula is empty"}</Text>
             {formulaNames ? <Text className="mt-2 text-xs text-white/75">{formulaNames}</Text> : null}
-          </LinearGradient>
+          </HeroGradient>
           <View className="gap-4 p-4">
             <View className="gap-2">
               <View>
@@ -420,7 +420,7 @@ export function FormulaBuilderScreen() {
                       <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                         <View className="h-full rounded-full" style={{ width: `${share}%`, backgroundColor: c.color }} />
                       </View>
-                      <Text className="w-12 text-right text-[11px] text-muted-foreground">{formatPercent(share)}</Text>
+                      <Text className="w-12 text-right text-[12px] text-muted-foreground">{formatPercent(share)}</Text>
                     </View>
                   </View>
                 );
@@ -862,13 +862,13 @@ function Library({
         <CategoryIcon icon={c.icon} color={c.color} size="sm" />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1">
-            <Text numberOfLines={1} className="shrink text-[13px] font-medium">
+            <Text numberOfLines={1} className="shrink text-[14px] font-medium">
               {c.name}
             </Text>
             {c.type === "CALCULATED" && <Icon as={Calculator} size={12} className="text-primary" />}
           </View>
-          <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
-            <Text className="font-mono text-[11px] text-muted-foreground">{c.code}</Text> · {value === null ? "error" : money(value)}
+          <Text numberOfLines={1} className="text-[12px] text-muted-foreground">
+            <Text className="font-mono text-[12px] text-muted-foreground">{c.code}</Text> · {value === null ? "error" : money(value)}
           </Text>
         </View>
         <View className="h-10 w-10 items-center justify-center rounded-lg">
@@ -900,13 +900,13 @@ function Library({
           {filtered.length === 0 && <Text className="px-2 py-6 text-center text-sm text-muted-foreground">{`No ${terms.categories} match “${q}”.`}</Text>}
           {normal.length > 0 && (
             <View className="gap-1.5">
-              <Text className="px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{terms.business ? "Ledgers" : "Expense categories"}</Text>
+              <Text className="px-1 text-[12px] font-medium uppercase tracking-wide text-muted-foreground">{terms.business ? "Ledgers" : "Expense categories"}</Text>
               {normal.map(item)}
             </View>
           )}
           {calc.length > 0 && (
             <View className="gap-1.5">
-              <Text className="px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{terms.CalculatedPlural}</Text>
+              <Text className="px-1 text-[12px] font-medium uppercase tracking-wide text-muted-foreground">{terms.CalculatedPlural}</Text>
               {calc.map(item)}
             </View>
           )}

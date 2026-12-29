@@ -1,8 +1,8 @@
 import * as React from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
-import { AlertTriangle, ArrowDown, ArrowUp, Plus, Wallet } from "lucide-react-native";
+import { AlertTriangle, ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, ChevronRight, PiggyBank, Plus, Wallet } from "lucide-react-native";
+import { HeroGradient } from "~/components/shared/hero-gradient";
 import { Card, Icon, Skeleton, Text } from "~/components/ui";
 import { CountUp, Sparkline } from "~/components/charts";
 import { useCash, useExpensePoints } from "~/hooks/use-data";
@@ -56,19 +56,12 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
 
   return (
     <Pressable onPress={() => router.push("/cash")} accessibilityRole="button" accessibilityHint="Opens your account details" className={className}>
-      <LinearGradient
-        colors={["#4338ca", "#7c3aed", "#8b5cf6"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ borderRadius: 16, overflow: "hidden", paddingHorizontal: 18, paddingVertical: 15, shadowColor: "#7c3aed", shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}
-      >
-        {/* Soft highlight in the top-right corner */}
-        <View pointerEvents="none" className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
+      <HeroGradient contentStyle={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 14 }}>
         <View className="flex-row items-center justify-between gap-3">
           <View className="min-w-0 flex-1">
-            <Text numberOfLines={1} className="text-[13px] font-medium text-white/85">
+            <Text numberOfLines={1} className="text-[14px] font-medium text-white/85">
               Total Balance
-              {past ? <Text className="text-[13px] font-normal text-white/70"> · as of {date(asOf!)}</Text> : null}
+              {past ? <Text className="text-[14px] font-normal text-white/70"> · as of {date(asOf!)}</Text> : null}
             </Text>
             <View className="mt-2">
               {loading ? (
@@ -90,23 +83,18 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
             </View>
             <View className="mt-2.5 flex-row gap-2">
               {[
-                { label: "ADDED", value: position.added },
-                { label: "SPENT", value: position.spent },
-                { label: "SAVED", value: position.saved },
+                { label: "Added", value: position.added, icon: ArrowDownLeft },
+                { label: "Spent", value: position.spent, icon: ArrowUpRight },
+                { label: "Saved", value: position.saved, icon: PiggyBank },
               ].map((r) => (
-                <View
-                  key={r.label}
-                  className="min-w-0 flex-1 rounded-2xl border border-white/15 bg-white/15 px-3 py-2"
-                  style={{
-                    shadowColor: "#1e0a50",
-                    shadowOpacity: 0.3,
-                    shadowRadius: 6,
-                    shadowOffset: { width: 0, height: 3 },
-                    elevation: 2,
-                  }}
-                >
-                  <Text className="text-[10px] font-medium tracking-wide text-white/65">{r.label}</Text>
-                  <Text numberOfLines={1} adjustsFontSizeToFit className="text-[13px] font-semibold text-white">
+                <View key={r.label} className="min-w-0 flex-1 rounded-2xl border border-white/20 bg-white/[0.12] px-2.5 py-2">
+                  <View className="flex-row items-center gap-1">
+                    <Icon as={r.icon} size={12} color="rgba(255,255,255,0.75)" />
+                    <Text numberOfLines={1} className="text-[11px] font-medium text-white/75">
+                      {r.label}
+                    </Text>
+                  </View>
+                  <Text numberOfLines={1} adjustsFontSizeToFit className="mt-0.5 text-[15px] font-semibold text-white">
                     {money(r.value || 0)}
                   </Text>
                 </View>
@@ -119,16 +107,16 @@ export function CashInHandCard({ position, loading, asOf, series, className }: {
           {leftShare !== null && !loading ? (
             <View className="min-w-0 flex-1 flex-row items-center gap-1">
               <Icon as={position.state === "active" && position.overspent > 0 ? ArrowDown : ArrowUp} size={14} color={toneColor} />
-              <Text numberOfLines={1} className="text-[13px] font-medium" style={{ color: toneColor }}>
+              <Text numberOfLines={1} className="text-[14px] font-medium" style={{ color: toneColor }}>
                 {position.state === "active" && position.overspent > 0 ? `${money(position.overspent)} overspent` : `${leftShare}% left`}
               </Text>
             </View>
           ) : (
             <View />
           )}
-          <Text className="text-xs font-semibold text-white">Details</Text>
+          <DetailsPill />
         </View>
-      </LinearGradient>
+      </HeroGradient>
     </Pressable>
   );
 }
@@ -139,18 +127,12 @@ function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: st
   const { openCash } = useDialogs();
   return (
     <Pressable onPress={() => router.push("/cash")} accessibilityRole="button" accessibilityHint="Opens your account details" className={className}>
-      <LinearGradient
-        colors={["#4338ca", "#7c3aed", "#8b5cf6"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ borderRadius: 16, overflow: "hidden", paddingHorizontal: 18, paddingVertical: 15, shadowColor: "#7c3aed", shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}
-      >
-        <View pointerEvents="none" className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
+      <HeroGradient contentStyle={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 14 }}>
         <View className="flex-row items-start justify-between gap-3">
           <View className="min-w-0 flex-1">
-            <Text numberOfLines={1} className="text-[13px] font-medium text-white/85">
+            <Text numberOfLines={1} className="text-[14px] font-medium text-white/85">
               Total Balance
-              {past ? <Text className="text-[13px] font-normal text-white/70"> · as of {past}</Text> : null}
+              {past ? <Text className="text-[14px] font-normal text-white/70"> · as of {past}</Text> : null}
             </Text>
             <Text className="mt-2 text-[30px] font-bold leading-[34px] tracking-tight text-white/90">{money(0)}</Text>
           </View>
@@ -158,7 +140,7 @@ function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: st
             <Icon as={Wallet} size={20} className="text-white" />
           </View>
         </View>
-        <Text className="mt-2 text-[13px] leading-[18px] text-white/75">
+        <Text className="mt-2 text-[14px] leading-[18px] text-white/75">
           {ended ? "Your last period has ended. Add money for this one to see what's left." : "Add your salary, cash or bank balance to see what's left to spend."}
         </Text>
         <View className="mt-3.5 flex-row items-center justify-between gap-3">
@@ -169,14 +151,24 @@ function EmptyBalanceCard({ ended, past, className }: { ended: boolean; past: st
             style={{ shadowColor: "#1e0a50", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}
           >
             <Icon as={Plus} size={16} color="#6d28d9" />
-            <Text className="text-[13px] font-semibold" style={{ color: "#6d28d9" }}>
+            <Text className="text-[14px] font-semibold" style={{ color: "#6d28d9" }}>
               Add money
             </Text>
           </Pressable>
-          <Text className="text-xs font-semibold text-white/85">Details</Text>
+          <DetailsPill />
         </View>
-      </LinearGradient>
+      </HeroGradient>
     </Pressable>
+  );
+}
+
+/** "Details ›" on the purple card: a small frosted pill, so it reads as tappable. */
+export function DetailsPill() {
+  return (
+    <View className="flex-row items-center gap-0.5 rounded-full border border-white/20 bg-white/15 py-1 pl-3 pr-2">
+      <Text className="text-xs font-semibold text-white">Details</Text>
+      <Icon as={ChevronRight} size={14} color="#fff" />
+    </View>
   );
 }
 
@@ -193,7 +185,7 @@ export function OverspentCard({ position, className }: { position: CashPosition;
         </View>
       </View>
       <CountUp value={position.overspent} format={(n) => money(n)} className="mt-1 text-xl font-semibold tracking-tight text-destructive" />
-      <Text className="mt-0.5 text-[11px] text-muted-foreground">spent beyond the {money(position.added)} added for this period</Text>
+      <Text className="mt-0.5 text-[12px] text-muted-foreground">spent beyond the {money(position.added)} added for this period</Text>
     </Card>
   );
 }

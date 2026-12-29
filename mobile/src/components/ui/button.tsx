@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, View, type PressableProps } from "react-n
 import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
 import { cn } from "~/lib/utils";
+import { useTheme } from "~/lib/theme";
 import { Text } from "./text";
 import { Icon } from "./icon";
 
@@ -14,7 +15,9 @@ const VARIANT = {
   default: { box: "bg-primary shadow-sm", text: "text-primary-foreground", spinner: "#fff" },
   destructive: { box: "bg-destructive shadow-sm", text: "text-destructive-foreground", spinner: "#fff" },
   success: { box: "bg-success shadow-sm", text: "text-success-foreground", spinner: "#fff" },
-  outline: { box: "border border-input bg-card shadow-sm", text: "text-foreground", spinner: undefined },
+  /* Light: crisp white with a hairline border and a soft 1px lift (OUTLINE_LIFT), pressing tints it grey
+     (fading a white button just looks washed out). Dark: the card colour, as before. */
+  outline: { box: "border border-black/[0.09] bg-white shadow-none active:bg-slate-100 dark:border-input dark:bg-card dark:active:bg-accent", text: "text-foreground", spinner: undefined },
   secondary: { box: "bg-secondary shadow-none", text: "text-secondary-foreground", spinner: undefined },
   ghost: { box: "shadow-none", text: "text-foreground", spinner: undefined },
   link: { box: "shadow-none", text: "text-primary underline", spinner: undefined },
@@ -22,12 +25,14 @@ const VARIANT = {
 
 const SIZE = {
   default: { box: "h-11 px-4 rounded-lg", text: "text-[15px]", icon: 16 },
-  sm: { box: "h-10 px-3 rounded-lg", text: "text-[13px]", icon: 16 },
+  sm: { box: "h-10 px-3 rounded-lg", text: "text-[14px]", icon: 16 },
   xs: { box: "h-8 px-2.5 rounded-md", text: "text-xs", icon: 14 },
   lg: { box: "h-12 px-6 rounded-lg", text: "text-[15px]", icon: 18 },
   icon: { box: "h-11 w-11 rounded-lg", text: "text-sm", icon: 18 },
   "icon-sm": { box: "h-10 w-10 rounded-lg", text: "text-sm", icon: 16 },
 } as const;
+
+const OUTLINE_LIFT = { shadowColor: "#1e1b4b", shadowOpacity: 0.07, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 } as const;
 
 export type ButtonVariant = keyof typeof VARIANT;
 export type ButtonSize = keyof typeof SIZE;
@@ -46,7 +51,8 @@ export interface ButtonProps extends Omit<PressableProps, "children"> {
 }
 
 export const Button = React.forwardRef<React.ComponentRef<typeof View>, ButtonProps>(
-  ({ variant = "default", size = "default", loading, disabled, icon, iconRight, className, textClassName, haptic, children, onPress, ...props }, ref) => {
+  ({ variant = "default", size = "default", loading, disabled, icon, iconRight, className, textClassName, haptic, children, onPress, style, ...props }, ref) => {
+    const { dark } = useTheme();
     const v = VARIANT[variant];
     const s = SIZE[size];
     const off = disabled || loading;
@@ -60,7 +66,8 @@ export const Button = React.forwardRef<React.ComponentRef<typeof View>, ButtonPr
           if (haptic ?? variant === "default") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
           onPress?.(e);
         }}
-        className={cn("flex-row items-center justify-center gap-2 active:opacity-80", s.box, v.box, off && "opacity-50", className)}
+        className={cn("flex-row items-center justify-center gap-2", variant !== "outline" && "active:opacity-80", s.box, v.box, off && "opacity-50", className)}
+        style={variant === "outline" && !dark && typeof style !== "function" ? [OUTLINE_LIFT, style] : style}
         {...props}
       >
         {loading ? (

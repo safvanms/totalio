@@ -268,7 +268,7 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
           ) : null}
           <View className="flex-row items-start gap-1.5 px-1 pt-1">
             <Icon as={Info} size={12} className="mt-px text-muted-foreground" />
-            <Text className="flex-1 text-[11px] leading-4 text-muted-foreground">{`Always keep a backup: save each ${words.one} PDF on your phone or drive for future reference.`}</Text>
+            <Text className="flex-1 text-[12px] leading-4 text-muted-foreground">{`Always keep a backup: save each ${words.one} PDF on your phone or drive for future reference.`}</Text>
           </View>
           </>
         )}
@@ -764,8 +764,9 @@ function InvoiceFormBody({ open, editing, profile, onClose, onSaved, onDownload,
         <Textarea className="rounded-xl" placeholder="Optional, e.g. bank details or terms" maxLength={500} value={notes} onChangeText={setNotes} />
       </Field>
       <FormAlert message={error} />
+      {/* Inside the form sheet, not beside it: iOS can only show a second sheet on top of the one that's open. */}
+      <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
     </Dialog>
-    <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
     </>
   );
 }
@@ -1042,8 +1043,9 @@ function BillFormBody({ open, editing, profile, onClose, onSaved, onDownload, do
           <Textarea className="rounded-xl" placeholder="Optional, e.g. thank you note or terms" maxLength={500} value={notes} onChangeText={setNotes} />
         </Field>
         <FormAlert message={error} />
+        {/* Inside the form sheet, not beside it: iOS can only show a second sheet on top of the one that's open. */}
+        <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
       </Dialog>
-      <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
     </>
   );
 }

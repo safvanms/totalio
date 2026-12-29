@@ -182,7 +182,7 @@ export function ExpensesScreen() {
               <View className="rounded-xl border px-3 py-1.5 shadow-sm" style={{ borderColor: `${selected.color}55`, backgroundColor: `${selected.color}14` }}>
                 <View className="flex-row items-center justify-end gap-1.5">
                   <View className="h-2 w-2 rounded-full" style={{ backgroundColor: selected.color }} />
-                  <Text className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Total</Text>
+                  <Text className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Total</Text>
                 </View>
                 <View className="min-h-7 items-end justify-center">{totalsLoading ? <LoadingDots /> : <Text className="text-lg font-bold leading-tight">{money(selTotal)}</Text>}</View>
               </View>

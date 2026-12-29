@@ -53,7 +53,7 @@ export function QuickActions({ className }: { className?: string }) {
               <View className={cn("h-11 w-11 items-center justify-center rounded-full", a.bg)} style={{ shadowColor: "#0f172a", shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } }}>
                 <Icon as={a.icon} size={20} className={a.fg} />
               </View>
-              <Text numberOfLines={1} className="text-center text-[11px] font-medium text-foreground/80">
+              <Text numberOfLines={1} className="text-center text-[12px] font-medium text-foreground/80">
                 {a.label}
               </Text>
             </Card>
@@ -137,7 +137,7 @@ export function SpendingOverview({
                   </Pressable>
                 </View>
                 <CountUp value={total} format={(n) => money(n)} className="mt-1 text-[24px] font-bold leading-[30px] tracking-tight" />
-                <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
+                <Text numberOfLines={1} className="text-[12px] text-muted-foreground">
                   {rangeLabel}
                 </Text>
               </View>
@@ -154,7 +154,7 @@ export function SpendingOverview({
                   </Text>
                 </View>
                 <CountUp value={saved} format={(n) => money(n)} className="mt-1 text-[24px] font-bold leading-[30px] tracking-tight text-white" />
-                <Text numberOfLines={1} className="text-[11px] text-white/80">
+                <Text numberOfLines={1} className="text-[12px] text-white/80">
                   {saved > 0 ? "Kept aside so far" : "Start saving in Budgets"}
                 </Text>
               </Pressable>
@@ -173,7 +173,7 @@ export function SpendingOverview({
             <View className="flex-row rounded-2xl bg-muted/50">
               {figures.map((f, i) => (
                 <View key={f.label} className={cn("min-w-0 flex-1 items-center px-2 py-2.5", i > 0 && "border-l border-border")}>
-                  <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
+                  <Text numberOfLines={1} className="text-[12px] text-muted-foreground">
                     {f.label}
                   </Text>
                   <Text numberOfLines={1} className="mt-0.5 text-sm font-semibold tabular-nums">
@@ -201,7 +201,7 @@ function CategoryTile({ kind, slice, percent, money }: { kind: "high" | "low"; s
     >
       <View className="flex-row items-center gap-1">
         <Icon as={high ? TrendingUp : TrendingDown} size={13} className={tone} />
-        <Text numberOfLines={1} className={cn("shrink text-[11px] font-semibold", tone)}>
+        <Text numberOfLines={1} className={cn("shrink text-[12px] font-semibold", tone)}>
           {high ? "Highest expense" : "Lowest expense"}
         </Text>
       </View>

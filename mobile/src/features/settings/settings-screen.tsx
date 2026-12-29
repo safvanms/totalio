@@ -270,7 +270,7 @@ function DataSection({ spotlight }: { spotlight: boolean }) {
       <View className={cn("rounded-xl border border-border p-4", spotlight && "border-violet-500 bg-violet-500/5")}>
         {spotlight && (
           <View className="absolute -top-2.5 right-3 rounded-full bg-violet-600 px-2 py-0.5">
-            <Text className="text-[11px] font-semibold text-white">Start here</Text>
+            <Text className="text-[12px] font-semibold text-white">Start here</Text>
           </View>
         )}
         <View className="flex-row gap-3">
@@ -549,7 +549,7 @@ function SettingsFooter() {
           <Text className="text-xs text-muted-foreground">Developed with full of love</Text>
           <Icon as={Heart} size={14} className="text-rose-500" fill="#f43f5e" />
         </View>
-        <Text className="text-[11px] text-muted-foreground/80">
+        <Text className="text-[12px] text-muted-foreground/80">
           Version {APP_VERSION} ({BUILD})
         </Text>
       </View>

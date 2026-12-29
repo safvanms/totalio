@@ -614,7 +614,7 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
             })}
           </View>
         )}
-        <Text className="mt-2 text-[11px] text-muted-foreground">To fix a mistake, delete the line and add it again.</Text>
+        <Text className="mt-2 text-[12px] text-muted-foreground">To fix a mistake, delete the line and add it again.</Text>
       </View>
 
       <ActionSheet

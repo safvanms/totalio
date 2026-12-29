@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BadgeCheck, CalendarClock, Check, Crown, Download, Lock, ReceiptText, ShieldCheck, Sparkles, X } from "lucide-react";
+import { BadgeCheck, CalendarClock, Check, ChevronDown, Crown, Download, Lock, ReceiptText, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DownloadMyDataButton } from "@/components/vault/vault-gate";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, Skeleton } from "@/components/ui/primitives";
@@ -513,40 +513,65 @@ export function ChoosePlanAndPay({ plan, renew = false, className }: { plan: Bil
   // Default to the plan the account is on, so renewing never switches plans by accident.
   const [chosen, setChosen] = useState(plan.plans.find((x) => x.tier === (plan.tier ?? "general"))?.id ?? plan.plans[0]?.id);
   const p = plan.plans.find((x) => x.id === chosen) ?? plan.plans[0];
+  // Plans start collapsed (name and price). Tapping one chooses it and opens its details; tapping it again closes them.
+  const [expanded, setExpanded] = useState<string | null>(null);
   return (
     <div className={cn("space-y-3", className)}>
       {plan.plans.length > 1 ? (
         <div className="grid gap-2" role="radiogroup" aria-label="Choose a plan">
-          {plan.plans.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              role="radio"
-              aria-checked={o.id === p?.id}
-              onClick={() => setChosen(o.id)}
-              className={cn(
-                "flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent",
-                o.id === p?.id && "border-primary bg-primary/5 ring-1 ring-primary",
-              )}
-            >
-              <span className="min-w-0">
-                <span className="flex items-center gap-2 text-sm font-semibold">
-                  {o.name}
-                  {o.badge && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{o.badge}</span>}
+          {plan.plans.map((o) => {
+            const on = o.id === p?.id;
+            const open = expanded === o.id;
+            return (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-expanded={open}
+                onClick={() => {
+                  setChosen(o.id);
+                  setExpanded(open ? null : o.id);
+                }}
+                className={cn("rounded-xl border p-3 text-left transition-colors hover:bg-accent", on && "border-primary bg-primary/5 ring-1 ring-primary")}
+              >
+                <span className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded-full border", on ? "border-primary" : "border-muted-foreground/40")} aria-hidden>
+                      {on && <span className="h-2 w-2 rounded-full bg-primary" />}
+                    </span>
+                    <span className="truncate text-sm font-semibold">{o.name}</span>
+                    {o.badge && <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{o.badge}</span>}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span>
+                      <span className="text-lg font-semibold">{o.label}</span>
+                      <span className="text-xs text-muted-foreground"> / {o.period}</span>
+                    </span>
+                    <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+                  </span>
                 </span>
-                <span className="block text-xs text-muted-foreground">{o.tagline}</span>
-                {o.tier === "business" && (
-                  <span className="mt-1 flex items-center gap-1 text-xs font-medium text-primary">
-                    <ShieldCheck className="h-3.5 w-3.5" /> End-to-end encrypted: even Totalio can&apos;t see your data
+                {open && (
+                  <span className="mt-2 block border-t border-border/70 pt-2 pl-[26px]">
+                    <span className="block text-xs text-muted-foreground">{o.tagline}</span>
+                    {o.tier === "business" && (
+                      <span className="mt-1 flex items-center gap-1 text-xs font-medium text-primary">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> End-to-end encrypted: even Totalio can&apos;t see your data
+                      </span>
+                    )}
+                    <span className="mt-2 block space-y-1.5">
+                      {o.features.map((f) => (
+                        <span key={f} className="flex items-start gap-2 text-xs">
+                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+                          {f}
+                        </span>
+                      ))}
+                    </span>
                   </span>
                 )}
-              </span>
-              <span className="shrink-0 text-right">
-                <span className="text-lg font-semibold">{o.label}</span>
-                <span className="text-xs text-muted-foreground"> / {o.period}</span>
-              </span>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
       ) : p ? (
         <div className="flex items-baseline justify-between gap-3">

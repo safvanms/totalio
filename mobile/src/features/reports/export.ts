@@ -121,10 +121,9 @@ function reportHtml(tables: ExportTable[], heading: string, formatMoney: (n: num
     tbody tr:nth-child(even) td { background: #f7f7fb; }
     tfoot td { background: #f3ecfe; font-weight: 700; color: #14141e; }
   </style></head><body>
-    ${pdfFramed(`${pdfBrand(look.business ? undefined : look.period, look.business)}
-    <h1>${esc(heading)}</h1>
+    ${pdfFramed(`<h1>${esc(heading)}</h1>
     <p class="gen">Generated ${esc(new Date().toLocaleString())}</p>
-    ${body}`)}
+    ${body}`, look.business, pdfBrand(look.business ? undefined : look.period, look.business))}
   </body></html>`;
 }
 

@@ -93,7 +93,7 @@ function TabsBar({ tabs, value, onChange }: { tabs: { value: Tab; label: string 
               onPress={() => onChange(t.value)}
               className={cn("h-9 items-center justify-center rounded-md px-3.5", active ? "bg-card shadow-sm" : "shadow-none")}
             >
-              <Text className={cn("text-[13px] font-medium", active ? "text-foreground" : "text-muted-foreground")}>{t.label}</Text>
+              <Text className={cn("text-[14px] font-medium", active ? "text-foreground" : "text-muted-foreground")}>{t.label}</Text>
             </Pressable>
           );
         })}
@@ -540,7 +540,7 @@ export function ReportsScreen() {
                 }
               >
                 <View className="mb-4 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-                  <Text className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Formula</Text>
+                  <Text className="text-[12px] font-medium uppercase tracking-wide text-muted-foreground">Formula</Text>
                   <Text className="mt-0.5 font-mono text-sm">{fmtFormula(r.category) ? formulaToString(r.category.formula, (id) => codeOf.get(id) ?? "?", { pretty: true }) : "No formula yet"}</Text>
                   {r.category.formula?.length ? <Text className="mt-0.5 text-xs text-muted-foreground">{formulaToString(r.category.formula, (id) => nameOf.get(id) ?? "?", { pretty: true })}</Text> : null}
                 </View>
@@ -583,8 +583,8 @@ export function ReportsScreen() {
             <View className="min-w-0 gap-2">
               <View className="flex-row items-center gap-1.5">
                 <View className="h-2.5 w-2.5 rounded-full bg-primary" />
-                <Text className="text-[13px] font-medium">
-                  Range A <Text className="text-[13px] font-normal text-muted-foreground">(page filter)</Text>
+                <Text className="text-[14px] font-medium">
+                  Range A <Text className="text-[14px] font-normal text-muted-foreground">(page filter)</Text>
                 </Text>
               </View>
               <DateRangeFilter state={state} range={range} onChange={setState} />
@@ -593,7 +593,7 @@ export function ReportsScreen() {
               <View className="flex-row flex-wrap items-center gap-2">
                 <View className="flex-row items-center gap-1.5">
                   <View className="h-2.5 w-2.5 rounded-full bg-success" />
-                  <Text className="text-[13px] font-medium">Range B</Text>
+                  <Text className="text-[14px] font-medium">Range B</Text>
                 </View>
                 {bOverride && prev ? (
                   <Pressable onPress={() => setBOverride(null)} hitSlop={8}>

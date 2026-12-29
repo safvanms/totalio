@@ -27,11 +27,22 @@ export class ApiRequestError extends Error {
 }
 
 let token: string | null = null;
+/**
+ * Counts session changes (sign-in, sign-out, demo). A request remembers the session it
+ * was sent for, and its answer is thrown away if the session changed while it was out:
+ * one account's data must never land in another account's screens or cache.
+ */
+let session = 0;
 /** Set by the auth store when a session starts or ends. */
 export function setApiToken(t: string | null) {
+  if (t !== token) session++;
   token = t;
 }
 export const getApiToken = () => token;
+export const getApiSession = () => session;
+
+/** Status of an answer dropped because the account changed while it was on its way (see `session`). */
+export const SESSION_CHANGED = 499;
 
 // Dev: the local Next.js server compiles each API route on its first call, which can take ~30 s.
 const TIMEOUT_MS = __DEV__ ? 90_000 : 30_000;
@@ -58,7 +69,12 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   let timeouts = 0;
   let res: Response;
   const url = path.startsWith("http") ? path : `${API_URL}${path}`;
+  // Every try goes out with the session it started with (a sign-out or switch mid-way never moves it to another account).
+  const mySession = session;
+  const myToken = token;
+  const changed = () => new ApiRequestError(SESSION_CHANGED, "You switched accounts. Please try again.", undefined, url);
   for (let attempt = 0; ; attempt++) {
+    if (session !== mySession) throw changed();
     const ctrl = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -76,7 +92,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
         headers: {
           Accept: "application/json",
           "X-Totalio-Client": CLIENT_ID,
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(myToken ? { Authorization: `Bearer ${myToken}` } : {}),
           ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
           ...(key ? { "Idempotency-Key": key } : {}),
           ...(headers as Record<string, string> | undefined),
@@ -102,6 +118,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     break;
   }
   const text = await res.text();
+  if (session !== mySession) throw changed();
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -109,7 +126,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     /* non-JSON */
   }
   if (!res.ok) {
-    if (res.status === 401 && !quiet401 && !path.startsWith("/api/auth/") && token) emit("session-expired");
+    if (res.status === 401 && !quiet401 && !path.startsWith("/api/auth/") && myToken) emit("session-expired");
     if (res.status === 402) emit("billing");
     if (res.status === EMERGENCY_STATUS) emit("emergency");
     const msg = (data as { error?: string } | null)?.error ?? `Request failed (${res.status})`;

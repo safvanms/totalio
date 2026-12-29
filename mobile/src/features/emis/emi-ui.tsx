@@ -482,7 +482,7 @@ function EmiDialogBody({ open, emi, onClose }: { open: boolean; emi: Emi | null;
                 <Icon as={K.icon} size={16} className={on ? "text-primary" : "text-foreground"} />
                 <Text className={cn("text-sm font-medium", on && "text-primary")}>{K.label}</Text>
               </View>
-              <Text className="text-[11px] text-muted-foreground">{k === "EMI" ? "Ends after some months" : "Rent, insurance… no end"}</Text>
+              <Text className="text-[12px] text-muted-foreground">{k === "EMI" ? "Ends after some months" : "Rent, insurance… no end"}</Text>
             </Pressable>
           );
         })}

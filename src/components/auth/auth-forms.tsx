@@ -14,10 +14,16 @@ import { z } from "zod";
 import { cn } from "@/lib/utils";
 import { armWelcomeLoader, LoaderScreen } from "@/components/shared/welcome-loader";
 
+/** Sizes shared by the sign-in forms: taller, rounder fields and buttons (as in the phone app). */
+const AUTH_INPUT = "h-12 rounded-xl px-4 sm:h-12";
+const AUTH_BUTTON = "h-12 rounded-xl text-base font-semibold sm:h-12";
+const AUTH_TITLE = "text-center text-[28px] font-bold leading-9 tracking-tight";
+
 export function PasswordInput({
   id,
   invalid,
   revealed,
+  className,
   ...props
 }: React.InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean; /** show or hide the text from outside (e.g. after generating one) */ revealed?: boolean }) {
   const [show, setShow] = useState(false);
@@ -26,11 +32,11 @@ export function PasswordInput({
   }, [revealed]);
   return (
     <div className="relative">
-      <Input id={id} type={show ? "text" : "password"} className="pr-11" aria-invalid={invalid} {...props} />
+      <Input id={id} type={show ? "text" : "password"} className={cn(className, "pr-12")} aria-invalid={invalid} {...props} />
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
-        className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8"
+        className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8"
         aria-label={show ? "Hide password" : "Show password"}
       >
         {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -71,13 +77,13 @@ export function SocialButtons({ providers, next }: { providers: SocialProvider[]
   const href = (p: SocialProvider) => `/api/auth/oauth/${p}${next ? `?next=${encodeURIComponent(next)}` : ""}`;
   return (
     <div className="mt-6 flex flex-col gap-3">
-      <div className="flex items-center gap-3 pb-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-3 pb-1 text-sm text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
         or
         <span className="h-px flex-1 bg-border" />
       </div>
       {providers.includes("google") && (
-        <Button asChild variant="outline" size="lg" className="w-full bg-card font-medium" aria-disabled={!!going}>
+        <Button asChild variant="outline" size="lg" className={cn("w-full bg-card", AUTH_BUTTON)} aria-disabled={!!going}>
           <a href={href("google")} onClick={() => setGoing("google")}>
             {going === "google" ? <Loader2 className="animate-spin" /> : <GoogleMark />} Continue with Google
           </a>
@@ -87,7 +93,7 @@ export function SocialButtons({ providers, next }: { providers: SocialProvider[]
         <Button
           asChild
           size="lg"
-          className="w-full bg-black font-medium text-white shadow-sm hover:bg-black/85 hover:shadow-none dark:bg-white dark:text-black dark:hover:bg-white/90"
+          className="h-12 w-full rounded-xl bg-black text-base font-semibold text-white sm:h-12 shadow-sm hover:bg-black/85 hover:shadow-none dark:bg-white dark:text-black dark:hover:bg-white/90"
           aria-disabled={!!going}
         >
           <a href={href("apple")} onClick={() => setGoing("apple")}>
@@ -154,7 +160,7 @@ export function LoginForm({
   });
   return (
     <div className="animate-fade-in">
-      <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Welcome back</h1>
+      <h1 className={AUTH_TITLE}>Welcome back</h1>
       {/* <p className="mt-1.5 text-center text-sm text-muted-foreground">Sign in to see your expenses.</p> */}
       {notice && (
         <p className="mt-5 flex gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
@@ -170,10 +176,10 @@ export function LoginForm({
         {redirecting && <LoaderScreen />}
         <fieldset disabled={busy} className="space-y-4">
           <Field label="Email" htmlFor="email" error={err.email?.message}>
-            <Input id="email" type="email" autoComplete="email" autoFocus inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
+            <Input id="email" type="email" className={AUTH_INPUT} placeholder="you@example.com" autoComplete="email" autoFocus inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
           </Field>
           <Field label="Password" htmlFor="password" error={err.password?.message}>
-            <PasswordInput id="password" autoComplete="current-password" invalid={!!err.password} {...form.register("password")} />
+            <PasswordInput id="password" className={AUTH_INPUT} placeholder="Enter your password" autoComplete="current-password" invalid={!!err.password} {...form.register("password")} />
           </Field>
           {canReset && (
             <div className="-mt-2 flex justify-end">
@@ -186,15 +192,15 @@ export function LoginForm({
             </div>
           )}
           <FormError message={err.root?.message} />
-          <Button type="submit" size="lg" className="w-full" loading={busy}>
+          <Button type="submit" size="lg" className={cn("w-full", AUTH_BUTTON)} loading={busy}>
             {redirecting ? "Opening your dashboard…" : busy ? "Signing in…" : "Sign in"}
           </Button>
         </fieldset>
       </form>
       <SocialButtons providers={providers} />
-      <p className="mt-6 text-center text-sm text-muted-foreground">
+      <p className="mt-7 text-center text-[15px] text-muted-foreground">
         New to Totalio?{" "}
-        <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
+        <Link href="/signup" className="font-semibold text-primary underline-offset-4 hover:underline">
           Create an account
         </Link>
       </p>
@@ -246,16 +252,16 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Create your account</h1>
+      <h1 className={AUTH_TITLE}>Create your account</h1>
       {/* <p className="mt-1.5 text-center text-sm text-muted-foreground">Your expenses stay private to your account.</p> */}
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
         {redirecting && <LoaderScreen />}
         <fieldset disabled={busy} className="space-y-4">
         <Field label="Name" htmlFor="name" error={err.name?.message}>
-          <Input id="name" autoComplete="name" autoFocus maxLength={60} aria-invalid={!!err.name} {...form.register("name")} />
+          <Input id="name" className={AUTH_INPUT} placeholder="Your full name" autoComplete="name" autoFocus maxLength={60} aria-invalid={!!err.name} {...form.register("name")} />
         </Field>
         <Field label="Email" htmlFor="email" error={err.email?.message}>
-          <Input id="email" type="email" autoComplete="email" inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
+          <Input id="email" type="email" className={AUTH_INPUT} placeholder="you@example.com" autoComplete="email" inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
         </Field>
         <Field
           label="Password"
@@ -263,7 +269,7 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
           error={err.password?.message}
           hint={!err.password ? "At least 8 characters, with a letter and a number." : undefined}
         >
-          <PasswordInput id="password" autoComplete="new-password" invalid={!!err.password} {...form.register("password")} />
+          <PasswordInput id="password" className={AUTH_INPUT} placeholder="Create a password" autoComplete="new-password" invalid={!!err.password} {...form.register("password")} />
           {pw && (
             <div className="flex items-center gap-2" aria-live="polite">
               <div className="flex flex-1 gap-1">
@@ -282,15 +288,15 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
           )}
         </Field>
         <FormError message={err.root?.message} />
-        <Button type="submit" size="lg" className="w-full !mt-5" loading={busy}>
+        <Button type="submit" size="lg" className={cn("w-full !mt-5", AUTH_BUTTON)} loading={busy}>
           {redirecting ? "Almost there…" : busy ? "Creating account…" : "Create account"}
         </Button>
         </fieldset>
       </form>
       <SocialButtons providers={providers} />
-      <p className="mt-6 text-center text-sm text-muted-foreground">
+      <p className="mt-7 text-center text-[15px] text-muted-foreground">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">
+        <Link href="/login" className="font-semibold text-primary underline-offset-4 hover:underline">
           Sign in
         </Link>
       </p>
@@ -336,15 +342,15 @@ export function ForgotPasswordForm({ initialEmail = "" }: { initialEmail?: strin
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Forgot your password?</h1>
+      <h1 className={AUTH_TITLE}>Forgot your password?</h1>
       <p className="mt-1.5 text-center text-sm text-muted-foreground">Enter your account&apos;s email and we&apos;ll send you a reset link.</p>
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={form.formState.isSubmitting}>
         <fieldset disabled={form.formState.isSubmitting} className="space-y-4">
           <Field label="Email" htmlFor="email" error={err.email?.message}>
-            <Input id="email" type="email" autoComplete="email" autoFocus inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
+            <Input id="email" type="email" className={AUTH_INPUT} placeholder="you@example.com" autoComplete="email" autoFocus inputMode="email" aria-invalid={!!err.email} {...form.register("email")} />
           </Field>
           <FormError message={err.root?.message} />
-          <Button type="submit" size="lg" className="w-full" loading={form.formState.isSubmitting}>
+          <Button type="submit" size="lg" className={cn("w-full", AUTH_BUTTON)} loading={form.formState.isSubmitting}>
             {form.formState.isSubmitting ? "Sending…" : "Send reset link"}
           </Button>
         </fieldset>
@@ -396,7 +402,7 @@ export function ResetPasswordForm({ token, valid, email }: { token: string; vali
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-center text-xl font-semibold tracking-tight lg:text-2xl">Choose a new password</h1>
+      <h1 className={AUTH_TITLE}>Choose a new password</h1>
       {email && <p className="mt-1.5 text-center text-sm text-muted-foreground">for {email}</p>}
       <form onSubmit={onSubmit} noValidate className="mt-6" aria-busy={busy}>
         {redirecting && <LoaderScreen />}
@@ -409,13 +415,13 @@ export function ResetPasswordForm({ token, valid, email }: { token: string; vali
             error={err.newPassword?.message}
             hint={!err.newPassword ? "At least 8 characters, with a letter and a number." : undefined}
           >
-            <PasswordInput id="new-password" autoComplete="new-password" autoFocus invalid={!!err.newPassword} {...form.register("newPassword")} />
+            <PasswordInput id="new-password" className={AUTH_INPUT} placeholder="Create a new password" autoComplete="new-password" autoFocus invalid={!!err.newPassword} {...form.register("newPassword")} />
           </Field>
           <Field label="Confirm new password" htmlFor="confirm-password" error={err.confirm?.message}>
-            <PasswordInput id="confirm-password" autoComplete="new-password" invalid={!!err.confirm} {...form.register("confirm")} />
+            <PasswordInput id="confirm-password" className={AUTH_INPUT} placeholder="Type it again" autoComplete="new-password" invalid={!!err.confirm} {...form.register("confirm")} />
           </Field>
           <FormError message={err.root?.message} />
-          <Button type="submit" size="lg" className="w-full" loading={busy}>
+          <Button type="submit" size="lg" className={cn("w-full", AUTH_BUTTON)} loading={busy}>
             {redirecting ? "Opening your dashboard…" : busy ? "Saving…" : "Save new password"}
           </Button>
         </fieldset>

@@ -33,6 +33,12 @@ export function AppleMark({ size = 18, color = "currentColor" }: { size?: number
 /** Thrown when the person closes the Google / Apple sheet: not an error to show. */
 export class SignInCancelled extends Error {}
 
+/**
+ * Google sign-in is set up for this build: the web client ID, and on iOS also the app's own
+ * iOS client ID (Google's iOS SDK can't sign in without it). Otherwise the button isn't shown.
+ */
+export const GOOGLE_READY = !!GOOGLE_WEB_CLIENT_ID && (Platform.OS !== "ios" || !!GOOGLE_IOS_CLIENT_ID);
+
 let googleReady = false;
 function configureGoogle() {
   if (googleReady) return;
@@ -99,7 +105,7 @@ export function SocialButtons({ providers, onError, disabled }: { providers: Soc
   React.useEffect(() => {
     void appleAvailable().then(setApple);
   }, []);
-  const shown = providers.filter((p) => (p === "apple" ? apple : !!GOOGLE_WEB_CLIENT_ID));
+  const shown = providers.filter((p) => (p === "apple" ? apple : GOOGLE_READY));
   if (!shown.length) return null;
 
   const go = async (p: SocialProvider) => {
@@ -120,19 +126,19 @@ export function SocialButtons({ providers, onError, disabled }: { providers: Soc
     <View className="mt-6 gap-3">
       <View className="flex-row items-center gap-3 pb-1">
         <View className="h-px flex-1 bg-border" />
-        <Text className="text-xs text-muted-foreground">or</Text>
+        <Text className="text-sm text-muted-foreground">or</Text>
         <View className="h-px flex-1 bg-border" />
       </View>
       {shown.includes("google") && (
-        <Button variant="outline" size="lg" className="w-full bg-card" loading={going === "google"} disabled={disabled || !!going} onPress={() => go("google")}>
+        <Button variant="outline" size="lg" className="h-[52px] w-full rounded-xl" loading={going === "google"} disabled={disabled || !!going} onPress={() => go("google")}>
           {going !== "google" && <GoogleMark />}
-          <Text className="text-[15px] font-medium text-foreground">Continue with Google</Text>
+          <Text className="text-base font-semibold text-foreground">Continue with Google</Text>
         </Button>
       )}
       {shown.includes("apple") && (
-        <Button size="lg" className="w-full bg-black dark:bg-white" loading={going === "apple"} disabled={disabled || !!going} onPress={() => go("apple")}>
+        <Button size="lg" className="h-[52px] w-full rounded-xl bg-black dark:bg-white" loading={going === "apple"} disabled={disabled || !!going} onPress={() => go("apple")}>
           {going !== "apple" && <AppleMarkThemed />}
-          <Text className="text-[15px] font-medium text-white dark:text-black">Continue with Apple</Text>
+          <Text className="text-base font-semibold text-white dark:text-black">Continue with Apple</Text>
         </Button>
       )}
     </View>

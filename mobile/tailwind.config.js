@@ -47,6 +47,8 @@ module.exports = {
         chart: { grid: c("chart-grid"), axis: c("chart-axis") },
       },
       borderRadius: { lg: "12px", md: "10px", sm: "8px", xl: "16px" },
+      // One step up from Tailwind's 12/14/16: those read too small on iPhones (iOS body text is 17pt).
+      fontSize: { xs: ["13px", { lineHeight: "18px" }], sm: ["15px", { lineHeight: "21px" }], base: ["17px", { lineHeight: "25px" }] },
     },
   },
   plugins: [

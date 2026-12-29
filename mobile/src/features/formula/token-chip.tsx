@@ -46,21 +46,21 @@ export function TokenChip({ token, category, value, formatValue, selected, inval
           </View>
           <View className="min-w-0 shrink">
             <View className="min-w-0 flex-row items-center gap-1">
-              <Text numberOfLines={1} className="shrink text-[13px] font-semibold">
+              <Text numberOfLines={1} className="shrink text-[14px] font-semibold">
                 {category.name}
               </Text>
               {category.type === "CALCULATED" && <Icon as={Calculator} size={12} className="text-primary" />}
             </View>
             <View className="flex-row items-center gap-1.5">
-              <Text className="font-mono text-[11px] text-muted-foreground">{category.code}</Text>
-              <Text className="text-[11px] text-muted-foreground">·</Text>
+              <Text className="font-mono text-[12px] text-muted-foreground">{category.code}</Text>
+              <Text className="text-[12px] text-muted-foreground">·</Text>
               {value === null ? (
                 <View className="flex-row items-center gap-0.5">
                   <Icon as={AlertCircle} size={12} className="text-destructive" />
-                  <Text className="text-[11px] text-destructive">error</Text>
+                  <Text className="text-[12px] text-destructive">error</Text>
                 </View>
               ) : (
-                <Text numberOfLines={1} className="shrink text-[11px] font-medium text-foreground/80">
+                <Text numberOfLines={1} className="shrink text-[12px] font-medium text-foreground/80">
                   {formatValue(value)}
                 </Text>
               )}

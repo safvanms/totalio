@@ -666,17 +666,17 @@ const Row = React.memo(function Row({
         <View className="min-w-0 flex-1">
           <Input accessibilityLabel="Particular" value={r.particular} maxLength={debit ? 120 : 60} onChangeText={(v) => onChange(r.id, { particular: v })} />
           <View className="mt-1 flex-row items-center gap-1.5">
-            <Text numberOfLines={1} className="min-w-0 flex-1 text-[11px] text-muted-foreground">
+            <Text numberOfLines={1} className="min-w-0 flex-1 text-[12px] text-muted-foreground">
               {r.narration}
             </Text>
             {r.unsure && (
               <View className="rounded-full bg-warning/15 px-2 py-0.5">
-                <Text className="text-[11px] font-medium text-warning">Check</Text>
+                <Text className="text-[12px] font-medium text-warning">Check</Text>
               </View>
             )}
             {r.duplicate && (
               <View className="rounded-full bg-muted px-2 py-0.5">
-                <Text className="text-[11px] font-medium text-muted-foreground">Already added?</Text>
+                <Text className="text-[12px] font-medium text-muted-foreground">Already added?</Text>
               </View>
             )}
           </View>

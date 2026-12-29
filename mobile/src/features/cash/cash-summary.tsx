@@ -3,6 +3,8 @@ import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
+import { HeroGradient } from "~/components/shared/hero-gradient";
+import { DetailsPill } from "~/features/dashboard/cash-card";
 import { AlertTriangle, ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, Banknote, CalendarClock, Plus, Wallet } from "lucide-react-native";
 import { Card, Glass, Icon, Skeleton, Text } from "~/components/ui";
 import { useCash, useExpensePoints, useSavings } from "~/hooks/use-data";
@@ -113,19 +115,13 @@ export function CashInHandCard({
     const healthy = position.state !== "active" || (position.overspent === 0 && (leftShare ?? 0) >= 50);
     const toneColor = healthy ? "#86efac" : "#fca5a5";
     return (
-      <LinearGradient
-        colors={["#4338ca", "#7c3aed", "#8b5cf6"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ borderRadius: 16, overflow: "hidden", shadowColor: "#7c3aed", shadowOpacity: 0.25, shadowRadius: 16, elevation: 6 }}
-      >
+      <HeroGradient>
         <View className={cn("gap-2 px-4 py-3.5", className)}>
-          <View className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
           <View className="flex-row items-center justify-between gap-3">
             <View className="min-w-0 flex-1">
-              <Text numberOfLines={1} className="text-[13px] font-medium text-white/85">
+              <Text numberOfLines={1} className="text-[14px] font-medium text-white/85">
                 Total Balance
-                {past ? <Text className="text-[13px] text-white/70"> · as of {date(asOf!)}</Text> : null}
+                {past ? <Text className="text-[14px] text-white/70"> · as of {date(asOf!)}</Text> : null}
               </Text>
               <View className="mt-2">
                 {loading ? (
@@ -145,7 +141,7 @@ export function CashInHandCard({
             {leftShare !== null && !loading ? (
               <View className="min-w-0 flex-row items-center gap-1">
                 <Icon as={position.state === "active" && position.overspent > 0 ? ArrowDown : ArrowUp} size={14} color={toneColor} />
-                <Text numberOfLines={1} className="text-[13px] font-medium" style={{ color: toneColor }}>
+                <Text numberOfLines={1} className="text-[14px] font-medium" style={{ color: toneColor }}>
                   {position.state === "active" && position.overspent > 0 ? `${money(position.overspent)} overspent` : `${leftShare}% left`}
                 </Text>
               </View>
@@ -153,11 +149,11 @@ export function CashInHandCard({
               <View />
             )}
             <Pressable hitSlop={10} onPress={() => router.push("/cash")} accessibilityRole="link">
-              <Text className="text-xs font-semibold text-white">Details</Text>
+              <DetailsPill />
             </Pressable>
           </View>
         </View>
-      </LinearGradient>
+      </HeroGradient>
     );
   }
 
@@ -189,7 +185,7 @@ export function CashInHandCard({
       <Card className={cn("p-3.5", className)}>
         {head}
         <Text className="mt-2 text-lg font-semibold tracking-tight text-muted-foreground">Nothing added</Text>
-        <Text className="mt-1 text-[11px] text-muted-foreground">
+        <Text className="mt-1 text-[12px] text-muted-foreground">
           {past
             ? "No money was added for this period."
             : upcoming
@@ -216,14 +212,14 @@ export function CashInHandCard({
       <Meter className="mt-3" label="Share of cash spent" pct={Math.max(2, p.spentShare * 100)} fillClassName={toneOf(p)} />
       <View className="mt-2 flex-row flex-wrap items-center gap-x-1.5">
         <Icon as={CalendarClock} size={14} className="text-muted-foreground" />
-        <Text className="text-[11px] font-medium">{titleOf(p)}</Text>
-        <Text className="text-[11px] text-muted-foreground">
+        <Text className="text-[12px] font-medium">{titleOf(p)}</Text>
+        <Text className="text-[12px] text-muted-foreground">
           · {date(p.from)} – {date(p.to)} ·{" "}
           {past && p.to <= asOf! ? "period ended" : past ? "in progress" : p.daysLeft <= 1 ? "last day" : `${pluralize(p.daysLeft, "day")} left`}
         </Text>
         {showDetails ? (
           <Pressable className="ml-auto" hitSlop={8} onPress={() => router.push("/cash")}>
-            <Text className="text-[11px] font-medium text-primary">Details</Text>
+            <Text className="text-[12px] font-medium text-primary">Details</Text>
           </Pressable>
         ) : null}
       </View>
@@ -244,7 +240,7 @@ export function OverspentCard({ position, className }: { position: CashPosition;
         </View>
       </View>
       <Text className="mt-1 text-xl font-semibold tracking-tight text-destructive">{money(position.overspent)}</Text>
-      <Text className="mt-0.5 text-[11px] text-muted-foreground">spent beyond the {money(position.added)} added for this period</Text>
+      <Text className="mt-0.5 text-[12px] text-muted-foreground">spent beyond the {money(position.added)} added for this period</Text>
     </Card>
   );
 }
@@ -294,14 +290,14 @@ export function CashAmountCard({ position, loading, className }: { position: Cas
                   <View className="h-7 w-7 items-center justify-center rounded-full bg-violet-200/80 dark:bg-violet-500/25">
                     <Icon as={ArrowUpRight} size={16} className="text-primary" />
                   </View>
-                  <Text className={cn("text-[13px] font-semibold", p.overspent > 0 && "text-destructive")}>{p.overspent > 0 ? `${money(p.overspent)} over` : `${pct}% spent`}</Text>
+                  <Text className={cn("text-[14px] font-semibold", p.overspent > 0 && "text-destructive")}>{p.overspent > 0 ? `${money(p.overspent)} over` : `${pct}% spent`}</Text>
                 </View>
                 <View className="h-6 w-px bg-foreground/10" />
                 <View className="flex-1 flex-row items-center justify-center gap-2">
                   <View className="h-7 w-7 items-center justify-center rounded-full bg-violet-200/80 dark:bg-violet-500/25">
                     <Icon as={ArrowDownLeft} size={16} className="text-primary" />
                   </View>
-                  <Text className="text-[13px] font-semibold">{Math.max(0, 100 - pct)}% left</Text>
+                  <Text className="text-[14px] font-semibold">{Math.max(0, 100 - pct)}% left</Text>
                 </View>
               </View>
             ) : (
@@ -326,7 +322,7 @@ export function CashAmountCard({ position, loading, className }: { position: Cas
         style={{ shadowColor: "#5b21b6", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}
       >
         <Icon as={Plus} size={16} className="text-primary" />
-        <Text className="text-[13px] font-semibold text-primary">Add money</Text>
+        <Text className="text-[14px] font-semibold text-primary">Add money</Text>
       </Pressable>
     </View>
   );
@@ -347,7 +343,7 @@ export function CashPeriodCard({ position, loading, className }: { position: Cas
           <View className="h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
             <Icon as={CalendarClock} size={18} className="text-primary" />
           </View>
-          <Text numberOfLines={1} className="flex-1 text-[13px] font-medium text-muted-foreground">
+          <Text numberOfLines={1} className="flex-1 text-[14px] font-medium text-muted-foreground">
             Period details
           </Text>
         </View>
@@ -387,7 +383,7 @@ export function CashPeriodCard({ position, loading, className }: { position: Cas
                 { label: "Per day left", value: money(perDay) },
               ].map((s) => (
                 <View key={s.label} className="min-w-0 flex-1 items-center">
-                  <Text className="text-[11px] text-muted-foreground">{s.label}</Text>
+                  <Text className="text-[12px] text-muted-foreground">{s.label}</Text>
                   <Text numberOfLines={1} adjustsFontSizeToFit className={cn("text-sm font-semibold", s.tone)}>
                     {s.value}
                   </Text>

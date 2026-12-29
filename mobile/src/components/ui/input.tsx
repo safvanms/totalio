@@ -43,7 +43,7 @@ export const Textarea = React.forwardRef<React.ComponentRef<typeof TextInput>, T
 Textarea.displayName = "Textarea";
 
 export const Label = ({ className, children }: { className?: string; children: React.ReactNode }) => (
-  <Text className={cn("text-[13px] font-medium leading-none text-foreground/90", className)}>{children}</Text>
+  <Text className={cn("text-[14px] font-medium leading-none text-foreground/90", className)}>{children}</Text>
 );
 
 /** Label + control + error/hint, consistent spacing for every form (as on the website). */
@@ -67,7 +67,7 @@ export function Field({
       {label ? (
         <Label>
           {label}
-          {required ? <Text className="text-[13px] text-destructive"> *</Text> : null}
+          {required ? <Text className="text-[14px] text-destructive"> *</Text> : null}
         </Label>
       ) : null}
       {children}

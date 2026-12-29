@@ -91,6 +91,8 @@ export function pdfBar(fixed = false) {
 /** Styles for pdfFramed(): the frame table stays invisible whatever the page's own table styles. */
 export const PDF_FRAME_CSS = `
   table.pdf-frame { width: 100%; border-collapse: collapse; margin: 0 !important; }
+  table.pdf-frame > thead { display: table-header-group; }
+  table.pdf-frame > thead > tr > th { padding: 0 !important; border: 0 !important; background: none !important; color: inherit; font-weight: inherit; text-align: left; }
   table.pdf-frame > tbody > tr > td, table.pdf-frame > tfoot > tr > td { padding: 0 !important; border: 0 !important; background: none !important; font-weight: inherit; }
   table.pdf-frame > tbody > tr, table.pdf-frame > tfoot > tr { page-break-inside: auto !important; break-inside: auto !important; }
   table.pdf-frame > tfoot .space { height: 40px; }
@@ -114,12 +116,14 @@ export function pdfBrand(period?: string, business = false) {
 }
 
 /**
- * A flowing document with the footer on every page: the frame's table footer repeats on each printed page
- * to keep the bottom clear, and the footer itself is pinned there. Reports get the violet bar; `business`
- * (Income & Expense) the tax invoice's footer. Needs PDF_FOOTER_CSS and PDF_FRAME_CSS.
+ * A flowing document with the letterhead and footer on every page, like the website's PDFs: `head` (pdfBrand)
+ * sits in the frame's table header, which the print engine repeats at the top of each page; the table footer
+ * repeats to keep the bottom clear, and the footer itself is pinned there. Reports get the violet bar;
+ * `business` (Income & Expense) the tax invoice's footer. Needs PDF_FOOTER_CSS and PDF_FRAME_CSS.
  */
-export function pdfFramed(body: string, business = false) {
-  return `<table class="pdf-frame"><tbody><tr><td>${body}</td></tr></tbody><tfoot><tr><td><div class="space"></div></td></tr></tfoot></table>${business ? pdfFooter(PDF_FOOTER_LEFT_BUSINESS, true) : pdfBar(true)}`;
+export function pdfFramed(body: string, business = false, head = "") {
+  const thead = head ? `<thead><tr><th>${head}</th></tr></thead>` : "";
+  return `<table class="pdf-frame">${thead}<tbody><tr><td>${body}</td></tr></tbody><tfoot><tr><td><div class="space"></div></td></tr></tfoot></table>${business ? pdfFooter(PDF_FOOTER_LEFT_BUSINESS, true) : pdfBar(true)}`;
 }
 
 /** Page frame shared by every PDF the app makes (Totalio letterhead, like the website's PDFs). */
@@ -140,7 +144,7 @@ export function pdfPage(heading: string, body: string, period?: string) {
   .num { text-align: right; white-space: nowrap; }
   .muted { color: #6e6e78; }
   </style></head><body>
-  ${pdfFramed(`${pdfBrand(period)}<h1>${esc(heading)}</h1>${body}`)}</body></html>`;
+  ${pdfFramed(`<h1>${esc(heading)}</h1>${body}`, false, pdfBrand(period))}</body></html>`;
 }
 
 /** The website's exportPDF tables (lib/export.ts) as HTML. */

@@ -43,7 +43,7 @@ export function AppHeader({ title, back }: { title?: string; back?: boolean }) {
             <BrandLogo size={36} />
             <View className="min-w-0">
               <BrandWordmark className="text-[17px]" />
-              {t.business ? <Text className="text-[11px] font-semibold uppercase tracking-[1.5px] text-primary">Business</Text> : null}
+              {t.business ? <Text className="text-[12px] font-semibold uppercase tracking-[1.5px] text-primary">Business</Text> : null}
             </View>
           </Pressable>
         )}

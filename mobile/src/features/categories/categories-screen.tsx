@@ -125,7 +125,7 @@ export function CategoriesScreen() {
                 <Button variant="outline" size="icon" icon={SlidersHorizontal} accessibilityLabel={`Sort and period${changed ? ` (${changed} changed)` : ""}`} onPress={() => setSheet(true)} />
                 {changed > 0 && (
                   <View pointerEvents="none" className="absolute -right-1 -top-1 h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1">
-                    <Text className="text-[10px] font-semibold text-primary-foreground">{changed}</Text>
+                    <Text className="text-[11px] font-semibold text-primary-foreground">{changed}</Text>
                   </View>
                 )}
               </View>
@@ -291,7 +291,7 @@ const CategoryCard = React.memo(function CategoryCard({ stat, byId, all, dim }: 
               {c.name}
             </Text>
             <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
-              <Text className="font-mono text-[11px] text-muted-foreground">{c.code}</Text>
+              <Text className="font-mono text-[12px] text-muted-foreground">{c.code}</Text>
               {c.type === "CALCULATED" ? (
                 <Badge icon={Calculator}>Grouped</Badge>
               ) : (
@@ -328,7 +328,7 @@ const CategoryCard = React.memo(function CategoryCard({ stat, byId, all, dim }: 
           <View className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted" accessibilityLabel={`${formatPercent(share)} of total expenses`}>
             <View className="h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, share))}%`, backgroundColor: c.color }} />
           </View>
-          <Text className="mt-2.5 text-[11px] text-muted-foreground">Created {date(c.createdAt.slice(0, 10))}</Text>
+          <Text className="mt-2.5 text-[12px] text-muted-foreground">Created {date(c.createdAt.slice(0, 10))}</Text>
         </View>
       </Card>
     </Pressable>

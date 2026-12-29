@@ -8,7 +8,7 @@ import { Button, Field, Icon, Input, Text } from "~/components/ui";
 import { useZodForm } from "~/hooks/use-form";
 import { useMobileConfig } from "~/hooks/use-config";
 import { useAuth } from "~/stores/auth-store";
-import { AuthShell, AuthSwitch, AuthTitle, FormError } from "./auth-shell";
+import { AUTH_BUTTON, AUTH_INPUT, AuthShell, AuthSwitch, AuthTitle, FormError } from "./auth-shell";
 import { PasswordInput } from "./password-input";
 import { SocialButtons } from "./social";
 
@@ -56,10 +56,12 @@ export function LoginScreen() {
           <Text className="text-sm text-destructive">{socialError}</Text>
         </View>
       ) : null}
-      <View className="mt-6 gap-4">
+      <View className="mt-7 gap-4">
         <Field label="Email" error={form.errors.email}>
           <Input
             {...form.field("email")}
+            className={AUTH_INPUT}
+            placeholder="you@example.com"
             editable={!busy}
             autoComplete="email"
             textContentType="username"
@@ -74,6 +76,8 @@ export function LoginScreen() {
           <PasswordInput
             ref={password}
             {...form.field("password")}
+            className={AUTH_INPUT}
+            placeholder="Enter your password"
             editable={!busy}
             autoComplete="current-password"
             textContentType="password"
@@ -89,7 +93,7 @@ export function LoginScreen() {
           </View>
         ) : null}
         <FormError message={form.errors.root} />
-        <Button size="lg" className="w-full" loading={busy} onPress={onSubmit}>
+        <Button size="lg" className={`w-full ${AUTH_BUTTON}`} textClassName="text-base font-semibold" loading={busy} onPress={onSubmit}>
           {opening ? "Opening your dashboard…" : busy ? "Signing in…" : "Sign in"}
         </Button>
       </View>

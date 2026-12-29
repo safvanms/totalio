@@ -2,7 +2,7 @@ import * as React from "react";
 import { Pressable, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { LockOpen, ShieldCheck } from "lucide-react-native";
-import { Button, Checkbox, Field, Icon, Input, Text, toast } from "~/components/ui";
+import { Button, Checkbox, Field, Input, Text, toast } from "~/components/ui";
 import { errorMessage } from "~/lib/api";
 import { API_URL } from "~/lib/config";
 import { recover, unlock } from "~/lib/vault";
@@ -10,7 +10,7 @@ import { useAuth } from "~/stores/auth-store";
 import { useWelcome } from "~/stores/welcome-store";
 import { useVaultStore } from "@/stores/vault-store";
 import { isRecoveryKeyShape, MIN_PASSPHRASE } from "@/lib/vault/crypto";
-import { AuthShell, AuthSubtitle, AuthTitle, FormError } from "~/features/auth/auth-shell";
+import { AUTH_BUTTON, AUTH_INPUT, AuthShell, AuthSubtitle, AuthTitle, FormError } from "~/features/auth/auth-shell";
 import { PasswordInput, strength } from "~/features/auth/password-input";
 
 /**
@@ -23,12 +23,7 @@ export function VaultUnlockScreen() {
   const [view, setView] = React.useState<"pass" | "recover">("pass");
   if (!meta) return null;
   return (
-    <AuthShell>
-      <View className="items-center">
-        <View className="mb-4 h-12 w-12 items-center justify-center rounded-2xl bg-primary/10">
-          <Icon as={ShieldCheck} size={24} className="text-primary" />
-        </View>
-      </View>
+    <AuthShell icon={ShieldCheck}>
       <AuthTitle>{view === "recover" ? "Use your recovery key" : "Unlock your data"}</AuthTitle>
       <AuthSubtitle className="mt-2 text-center">
         {view === "recover"
@@ -65,7 +60,7 @@ function UnlockForm({ onRecover }: { onRecover: () => void }) {
   return (
     <View className="gap-4">
       <Field label="Encryption passphrase" error={error ?? undefined}>
-        <PasswordInput value={pass} onChangeText={setPass} editable={!busy} autoFocus autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void submit()} />
+        <PasswordInput value={pass} onChangeText={setPass} className={AUTH_INPUT} placeholder="Enter your encryption passphrase" editable={!busy} autoFocus autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void submit()} />
       </Field>
       <Checkbox
         checked={remember}
@@ -78,7 +73,7 @@ function UnlockForm({ onRecover }: { onRecover: () => void }) {
           </View>
         }
       />
-      <Button size="lg" icon={busy ? undefined : LockOpen} className="w-full" disabled={!pass} loading={busy} onPress={() => void submit()}>
+      <Button size="lg" icon={busy ? undefined : LockOpen} className={`w-full ${AUTH_BUTTON}`} textClassName="text-base font-semibold" disabled={!pass} loading={busy} onPress={() => void submit()}>
         {busy ? "Unlocking…" : "Unlock"}
       </Button>
       <Pressable hitSlop={8} accessibilityRole="button" onPress={onRecover} disabled={busy} className="self-center py-1">
@@ -119,10 +114,10 @@ function RecoverForm({ onBack }: { onBack: () => void }) {
   return (
     <View className="gap-4">
       <Field label="Recovery key" hint="32 letters and numbers; dashes and spaces don't matter.">
-        <Input value={code} onChangeText={setCode} editable={!busy} autoFocus autoCapitalize="characters" autoCorrect={false} autoComplete="off" className="font-mono" />
+        <Input value={code} onChangeText={setCode} editable={!busy} autoFocus autoCapitalize="characters" autoCorrect={false} autoComplete="off" className={`${AUTH_INPUT} font-mono`} placeholder="XXXX-XXXX-XXXX-XXXX-…" />
       </Field>
       <Field label="New encryption passphrase" hint={`At least ${MIN_PASSPHRASE} characters. A short sentence is easy to remember and hard to guess.`}>
-        <PasswordInput value={pass} onChangeText={setPass} editable={!busy} autoComplete="new-password" textContentType="newPassword" />
+        <PasswordInput value={pass} onChangeText={setPass} className={AUTH_INPUT} placeholder="Choose a new passphrase" editable={!busy} autoComplete="new-password" textContentType="newPassword" />
         {pass ? (
           <View className="mt-1.5 flex-row items-center gap-2">
             <View className="flex-1 flex-row gap-1">
@@ -135,10 +130,10 @@ function RecoverForm({ onBack }: { onBack: () => void }) {
         ) : null}
       </Field>
       <Field label="Type it again" error={confirm && confirm !== pass ? "The two don't match" : undefined}>
-        <PasswordInput value={confirm} onChangeText={setConfirm} editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={() => void submit()} />
+        <PasswordInput value={confirm} onChangeText={setConfirm} className={AUTH_INPUT} placeholder="Type it again" editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={() => void submit()} />
       </Field>
       <FormError message={error} />
-      <Button size="lg" className="w-full" disabled={!ok} loading={busy} onPress={() => void submit()}>
+      <Button size="lg" className={`w-full ${AUTH_BUTTON}`} textClassName="text-base font-semibold" disabled={!ok} loading={busy} onPress={() => void submit()}>
         Unlock and save new passphrase
       </Button>
       <View className="flex-row flex-wrap justify-between gap-2">

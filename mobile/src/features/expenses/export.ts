@@ -90,7 +90,7 @@ tfoot td{background:#f3ecfe;font-weight:bold}
 @page{margin:28px 28px 18px}
 ${PDF_FOOTER_CSS}
 ${PDF_FRAME_CSS}
-</style></head><body>${pdfFramed(`${pdfBrand(period)}<h1>${esc(heading)}</h1><p class="gen">Generated ${esc(new Date().toLocaleString())} · Totalio</p>${body}`)}</body></html>`;
+</style></head><body>${pdfFramed(`<h1>${esc(heading)}</h1><p class="gen">Generated ${esc(new Date().toLocaleString())} · Totalio</p>${body}`, false, pdfBrand(period))}</body></html>`;
 }
 
 const MIME = {

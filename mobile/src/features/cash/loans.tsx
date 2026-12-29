@@ -71,7 +71,7 @@ export function LoanSummaryCards({ className }: { className?: string }) {
               <Text numberOfLines={1} adjustsFontSizeToFit className="mt-1 text-lg font-semibold tracking-tight">
                 {money(c.amount)}
               </Text>
-              <Text numberOfLines={1} className="mt-0.5 text-[11px] text-muted-foreground">
+              <Text numberOfLines={1} className="mt-0.5 text-[12px] text-muted-foreground">
                 {c.count ? pluralize(c.count, "open entry", "open entries") : "All settled"}
               </Text>
             </Card>
@@ -208,7 +208,7 @@ export function LoansSection({ className }: { className?: string }) {
                 </View>
                 <View className="items-end">
                   <Text className="text-sm font-semibold">{money(l.settled ? l.amount : l.outstanding)}</Text>
-                  {!l.settled && l.repaid > 0 ? <Text className="text-[11px] text-muted-foreground">left</Text> : null}
+                  {!l.settled && l.repaid > 0 ? <Text className="text-[12px] text-muted-foreground">left</Text> : null}
                 </View>
                 <Icon as={MoreHorizontal} size={18} className="-mr-1 text-muted-foreground" accessibilityLabel={`Actions for ${l.person}`} />
               </Pressable>

@@ -69,7 +69,8 @@ function billHtml(p: InvoicePage, money: (n: number) => string, date: (key: stri
   .thanks b { font-size: 11px; }
   .thanks div { color: #6b7280; margin-top: 4px; }
   ${PDF_FOOTER_CSS}
-  .pdf-foot { margin-top: auto; padding-top: 24px; }
+  .pdf-foot.fixed { left: 40px; right: 40px; bottom: 16px; }
+  .sheet { padding-bottom: 52px; }
   </style></head><body><div class="sheet">
   <div class="top">
     ${s.logo ? `<img class="logo" src="${s.logo}"/>` : ""}
@@ -93,7 +94,7 @@ function billHtml(p: InvoicePage, money: (n: number) => string, date: (key: stri
     <div class="sums">${sums.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${v}</span></div>`).join("")}<div class="grand"><span>Grand Total</span><b>${amt(t.balance)}</b></div></div>
   </div>
   <div class="thanks"><b>Thank you for your support!</b><div>${esc(s.name)}</div></div>
-  ${pdfFooter(p.footer.left)}
+  ${pdfFooter(p.footer.left, true)}
   </div></body></html>`;
 }
 
@@ -186,7 +187,8 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   .stamp small .who { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .stamp small .when { flex-shrink: 0; }
   ${PDF_FOOTER_CSS}
-  .pdf-foot { margin-top: 14px; }
+  .pdf-foot.fixed { left: 30px; right: 30px; bottom: 16px; }
+  .sheet { padding-bottom: 46px; }
   </style></head><body><div class="sheet">
   <h1>${esc(p.title)}</h1>
   <div class="box seller">
@@ -236,7 +238,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
         : `<div class="stamp"><svg viewBox="0 0 20 20" width="19" height="19" style="flex-shrink:0"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.8 10.3l2.9 2.9 5.6-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Digitally Signed</b><small><span class="who">${esc(s.name || "Totalio")}</span><span class="when">&nbsp;· ${esc(date(p.date))}</span></small></div></div>`
     }<span>Authorized Signatory</span></div>
   </div>
-  ${pdfFooter(p.footer.left)}
+  ${pdfFooter(p.footer.left, true)}
   </div></body></html>`;
 }
 
@@ -247,7 +249,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
 export async function invoicePreviewHtml(p: InvoicePage, money: (n: number) => string, date: (key: string) => string) {
   return invoiceHtml(p, money, date)
     .replace('<meta charset="utf-8"/>', `<meta charset="utf-8"/><meta name="viewport" content="width=${A4.width + 24}, user-scalable=yes"/>`)
-    .replace("</style>", `html { background: #e4e4e8; } body { padding: 12px; } .sheet { background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.18); }</style>`);
+    .replace("</style>", `html { background: #e4e4e8; } body { padding: 12px; } .sheet { background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.18); position: relative; } /* on screen the footer sits at the foot of the sheet; printed, it's pinned to the bottom of every page */ .pdf-foot.fixed { position: absolute; }</style>`);
 }
 
 /**

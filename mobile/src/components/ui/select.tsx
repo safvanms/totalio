@@ -1,6 +1,6 @@
 import * as React from "react";
 import { FlatList, Pressable, View } from "react-native";
-import { Check, ChevronDown, Search } from "lucide-react-native";
+import { Check, ChevronDown, Search, type LucideIcon } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { Dialog } from "./dialog";
 import { Input } from "./input";
@@ -13,6 +13,8 @@ export interface SelectOption<T extends string = string> {
   description?: string;
   /** Rendered before the label (category icon, colour dot…) */
   left?: React.ReactNode;
+  /** An icon in a tinted tile before the label (filled in when selected); use instead of left */
+  icon?: LucideIcon;
   disabled?: boolean;
 }
 
@@ -45,6 +47,9 @@ export function Select<T extends string>({
   const current = options.find((o) => o.value === value);
   const search = searchable ?? options.length > 8;
   const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
+  // Rows with a second line or an icon tile are taller; a short list is sized to fit its rows exactly.
+  const rowH = options.some((o) => o.description || o.icon) ? 60 : 52;
+  const GAP = 4;
   return (
     <>
       <Pressable
@@ -83,31 +88,49 @@ export function Select<T extends string>({
             <Input value={q} onChangeText={setQ} placeholder="Search" autoCorrect={false} className="pl-9" />
           </View>
         )}
-        <View className={options.length > 8 ? "flex-1" : "min-h-[60px]"} style={options.length > 8 ? undefined : { height: Math.min(shown.length, 8) * 52 + 8 }}>
+        <View className={options.length > 8 ? "flex-1" : "min-h-[60px]"} style={options.length > 8 ? undefined : { height: Math.min(shown.length, 8) * (rowH + GAP) + 8 }}>
           <FlatList
             data={shown}
             keyExtractor={(o) => o.value}
             keyboardShouldPersistTaps="handled"
+            ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
             renderItem={({ item: o }) => {
               const on = o.value === value;
               return (
                 <Pressable
                   disabled={o.disabled}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on, disabled: o.disabled }}
                   onPress={() => {
                     onChange(o.value);
                     setOpen(false);
                     setQ("");
                   }}
-                  className={cn("min-h-[52px] flex-row items-center gap-3 rounded-lg px-2 active:bg-accent", on && "bg-accent", o.disabled && "opacity-40")}
+                  style={{ minHeight: rowH }}
+                  className={cn(
+                    "flex-row items-center gap-3 rounded-xl border px-3",
+                    on ? "border-primary/25 bg-primary/10" : "border-transparent active:bg-accent",
+                    o.disabled && "opacity-40",
+                  )}
                 >
-                  {o.left}
+                  {o.icon ? (
+                    <View className={cn("h-9 w-9 items-center justify-center rounded-lg", on ? "bg-primary" : "bg-primary/10")}>
+                      <Icon as={o.icon} size={18} className={on ? "text-primary-foreground" : "text-primary"} />
+                    </View>
+                  ) : (
+                    o.left
+                  )}
                   <View className="min-w-0 flex-1">
-                    <Text numberOfLines={1} className={cn("text-[15px]", on && "font-medium text-primary")}>
+                    <Text numberOfLines={1} className={cn("text-[15px]", on ? "font-semibold text-primary" : "font-medium")}>
                       {o.label}
                     </Text>
                     {o.description ? <Text numberOfLines={1} className="text-xs text-muted-foreground">{o.description}</Text> : null}
                   </View>
-                  {on && <Icon as={Check} size={18} className="text-primary" />}
+                  {on && (
+                    <View className="h-6 w-6 items-center justify-center rounded-full bg-primary">
+                      <Icon as={Check} size={14} strokeWidth={3} className="text-primary-foreground" />
+                    </View>
+                  )}
                 </Pressable>
               );
             }}

@@ -26,7 +26,7 @@ export function BusinessBadge({ className, label = "Business" }: { className?: s
       style={{ borderRadius: 999, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 2, alignSelf: "flex-start" }}
     >
       <Icon as={Briefcase} size={12} className="text-white" />
-      <Text className={cn("text-[10px] font-semibold uppercase tracking-wide text-white", className)}>{label}</Text>
+      <Text className={cn("text-[11px] font-semibold uppercase tracking-wide text-white", className)}>{label}</Text>
     </LinearGradient>
   );
 }
@@ -163,7 +163,7 @@ export function TermsAgreement({ checked, onChange }: { checked: boolean; onChan
           </Text>
           , including that the plan is valid for the period shown and payments are non-refundable.
         </Text>
-        {!checked && <Text className="mt-0.5 text-[11px] text-muted-foreground/80">Tick the box to continue to payment.</Text>}
+        {!checked && <Text className="mt-0.5 text-[12px] text-muted-foreground/80">Tick the box to continue to payment.</Text>}
       </View>
     </View>
   );
@@ -197,7 +197,7 @@ export function ChoosePlanAndPay({ plan, renew = false, className, onPaid }: { p
                     <Text className="text-sm font-semibold">{o.name}</Text>
                     {o.badge ? (
                       <View className="rounded-full bg-primary/10 px-2 py-0.5">
-                        <Text className="text-[11px] font-medium text-primary">{o.badge}</Text>
+                        <Text className="text-[12px] font-medium text-primary">{o.badge}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -325,7 +325,7 @@ function PaymentSlip({ payment: p }: { payment: PaymentRow }) {
             {p.method ? ` via ${p.method.toUpperCase()}` : ""} · covers {fmtDate(p.periodStart)} – {fmtDate(p.periodEnd)}
           </Text>
           {p.paymentId ? (
-            <Text numberOfLines={1} className="font-mono text-[11px] text-muted-foreground">
+            <Text numberOfLines={1} className="font-mono text-[12px] text-muted-foreground">
               {p.paymentId}
             </Text>
           ) : null}

@@ -5,7 +5,7 @@ import { forgotPasswordSchema } from "@/lib/validation";
 import { api, errorMessage } from "~/lib/api";
 import { Button, Field, Input, Text } from "~/components/ui";
 import { useZodForm } from "~/hooks/use-form";
-import { AuthShell, AuthSubtitle, AuthSwitch, AuthTitle, FormError } from "./auth-shell";
+import { AUTH_BUTTON, AUTH_INPUT, AuthShell, AuthSubtitle, AuthSwitch, AuthTitle, FormError } from "./auth-shell";
 
 export function ForgotPasswordScreen() {
   const { email } = useLocalSearchParams<{ email?: string }>();
@@ -48,6 +48,8 @@ export function ForgotPasswordScreen() {
         <Field label="Email" error={form.errors.email}>
           <Input
             {...form.field("email")}
+            className={AUTH_INPUT}
+            placeholder="you@example.com"
             editable={!form.submitting}
             autoFocus
             autoComplete="email"
@@ -59,7 +61,7 @@ export function ForgotPasswordScreen() {
           />
         </Field>
         <FormError message={form.errors.root} />
-        <Button size="lg" className="w-full" loading={form.submitting} onPress={onSubmit}>
+        <Button size="lg" className={`w-full ${AUTH_BUTTON}`} textClassName="text-base font-semibold" loading={form.submitting} onPress={onSubmit}>
           {form.submitting ? "Sending…" : "Send reset link"}
         </Button>
       </View>

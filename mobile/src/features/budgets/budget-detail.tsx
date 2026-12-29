@@ -44,7 +44,7 @@ export function InsightRow({ insight, budget, onOpen, compact }: { insight: Insi
           ) : null}
           <Text className="text-sm font-semibold">{insight.title}</Text>
         </View>
-        <Text className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{insight.text}</Text>
+        <Text className="mt-0.5 text-[14px] leading-relaxed text-muted-foreground">{insight.text}</Text>
         {insight.action && budget && insight.action.amount !== budget.budget.amount ? (
           <Button size="xs" variant="outline" className="mt-2 self-start" loading={save.isPending} onPress={apply}>
             {`${insight.action.kind === "lower" ? "Lower" : "Update"} budget to ${money(insight.action.amount)}`}
@@ -179,7 +179,7 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
               history={s.history}
               current={{ label: s.isCurrent ? `${monthLabel(s.month)}*` : monthLabel(s.month), spent: s.spent, limit: s.limit, over: s.status === "over" }}
             />
-            {s.isCurrent ? <Text className="mt-1 text-[11px] text-muted-foreground">* this month so far</Text> : null}
+            {s.isCurrent ? <Text className="mt-1 text-[12px] text-muted-foreground">* this month so far</Text> : null}
             {s.history.length > 0 ? (
               <View className="mt-3" accessibilityLabel="Spending per month against the budget">
                 <View className="flex-row py-1">

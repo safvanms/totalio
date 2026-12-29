@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BackHandler, View } from "react-native";
+import { BackHandler, Keyboard, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Text } from "~/components/ui";
 import { BrandLogo, BrandWordmark } from "~/components/shared/brand";
@@ -7,8 +7,10 @@ import { useMobileConfig } from "~/hooks/use-config";
 
 /**
  * Emergency mode (admin › Site), as on the website: while it's on, the app shows
- * only this, with no navigation at all (the root layout renders no screens
- * behind it). When it ends, everything is fetched fresh.
+ * only this. The screens stay mounted underneath (covered, untouchable and hidden
+ * from screen readers): tearing the root navigator down and rebuilding it when
+ * emergency mode ends crashed the app on iOS. When it ends, everything is
+ * fetched fresh.
  */
 function useEmergency() {
   const e = useMobileConfig().data?.emergency;
@@ -22,10 +24,22 @@ function useEmergency() {
   return on && e ? e : null;
 }
 
-/** Renders its children, or only the emergency message while emergency mode is on. */
+/** Renders its children, covered by the emergency message while emergency mode is on. */
 export function EmergencyGate({ children }: { children: React.ReactNode }) {
   const e = useEmergency();
-  return e ? <EmergencyScreen title={e.title} message={e.message} /> : <>{children}</>;
+  const on = !!e;
+  React.useEffect(() => {
+    if (on) Keyboard.dismiss();
+  }, [on]);
+  // The wrapper is always the same View, so turning emergency mode on or off never remounts the app.
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} pointerEvents={on ? "none" : "auto"} importantForAccessibility={on ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={on}>
+        {children}
+      </View>
+      {e ? <EmergencyScreen title={e.title} message={e.message} /> : null}
+    </View>
+  );
 }
 
 export function EmergencyScreen({ title, message }: { title: string; message: string }) {
@@ -38,7 +52,7 @@ export function EmergencyScreen({ title, message }: { title: string; message: st
     return () => sub.remove();
   }, []);
   return (
-    <View accessibilityRole="alert" className="absolute inset-0 z-50 items-center justify-center bg-background px-8">
+    <View accessibilityRole="alert" accessibilityViewIsModal style={{ elevation: 50 }} className="absolute inset-0 z-50 items-center justify-center bg-background px-8">
       <View className="items-center gap-3">
         <BrandLogo size={72} />
         <BrandWordmark className="text-2xl" />

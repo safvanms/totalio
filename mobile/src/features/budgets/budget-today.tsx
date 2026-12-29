@@ -43,7 +43,7 @@ export function TodayCard({ overview, onOpen, className }: { overview: BudgetOve
           <Text numberOfLines={1} className={cn("text-base font-bold leading-tight", total < 0 && "text-destructive")}>
             {money(Math.abs(total))}
           </Text>
-          <Text className="text-[11px] text-muted-foreground">{total < 0 ? "overspent today" : overall ? "left, overall" : "left, in all"}</Text>
+          <Text className="text-[12px] text-muted-foreground">{total < 0 ? "overspent today" : overall ? "left, overall" : "left, in all"}</Text>
         </View>
       </View>
 

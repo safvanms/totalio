@@ -23,7 +23,9 @@ import {
 } from "@expo-google-fonts/geist";
 import { ThemeProvider, DarkTheme, DefaultTheme } from "expo-router";
 import { queryClient, persistOptions, persister } from "~/lib/query-client";
-import { useAuth, onSignOut } from "~/stores/auth-store";
+import { useAuth, onSignOut, onSessionReset } from "~/stores/auth-store";
+import { resetOutbox } from "~/lib/outbox";
+import { useVaultStore } from "@/stores/vault-store";
 import { useLock, watchAppLock } from "~/stores/lock-store";
 import { on } from "~/lib/events";
 import { applyThemePreference } from "~/lib/theme-preference";
@@ -51,6 +53,16 @@ onSignOut(async () => {
   persister.removeClient();
   useLock.setState({ locked: false });
   await endVaultSession();
+});
+
+// A new session (sign-in, demo, or the end of a sign-out): wipe everything held for the previous
+// account, so the next one starts from nothing: no cached data, no encryption state, no queued saves.
+onSessionReset(async () => {
+  await queryClient.cancelQueries();
+  queryClient.clear();
+  persister.removeClient();
+  resetOutbox();
+  useVaultStore.setState({ userId: null, mode: "off", meta: null, pending: 0, downgrade: false, key: null, restoring: false });
 });
 
 export default function RootLayout() {

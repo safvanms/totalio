@@ -15,7 +15,8 @@ const PERKS = ["Unlimited expenses and categories", "Cash in hand, formulas and 
 /** Payment screen: replaces every page while the plan is locked (the website's Paywall). */
 export function Paywall({ plan }: { plan: BillingStatus }) {
   return (
-    <ScrollView className="flex-1" contentContainerClassName="items-center px-4 py-6 pb-16" refreshControl={<AppRefreshControl />}>
+    // grow + justify-center: a short page sits in the middle of the screen; a long one still scrolls from the top.
+    <ScrollView className="flex-1" contentContainerClassName="grow items-center justify-center px-4 py-10" refreshControl={<AppRefreshControl />}>
       <LinearGradient colors={["#6366f1", "#8b5cf6", "#7c3aed"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 56, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center" }}>
         <Icon as={Lock} size={24} className="text-white" />
       </LinearGradient>

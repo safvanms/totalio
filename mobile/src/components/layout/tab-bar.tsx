@@ -82,7 +82,7 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
                   >
                     <Icon as={t.icon} size={22} strokeWidth={on ? 2.25 : 1.9} className={tint(on)} />
                     {!compact && (
-                      <Text numberOfLines={1} className={cn("mt-1 px-0.5 text-[10px] font-semibold leading-none tracking-tight", tint(on))}>
+                      <Text numberOfLines={1} className={cn("mt-1 px-0.5 text-[11px] font-semibold leading-none tracking-tight", tint(on))}>
                         {label}
                       </Text>
                     )}
@@ -105,7 +105,7 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
             >
               <View className={cn("h-full w-full items-center justify-center rounded-full", moreOn && lensClass)}>
                 <Icon as={Ellipsis} size={22} strokeWidth={moreOn ? 2.6 : 2.2} className={tint(moreOn)} />
-                {!compact && <Text className={cn("mt-1 text-[10px] font-semibold leading-none tracking-tight", tint(moreOn))}>More</Text>}
+                {!compact && <Text className={cn("mt-1 text-[11px] font-semibold leading-none tracking-tight", tint(moreOn))}>More</Text>}
               </View>
             </Pressable>
           </Glass>

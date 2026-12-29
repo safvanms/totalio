@@ -59,7 +59,7 @@ export function Toaster() {
               <Icon as={I} size={18} className={cn("mt-0.5", color)} />
               <View className="min-w-0 flex-1">
                 <Text className="text-sm font-medium">{t.title}</Text>
-                {t.description ? <Text className="mt-0.5 text-[13px] text-muted-foreground">{t.description}</Text> : null}
+                {t.description ? <Text className="mt-0.5 text-[14px] text-muted-foreground">{t.description}</Text> : null}
               </View>
               {t.action ? (
                 <Pressable onPress={() => { t.action!.onPress(); dismiss(t.id); }} className="rounded-md bg-primary px-2.5 py-1">

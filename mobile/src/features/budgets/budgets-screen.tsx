@@ -337,7 +337,7 @@ function StatusPanel({ overview, filter, onFilter }: { overview: BudgetOverview;
           );
         })}
       </View>
-      <Text className="pt-3 text-[11px] text-muted-foreground">Tap a status to show only those budgets.</Text>
+      <Text className="pt-3 text-[12px] text-muted-foreground">Tap a status to show only those budgets.</Text>
     </Card>
   );
 }

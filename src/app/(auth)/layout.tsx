@@ -67,12 +67,15 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
       <main className="relative flex min-w-0 flex-col overflow-hidden px-4 py-10 sm:px-8 lg:py-8">
         <div className="landing-dots pointer-events-none absolute inset-0 hidden opacity-60 [mask-image:radial-gradient(ellipse_at_center,#000_20%,transparent_70%)] lg:block" aria-hidden />
         <div className="pointer-events-none absolute right-[-10rem] top-[-10rem] hidden h-[26rem] w-[26rem] rounded-full bg-violet-400/15 blur-[110px] lg:block" aria-hidden />
+        {/* Phones and tablets: soft violet glows in the corners, as in the app */}
+        <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-violet-500/30 blur-[90px] dark:bg-violet-500/20 lg:hidden" aria-hidden />
+        <div className="pointer-events-none absolute -bottom-32 -right-28 h-96 w-96 rounded-full bg-indigo-500/25 blur-[90px] dark:bg-indigo-500/15 lg:hidden" aria-hidden />
         <div className="relative flex flex-1 items-center justify-center">
           <div className="w-full max-w-[400px] lg:max-w-[440px] lg:rounded-[1.75rem] lg:border lg:bg-card/90 lg:p-10 lg:shadow-[0_30px_80px_-40px_rgba(49,46,129,0.45)] lg:backdrop-blur">
             {/* App logo above the form, on every screen size */}
-            <div className="mb-3 flex justify-center">
+            <div className="mb-5 flex justify-center">
               <Link href="/" aria-label={`${SITE.name} home`} className="rounded-[22%] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-                <BrandLogo className="h-14 w-14" />
+                <BrandLogo className="h-[72px] w-[72px] lg:h-16 lg:w-16" />
               </Link>
             </div>
             {pause.paused && (

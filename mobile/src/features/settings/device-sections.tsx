@@ -210,7 +210,7 @@ export function SecuritySection() {
         />
         {prefs.enabled ? (
           <View className="gap-1.5">
-            <Text className="text-[13px] font-medium text-foreground/90">Ask again</Text>
+            <Text className="text-[14px] font-medium text-foreground/90">Ask again</Text>
             <Select value={String(prefs.graceSeconds)} onChange={(v) => setPrefs({ graceSeconds: Number(v) })} options={GRACE} title="Ask again" />
           </View>
         ) : null}

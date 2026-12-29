@@ -43,7 +43,7 @@ export function CategoryLabel({
           </Text>
           {category.type === "CALCULATED" && <Icon as={Calculator} size={14} className="text-primary" accessibilityLabel="Grouped category" />}
         </View>
-        {showCode && <Text className="font-mono text-[11px] text-muted-foreground">{category.code}</Text>}
+        {showCode && <Text className="font-mono text-[12px] text-muted-foreground">{category.code}</Text>}
       </View>
     </View>
   );
@@ -119,11 +119,11 @@ function DevErrorDetails({ error }: { error: unknown }) {
   ];
   return (
     <View className="mt-3 w-full max-w-sm rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2">
-      <Text className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Developer details</Text>
+      <Text className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Developer details</Text>
       {rows.map(([k, v]) => (
         <View key={k} className="flex-row gap-2">
-          <Text className="w-16 font-mono text-[11px] text-muted-foreground">{k}</Text>
-          <Text selectable className="flex-1 font-mono text-[11px]">{v}</Text>
+          <Text className="w-16 font-mono text-[12px] text-muted-foreground">{k}</Text>
+          <Text selectable className="flex-1 font-mono text-[12px]">{v}</Text>
         </View>
       ))}
     </View>
@@ -174,7 +174,7 @@ export function StatCard({ label, value, sub, icon, tone = "primary", loading, c
           ) : (
             value
           )}
-          {sub ? typeof sub === "string" ? <Text numberOfLines={1} className="mt-0.5 text-[11px] text-muted-foreground">{sub}</Text> : sub : null}
+          {sub ? typeof sub === "string" ? <Text numberOfLines={1} className="mt-0.5 text-[12px] text-muted-foreground">{sub}</Text> : sub : null}
         </View>
       )}
     </Card>

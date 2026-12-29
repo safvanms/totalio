@@ -104,11 +104,11 @@ export function ChartReadout({ label, value, color, extra, placeholder = "Tap a 
           <Text numberOfLines={1} className="shrink text-xs text-muted-foreground">
             {label}
           </Text>
-          <Text className="text-[13px] font-semibold tabular-nums">{value}</Text>
+          <Text className="text-[14px] font-semibold tabular-nums">{value}</Text>
           {extra ? <Text className="text-xs text-muted-foreground tabular-nums">{extra}</Text> : null}
         </>
       ) : (
-        <Text className="text-[11px] text-muted-foreground/80">{placeholder}</Text>
+        <Text className="text-[12px] text-muted-foreground/80">{placeholder}</Text>
       )}
     </View>
   );
@@ -118,11 +118,11 @@ export function ChartReadout({ label, value, color, extra, placeholder = "Tap a 
 export function PointerCard({ label, rows }: { label?: string; rows: { name: string; value: string; color?: string }[] }) {
   return (
     <View className="min-w-[132px] rounded-xl border border-border bg-card px-3 py-2" style={{ shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 10, elevation: 6 }}>
-      {label ? <Text className="mb-1 text-[11px] font-medium text-muted-foreground">{label}</Text> : null}
+      {label ? <Text className="mb-1 text-[12px] font-medium text-muted-foreground">{label}</Text> : null}
       {rows.map((r) => (
         <View key={r.name} className="flex-row items-center gap-2">
           {r.color ? <View className="h-2 w-2 rounded-full" style={{ backgroundColor: r.color }} /> : null}
-          <Text numberOfLines={1} className="flex-1 text-[11px] text-foreground/80">
+          <Text numberOfLines={1} className="flex-1 text-[12px] text-foreground/80">
             {r.name}
           </Text>
           <Text className="text-xs font-semibold tabular-nums">{r.value}</Text>

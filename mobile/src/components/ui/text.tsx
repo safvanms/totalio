@@ -7,6 +7,6 @@ import { cn } from "~/lib/utils";
  * inherit colour or size from its parent, so every Text carries its own classes.
  */
 export const Text = React.forwardRef<React.ComponentRef<typeof RNText>, TextProps & { className?: string }>(({ className, ...props }, ref) => (
-  <RNText ref={ref} className={cn("font-normal text-[15px] text-foreground", className)} maxFontSizeMultiplier={1.6} {...props} />
+  <RNText ref={ref} className={cn("font-normal text-[16px] text-foreground", className)} maxFontSizeMultiplier={1.6} {...props} />
 ));
 Text.displayName = "Text";

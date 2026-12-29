@@ -118,7 +118,12 @@ export function SavingsSection({ className }: { className?: string }) {
       )}
 
       <SavingDialog open={editing.open} saving={editing.saving} onClose={() => setEditing((e) => ({ ...e, open: false }))} />
-      <SavingSheet saving={open} cash={rows} onClose={() => setOpenId(null)} onEdit={(s) => setEditing({ open: true, saving: s })} />
+      <SavingSheet saving={open} cash={rows} onClose={() => setOpenId(null)} onEdit={(s) => {
+          // The edit form is its own sheet: close this one first (iOS can't show both side by side).
+          setOpenId(null);
+          setTimeout(() => setEditing({ open: true, saving: s }), 350);
+        }}
+      />
     </Card>
   );
 }
@@ -284,18 +289,19 @@ function SavingSheet({ saving, cash, onClose, onEdit }: { saving: Saving | null;
             })}
           </View>
         )}
-      </Dialog>
 
-      <ActionSheet
-        open={menu}
-        onOpenChange={setMenu}
-        title={s.name}
-        actions={[
-          { label: "Edit", icon: Pencil, onPress: () => onEdit(s) },
-          { label: "Delete", icon: Trash2, destructive: true, onPress: () => void remove() },
-        ]}
-      />
-      <MoveDialog saving={s} saved={p.saved} direction={moving} onClose={() => setMoving(null)} />
+        {/* iOS shows a second sheet only when it's rendered inside the first one; side by side, it never opens. */}
+        <ActionSheet
+          open={menu}
+          onOpenChange={setMenu}
+          title={s.name}
+          actions={[
+            { label: "Edit", icon: Pencil, onPress: () => onEdit(s) },
+            { label: "Delete", icon: Trash2, destructive: true, onPress: () => void remove() },
+          ]}
+        />
+        <MoveDialog saving={s} saved={p.saved} direction={moving} onClose={() => setMoving(null)} />
+      </Dialog>
     </>
   );
 }
@@ -303,7 +309,7 @@ function SavingSheet({ saving, cash, onClose, onEdit }: { saving: Saving | null;
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View className="min-w-0 flex-1 items-center rounded-xl border border-border px-2 py-2">
-      <Text className="text-[11px] text-muted-foreground">{label}</Text>
+      <Text className="text-[12px] text-muted-foreground">{label}</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit className="text-sm font-semibold">
         {value}
       </Text>

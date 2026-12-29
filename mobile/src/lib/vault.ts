@@ -63,6 +63,8 @@ export async function forgetKey(userId: string | null | undefined) {
  * reopens the account with a key saved on this phone, if there is one.
  */
 export async function startVaultSession(userId: string, status: VaultStatusDto) {
+  // Another account's status (left from before a sign-in on this phone): never apply it to this one.
+  if (status.userId && status.userId !== userId) return;
   const store = useVaultStore.getState();
   const sameVault = store.userId === userId && store.meta?.id === status.meta?.id && !!store.key;
   if (sameVault) {

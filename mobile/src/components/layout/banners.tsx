@@ -21,7 +21,7 @@ function Bar({ className, icon, children, action, onClose, textClassName = "text
   return (
     <View accessibilityRole="summary" className={cn("flex-row items-center gap-2 px-4 py-2", className)}>
       {icon ? <Icon as={icon} size={16} className={textClassName} /> : null}
-      <Text className={cn("min-w-0 flex-1 text-[13px] font-medium", textClassName)}>{children}</Text>
+      <Text className={cn("min-w-0 flex-1 text-[14px] font-medium", textClassName)}>{children}</Text>
       {action ? (
         <Pressable onPress={action.onPress} className={cn("rounded-md bg-white px-2.5 py-1", action.className)}>
           <Text className={cn("text-xs font-semibold text-violet-700", action.textClassName)}>{action.label}</Text>

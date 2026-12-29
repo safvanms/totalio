@@ -52,6 +52,8 @@ export type VaultState = "off" | "setup" | "encrypted";
 
 export interface VaultStatus {
   /** off = plain account; setup = Business without encryption yet; encrypted = vault exists */
+  /** Whose status this is: the app checks it, so one account's status is never applied to another signed in on the same phone */
+  userId: string;
   state: VaultState;
   meta: {
     id: string;
@@ -88,6 +90,7 @@ export async function vaultStatus(user: Pick<SessionUser, "id" | "isDemo">): Pro
   const vault = await prisma.vault.findUnique({ where: { userId: user.id } });
   if (vault) {
     return {
+      userId: user.id,
       state: "encrypted",
       meta: {
         id: vault.id,
@@ -104,7 +107,7 @@ export async function vaultStatus(user: Pick<SessionUser, "id" | "isDemo">): Pro
     };
   }
   const business = !user.isDemo && (await tierAt(user.id)) === "business";
-  return { state: business ? "setup" : "off", meta: null, pending: 0, downgrade: false };
+  return { userId: user.id, state: business ? "setup" : "off", meta: null, pending: 0, downgrade: false };
 }
 
 const ownerOnly = (user: SessionUser) => {

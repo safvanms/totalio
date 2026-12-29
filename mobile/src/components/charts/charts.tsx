@@ -124,7 +124,7 @@ export function CategoryDonut({ slices, total }: { slices: CategorySlice[]; tota
               <Text numberOfLines={1} adjustsFontSizeToFit className="text-lg font-semibold tabular-nums">
                 {money(picked ? picked.total : total, (picked ? picked.total : total) >= 1e7)}
               </Text>
-              {picked ? <Text className="text-[11px] text-muted-foreground tabular-nums">{pct(picked.total)}%</Text> : null}
+              {picked ? <Text className="text-[12px] text-muted-foreground tabular-nums">{pct(picked.total)}%</Text> : null}
             </View>
           )}
         />
@@ -350,7 +350,7 @@ export function TopCategoriesChart({ slices, total, limit = 8 }: { slices: Categ
       <View className="gap-2.5">
         {data.map((d) => (
           <Pressable key={d.id} onPress={() => setSel((x) => (x === d.id ? null : d.id))} className="flex-row items-center gap-2" accessibilityLabel={`${d.name}: ${money(d.total)}`}>
-            <Text numberOfLines={1} className="w-24 text-[11px] text-muted-foreground">
+            <Text numberOfLines={1} className="w-24 text-[12px] text-muted-foreground">
               {truncate(d.name, 13)}
             </Text>
             <View className="h-[18px] flex-1 justify-center">
@@ -359,7 +359,7 @@ export function TopCategoriesChart({ slices, total, limit = 8 }: { slices: Categ
                 style={{ width: `${Math.max(2, (d.total / max) * 100)}%`, backgroundColor: sel === null || sel === d.id ? d.color : fade(d.color, 0.45) }}
               />
             </View>
-            <Text numberOfLines={1} className="w-[4.5rem] text-right text-[11px] font-medium tabular-nums">
+            <Text numberOfLines={1} className="w-[4.5rem] text-right text-[12px] font-medium tabular-nums">
               {money(d.total, true)}
             </Text>
           </Pressable>
@@ -561,7 +561,7 @@ export function CategoryShareBars({ slices, total, top = 4 }: { slices: Category
             <View className="-mt-2.5 h-8 w-8 items-center justify-center">
               <I color={b.color} size={20} strokeWidth={2} />
             </View>
-            <Text numberOfLines={1} className="mt-1 w-full text-center text-[11px] text-muted-foreground">
+            <Text numberOfLines={1} className="mt-1 w-full text-center text-[12px] text-muted-foreground">
               {b.name}
             </Text>
           </View>

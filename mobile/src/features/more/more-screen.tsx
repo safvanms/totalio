@@ -12,7 +12,7 @@ import {
 } from "lucide-react-native";
 import { moreGroups, moreTools, planLine, type MoreIcon, type MoreItem } from "@/lib/more-menu";
 import { SITE } from "@/lib/site";
-import { Badge, Glass, Icon, Text, confirm, toast } from "~/components/ui";
+import { Badge, Icon, Text, confirm, toast } from "~/components/ui";
 import { Screen } from "~/components/layout/screen";
 import { BrandLogo, BrandWordmark } from "~/components/shared/brand";
 import { Avatar } from "~/features/settings/account-section";
@@ -54,11 +54,27 @@ function Tile({ icon, color, size = 30, plain }: { icon: MoreIcon; color: string
   );
 }
 
+/**
+ * A More page card: a lightly see-through surface with a clear border and a soft
+ * shadow, so it reads well in light mode too (it replaced the liquid glass here).
+ */
+function Panel({ radius = 22, children }: { radius?: number; children: React.ReactNode }) {
+  const { dark } = useTheme();
+  return (
+    // Shadow on the outside, clipping on the inside: iOS drops the shadow of a view that clips.
+    <View style={{ borderRadius: radius, shadowColor: dark ? "#000" : "#4338ca", shadowOpacity: dark ? 0.3 : 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } }}>
+      <View className={cn("overflow-hidden border", dark ? "border-white/[0.09] bg-white/[0.06]" : "border-black/[0.06] bg-white/[0.82]")} style={{ borderRadius: radius }}>
+        {children}
+      </View>
+    </View>
+  );
+}
+
 const pressed = ({ pressed: p }: { pressed: boolean }) => (p ? { opacity: 0.7, transform: [{ scale: 0.98 }] } : undefined);
 
 /**
  * The "More" tab: profile and plan, the tools that aren't in the tab bar, then every setting, help and
- * policy as grouped glass lists, like the iOS Settings app. Same contents as the website (lib/more-menu).
+ * policy as grouped card lists, like the iOS Settings app. Same contents as the website (lib/more-menu).
  */
 export function MoreScreen() {
   const user = useUser();
@@ -104,7 +120,7 @@ export function MoreScreen() {
 
   return (
     <Screen contentClassName="pt-3">
-      {/* Soft colour behind the glass, so it has something to refract */}
+      {/* Soft colour behind the top of the page */}
       <View pointerEvents="none" style={{ position: "absolute", top: -40, left: -40, right: -40, height: 320 }}>
         <LinearGradient
           colors={dark ? ["rgba(99,102,241,0.28)", "rgba(168,85,247,0.12)", "transparent"] : ["rgba(129,140,248,0.30)", "rgba(232,121,249,0.14)", "transparent"]}
@@ -119,14 +135,14 @@ export function MoreScreen() {
       </Text>
 
       {/* Profile and plan */}
-      <Glass radius={26}>
+      <Panel radius={26}>
         <View className="flex-row items-center gap-3.5 p-4">
           <Avatar size={58} />
           <View className="min-w-0 flex-1">
             <Text numberOfLines={1} className="text-[18px] font-semibold">
               {user.name}
             </Text>
-            <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
+            <Text numberOfLines={1} className="text-[14px] text-muted-foreground">
               {user.email}
             </Text>
             {t.business ? <Badge className="mt-1.5">Totalio Business</Badge> : null}
@@ -145,45 +161,45 @@ export function MoreScreen() {
           <View className={cn("flex-row items-center gap-3 border-t px-4 py-3", hairline, dark ? "bg-primary/15" : "bg-primary/[0.08]")}>
             <View className="min-w-0 flex-1">
               <Text className="text-sm font-semibold">Your plan</Text>
-              <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
+              <Text numberOfLines={1} className="text-[14px] text-muted-foreground">
                 {plan}
               </Text>
             </View>
             <Pressable accessibilityRole="button" onPress={() => router.push("/settings?s=plan" as never)} style={pressed} className="rounded-full bg-primary px-4 py-2">
-              <Text className="text-[13px] font-semibold text-primary-foreground">{billing?.billing?.state === "paid" || !PAYMENTS ? "Manage" : "View plans"}</Text>
+              <Text className="text-[14px] font-semibold text-primary-foreground">{billing?.billing?.state === "paid" || !PAYMENTS ? "Manage" : "View plans"}</Text>
             </Pressable>
           </View>
         ) : null}
-      </Glass>
+      </Panel>
 
       {/* Tools */}
       <Pressable accessibilityRole="button" accessibilityLabel={tools.wide.label} onPress={() => void open(tools.wide)} style={pressed} className="mt-5">
-        <Glass radius={22} interactive>
+        <Panel radius={22}>
           <View className="flex-row items-center gap-3.5 p-4">
             <Tile icon={tools.wide.icon} color={tools.wide.color} size={44} />
             <View className="min-w-0 flex-1">
               <Text className="text-[15px] font-semibold">{tools.wide.label}</Text>
-              <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
+              <Text numberOfLines={1} className="text-[14px] text-muted-foreground">
                 {tools.wide.hint}
               </Text>
             </View>
             <Icon as={ChevronRight} size={20} className="text-muted-foreground" />
           </View>
-        </Glass>
+        </Panel>
       </Pressable>
       <View className="mt-3 flex-row flex-wrap" style={{ marginHorizontal: -6 }}>
         {tools.grid.map((item, i) => (
           // With an odd number of tiles the last one spans the whole row.
           <View key={item.key} style={{ width: tools.grid.length % 2 === 1 && i === tools.grid.length - 1 ? "100%" : "50%", padding: 6 }}>
             <Pressable accessibilityRole="button" accessibilityLabel={item.label} onPress={() => void open(item)} style={pressed}>
-              <Glass radius={22} interactive>
+              <Panel radius={22}>
                 <View className="h-[108px] justify-between p-4">
                   <Tile icon={item.icon} color={item.color} size={44} />
                   <Text numberOfLines={1} className="text-[15px] font-semibold">
                     {item.label}
                   </Text>
                 </View>
-              </Glass>
+              </Panel>
             </Pressable>
           </View>
         ))}
@@ -195,7 +211,7 @@ export function MoreScreen() {
           <Text accessibilityRole="header" className="mb-2 px-1 text-[20px] font-bold tracking-tight">
             {g.title}
           </Text>
-          <Glass radius={22}>
+          <Panel radius={22}>
             {g.items.map((item, i) => (
               <Pressable
                 key={item.key}
@@ -219,7 +235,7 @@ export function MoreScreen() {
                 </View>
               </Pressable>
             ))}
-          </Glass>
+          </Panel>
         </View>
       ))}
 
@@ -231,7 +247,7 @@ export function MoreScreen() {
           <Text className="text-xs text-muted-foreground">Developed with full of love</Text>
           <Icon as={Heart} size={14} className="text-rose-500" fill="#f43f5e" />
         </View>
-        <Text className="text-[11px] text-muted-foreground/80">
+        <Text className="text-[12px] text-muted-foreground/80">
           Version {APP_VERSION} ({BUILD})
         </Text>
       </View>

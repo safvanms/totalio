@@ -8,7 +8,7 @@ import { useZodForm } from "~/hooks/use-form";
 import { useMobileConfig } from "~/hooks/use-config";
 import { useAuth } from "~/stores/auth-store";
 import { cn } from "~/lib/utils";
-import { AuthShell, AuthSubtitle, AuthSwitch, AuthTitle, FormError } from "./auth-shell";
+import { AUTH_BUTTON, AUTH_INPUT, AuthShell, AuthSubtitle, AuthSwitch, AuthTitle, FormError } from "./auth-shell";
 import { PasswordInput, strength } from "./password-input";
 import { SocialButtons } from "./social";
 
@@ -58,14 +58,16 @@ export function SignupScreen() {
           <Text className="text-sm text-destructive">{socialError}</Text>
         </View>
       ) : null}
-      <View className="mt-6 gap-4">
+      <View className="mt-7 gap-4">
         <Field label="Name" error={form.errors.name}>
-          <Input {...form.field("name")} editable={!busy} maxLength={60} autoComplete="name" textContentType="name" returnKeyType="next" onSubmitEditing={() => email.current?.focus()} />
+          <Input {...form.field("name")} className={AUTH_INPUT} placeholder="Your full name" editable={!busy} maxLength={60} autoComplete="name" textContentType="name" returnKeyType="next" onSubmitEditing={() => email.current?.focus()} />
         </Field>
         <Field label="Email" error={form.errors.email}>
           <Input
             ref={email}
             {...form.field("email")}
+            className={AUTH_INPUT}
+            placeholder="you@example.com"
             editable={!busy}
             autoComplete="email"
             textContentType="username"
@@ -77,7 +79,7 @@ export function SignupScreen() {
           />
         </Field>
         <Field label="Password" error={form.errors.password} hint={!form.errors.password ? "At least 8 characters, with a letter and a number." : undefined}>
-          <PasswordInput ref={password} {...form.field("password")} editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={onSubmit} />
+          <PasswordInput ref={password} {...form.field("password")} className={AUTH_INPUT} placeholder="Create a password" editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={onSubmit} />
           {form.values.password ? (
             <View className="flex-row items-center gap-2" accessibilityLiveRegion="polite">
               <View className="flex-1 flex-row gap-1">
@@ -90,7 +92,7 @@ export function SignupScreen() {
           ) : null}
         </Field>
         <FormError message={form.errors.root} />
-        <Button size="lg" className="mt-1 w-full" loading={busy} onPress={onSubmit}>
+        <Button size="lg" className={`mt-1 w-full ${AUTH_BUTTON}`} textClassName="text-base font-semibold" loading={busy} onPress={onSubmit}>
           {opening ? "Almost there…" : busy ? "Creating account…" : "Create account"}
         </Button>
       </View>

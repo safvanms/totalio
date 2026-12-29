@@ -1,9 +1,9 @@
 import * as React from "react";
 import { View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { ArrowDownLeft, ArrowUpRight, Calculator, ChevronLeft, ChevronRight, Crown, Landmark, ListOrdered, Lock, PiggyBank, Scale, Tags, type LucideIcon } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Icon, Skeleton, Text } from "~/components/ui";
+import { HeroGradient } from "~/components/shared/hero-gradient";
 import { CategoryIcon, EmptyState, ErrorState, PageHeader } from "~/components/shared/common";
 import { DateRangeFilter } from "~/components/shared/date-range-filter";
 import { Screen } from "~/components/layout/screen";
@@ -135,7 +135,7 @@ function IncomeExpenseSection() {
                         <Text numberOfLines={1} className="shrink text-sm font-medium">
                           {l.name}
                         </Text>
-                        <Text className="font-mono text-[11px] text-muted-foreground">{l.code}</Text>
+                        <Text className="font-mono text-[12px] text-muted-foreground">{l.code}</Text>
                       </View>
                       <View className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
                         <View className="h-full rounded-full" style={{ width: `${Math.max(2, l.share)}%`, backgroundColor: l.color }} />
@@ -143,7 +143,7 @@ function IncomeExpenseSection() {
                     </View>
                     <View className="items-end">
                       <Text className="text-sm font-semibold">{money(l.total)}</Text>
-                      <Text className="text-[11px] text-muted-foreground">
+                      <Text className="text-[12px] text-muted-foreground">
                         {l.share}% · {l.entries} {l.entries === 1 ? "entry" : "entries"}
                       </Text>
                     </View>
@@ -159,15 +159,15 @@ function IncomeExpenseSection() {
                           {g.name}
                         </Text>
                         <Icon as={Calculator} size={14} className="text-primary" />
-                        <Text className="font-mono text-[11px] text-muted-foreground">{g.code}</Text>
+                        <Text className="font-mono text-[12px] text-muted-foreground">{g.code}</Text>
                       </View>
-                      <Text numberOfLines={1} className="font-mono text-[11px] text-muted-foreground">
+                      <Text numberOfLines={1} className="font-mono text-[12px] text-muted-foreground">
                         {g.formula}
                       </Text>
                     </View>
                     <View className="items-end">
                       <Text className="text-sm font-semibold">{g.value === null ? "—" : money(g.value)}</Text>
-                      <Text className="text-[11px] text-muted-foreground">
+                      <Text className="text-[12px] text-muted-foreground">
                         {g.entries} {g.entries === 1 ? "entry" : "entries"}
                       </Text>
                     </View>
@@ -245,19 +245,12 @@ function SummaryCard({ s, loading, money, period }: { s: IncomeExpense; loading:
   const spent = s.income > 0 ? Math.round((s.expenses / s.income) * 100) : s.expenses > 0 ? 100 : 0;
   const healthy = s.net >= 0 && spent < 85;
   return (
-    <LinearGradient
-      colors={["#4338ca", "#7c3aed", "#8b5cf6"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ borderRadius: 20, overflow: "hidden", padding: 16, shadowColor: "#7c3aed", shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}
-    >
-      <View pointerEvents="none" className="absolute -right-16 -top-24 h-64 w-64 rounded-full bg-white/10" />
-      <View pointerEvents="none" className="absolute -bottom-28 -left-12 h-56 w-56 rounded-full bg-indigo-400/20" />
+    <HeroGradient contentStyle={{ padding: 16 }}>
       <View className="flex-row items-start justify-between gap-3">
         <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="text-[13px] font-medium text-white/85">
+          <Text numberOfLines={1} className="text-[14px] font-medium text-white/85">
             {s.net >= 0 ? "Net income" : "Net loss"}
-            <Text className="text-[13px] font-normal text-white/65"> · {period}</Text>
+            <Text className="text-[14px] font-normal text-white/65"> · {period}</Text>
           </Text>
           {loading ? (
             <Skeleton className="mt-2.5 h-9 w-44 bg-white/20" />
@@ -288,13 +281,13 @@ function SummaryCard({ s, loading, money, period }: { s: IncomeExpense; loading:
         <Flow icon={ArrowDownLeft} label="Income" value={money(s.income)} sub="Money added" loading={loading} tint="bg-emerald-400/30" />
         <Flow icon={ArrowUpRight} label="Expenses" value={money(s.expenses)} sub={`${entries} ${entries === 1 ? "entry" : "entries"}`} loading={loading} tint="bg-rose-400/30" />
       </View>
-    </LinearGradient>
+    </HeroGradient>
   );
 }
 
 function Flow({ icon, label, value, sub, loading, tint }: { icon: LucideIcon; label: string; value: string; sub: string; loading: boolean; tint: string }) {
   return (
-    <View className="min-w-0 flex-1 rounded-2xl border border-white/20 bg-white/10 p-3">
+    <View className="min-w-0 flex-1 rounded-2xl border border-white/20 bg-white/[0.12] p-3">
       <View className="flex-row items-center gap-2">
         <View className={cn("h-7 w-7 items-center justify-center rounded-full", tint)}>
           <Icon as={icon} size={14} className="text-white" />
@@ -310,7 +303,7 @@ function Flow({ icon, label, value, sub, loading, tint }: { icon: LucideIcon; la
           <Text numberOfLines={1} adjustsFontSizeToFit className="mt-2 text-lg font-semibold tracking-tight text-white">
             {value}
           </Text>
-          <Text numberOfLines={1} className="text-[11px] text-white/70">
+          <Text numberOfLines={1} className="text-[12px] text-white/70">
             {sub}
           </Text>
         </>
@@ -368,7 +361,7 @@ function EntryRow({ line: l, money, date, ledger }: { line: StatementLine; money
         <Text numberOfLines={1} className="text-sm font-medium">
           {l.particular}
         </Text>
-        <Text numberOfLines={1} className="text-[11px] text-muted-foreground">
+        <Text numberOfLines={1} className="text-[12px] text-muted-foreground">
           {[l.ledger, l.account, date(l.date)].filter(Boolean).join(" · ")}
         </Text>
       </View>

@@ -22,5 +22,5 @@ export const CardTitle = ({ className, children }: { className?: string; childre
   <Text className={cn("text-[15px] font-semibold leading-tight tracking-tight", className)}>{children}</Text>
 );
 export const CardDescription = ({ className, children }: { className?: string; children: React.ReactNode }) => (
-  <Text className={cn("text-[13px] text-muted-foreground", className)}>{children}</Text>
+  <Text className={cn("text-[14px] text-muted-foreground", className)}>{children}</Text>
 );

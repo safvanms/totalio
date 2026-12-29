@@ -1,19 +1,29 @@
 import * as React from "react";
 import { View } from "react-native";
-import { CalendarRange } from "lucide-react-native";
+import { Calendar, CalendarDays, CalendarRange, History, Infinity as InfinityIcon, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { useFormat } from "~/hooks/use-settings";
 import { Button, Dialog, Field, Icon, Select, Text } from "~/components/ui";
 import { DateField } from "./date-field";
 import type { RangeState } from "~/stores/ui-store";
-import { describeRange, PRESET_LABELS, RETENTION_MONTHS, retentionCutoffKey, todayKey } from "@/lib/dates";
+import { describeRange, PRESET_LABELS, rangeForPreset, RETENTION_MONTHS, retentionCutoffKey, todayKey } from "@/lib/dates";
 import type { DateRange, RangePreset } from "@/lib/types";
 
-const PRESETS: RangePreset[] = ["prev_month", "today", "week", "month", "year", "all"];
+// Nearest first, then wider spans.
+const PRESETS: RangePreset[] = ["today", "week", "month", "prev_month", "year", "all"];
+const PRESET_ICONS: Record<RangePreset, LucideIcon> = {
+  today: Sun,
+  week: CalendarDays,
+  month: Calendar,
+  prev_month: History,
+  year: CalendarRange,
+  all: InfinityIcon,
+  custom: SlidersHorizontal,
+};
 
 /** The website's DateRangeFilter as it is on phones: a select of presets, and a custom range sheet. */
 export function DateRangeFilter({ state, range, onChange, className, leading }: { state: RangeState; range: DateRange; onChange: (s: RangeState) => void; className?: string; leading?: React.ReactNode }) {
-  const { dateFormat } = useFormat();
+  const { dateFormat, weekStartsOn } = useFormat();
   const [open, setOpen] = React.useState(false);
   const [from, setFrom] = React.useState<string | null>(null);
   const [to, setTo] = React.useState<string | null>(null);
@@ -36,7 +46,20 @@ export function DateRangeFilter({ state, range, onChange, className, leading }: 
           className="flex-1"
           // Wait for the list sheet to finish closing: iOS drops a sheet opened while another is still animating out.
           onChange={(v) => (v === "custom" ? setTimeout(openCustom, 400) : onChange({ preset: v, from: null, to: null }))}
-          options={[...PRESETS, "custom" as const].map((p) => ({ value: p, label: p === "custom" && state.preset === "custom" ? customLabel : PRESET_LABELS[p] }))}
+          // Each option shows the dates it covers, so "This Week" or "Last Month" needs no guessing.
+          options={[...PRESETS, "custom" as const].map((p) => ({
+            value: p,
+            label: PRESET_LABELS[p],
+            icon: PRESET_ICONS[p],
+            description:
+              p === "custom"
+                ? state.preset === "custom"
+                  ? customLabel
+                  : "Pick a start and end date"
+                : p === "all"
+                  ? `Everything from the last ${RETENTION_MONTHS} months`
+                  : describeRange(rangeForPreset(p, weekStartsOn), dateFormat),
+          }))}
           renderValue={(o) => (
             <>
               <Icon as={CalendarRange} size={16} className="text-muted-foreground" />

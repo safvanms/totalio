@@ -8,7 +8,7 @@ import { api, errorMessage } from "~/lib/api";
 import { Button, Field, Text } from "~/components/ui";
 import { useZodForm } from "~/hooks/use-form";
 import { useAuth } from "~/stores/auth-store";
-import { AuthShell, AuthSubtitle, AuthTitle, FormError } from "./auth-shell";
+import { AUTH_BUTTON, AUTH_INPUT, AuthShell, AuthSubtitle, AuthTitle, FormError } from "./auth-shell";
 import { PasswordInput } from "./password-input";
 
 const resetFormSchema = z
@@ -75,6 +75,8 @@ export function ResetPasswordScreen() {
         <Field label="New password" error={form.errors.newPassword} hint={!form.errors.newPassword ? "At least 8 characters, with a letter and a number." : undefined}>
           <PasswordInput
             {...form.field("newPassword")}
+            className={AUTH_INPUT}
+            placeholder="Create a new password"
             editable={!busy}
             autoFocus
             autoComplete="new-password"
@@ -84,10 +86,10 @@ export function ResetPasswordScreen() {
           />
         </Field>
         <Field label="Confirm new password" error={form.errors.confirm}>
-          <PasswordInput ref={confirm} {...form.field("confirm")} editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={onSubmit} />
+          <PasswordInput ref={confirm} {...form.field("confirm")} className={AUTH_INPUT} placeholder="Type it again" editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={onSubmit} />
         </Field>
         <FormError message={form.errors.root} />
-        <Button size="lg" className="w-full" loading={busy} onPress={onSubmit}>
+        <Button size="lg" className={`w-full ${AUTH_BUTTON}`} textClassName="text-base font-semibold" loading={busy} onPress={onSubmit}>
           {opening ? "Opening your dashboard…" : busy ? "Saving…" : "Save new password"}
         </Button>
       </View>

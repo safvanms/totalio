@@ -156,7 +156,7 @@ export function ExpensesNav({ className }: { className?: string }) {
             className={cn("h-full flex-1 flex-row items-center justify-center gap-1.5 rounded-md px-3", active ? "bg-card shadow-sm" : "shadow-none")}
           >
             <Icon as={tab.icon} size={14} className={active ? "text-foreground" : "text-muted-foreground"} />
-            <Text className={cn("text-[13px] font-medium", active ? "text-foreground" : "text-muted-foreground")}>{label}</Text>
+            <Text className={cn("text-[14px] font-medium", active ? "text-foreground" : "text-muted-foreground")}>{label}</Text>
           </Pressable>
         );
       })}

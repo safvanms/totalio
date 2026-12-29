@@ -45,7 +45,7 @@ function PatternArt({ pattern }: { pattern: CardPattern }) {
 function Mark({ look }: { look: BankCardLook }) {
   return (
     <View className="h-10 w-10 items-center justify-center rounded-xl bg-white" style={{ shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 }}>
-      <Text className={cn("font-extrabold tracking-tight", look.mark.length > 2 ? "text-[11px]" : "text-sm")} style={{ color: look.colors[1] }}>
+      <Text className={cn("font-extrabold tracking-tight", look.mark.length > 2 ? "text-[12px]" : "text-sm")} style={{ color: look.colors[1] }}>
         {look.mark}
       </Text>
     </View>
@@ -56,7 +56,7 @@ function Mark({ look }: { look: BankCardLook }) {
 function GlassPill({ label, small }: { label: string; small?: boolean }) {
   return (
     <View className={cn("self-start rounded-full border border-white/35 bg-white/20", small ? "px-2.5 py-0.5" : "h-7 justify-center px-3")}>
-      <Text className={cn("text-[11px] text-white", small ? "font-medium" : "font-semibold")}>{label}</Text>
+      <Text className={cn("text-[12px] text-white", small ? "font-medium" : "font-semibold")}>{label}</Text>
     </View>
   );
 }
@@ -135,7 +135,7 @@ export function BankCard({
               <View className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/20">
                 {pct > 0 ? <View className="h-full rounded-full" style={{ width: `${Math.max(3, pct)}%`, backgroundColor: negative ? "#fca5a5" : look.accent }} /> : null}
               </View>
-              <Text numberOfLines={1} className="mt-2.5 text-[13px] font-semibold tracking-[1px] text-white/95">
+              <Text numberOfLines={1} className="mt-2.5 text-[14px] font-semibold tracking-[1px] text-white/95">
                 {holder}
               </Text>
             </View>

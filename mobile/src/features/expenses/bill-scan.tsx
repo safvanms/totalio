@@ -198,7 +198,7 @@ export function BillScan({
                     className={cn("min-w-0 flex-1 items-center rounded-md px-2 py-1.5", on ? "bg-primary shadow-sm" : "shadow-none")}
                   >
                     <Text className={cn("text-xs font-medium", on ? "text-primary-foreground" : "text-muted-foreground")}>{label}</Text>
-                    <Text numberOfLines={1} className={cn("text-[11px]", on ? "text-primary-foreground/80" : "text-muted-foreground")}>
+                    <Text numberOfLines={1} className={cn("text-[12px]", on ? "text-primary-foreground/80" : "text-muted-foreground")}>
                       {sub}
                     </Text>
                   </Pressable>
@@ -279,7 +279,7 @@ function RoundAction({ icon, label, onPress }: { icon: LucideIcon; label: string
       <View className="h-11 w-11 items-center justify-center rounded-full bg-primary/10">
         <Icon as={icon} size={20} className="text-primary" />
       </View>
-      <Text className="text-[11px] font-medium">{label}</Text>
+      <Text className="text-[12px] font-medium">{label}</Text>
     </Pressable>
   );
 }

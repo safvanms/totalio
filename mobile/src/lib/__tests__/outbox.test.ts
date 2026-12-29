@@ -1,8 +1,12 @@
 let mockOnline = false;
 jest.mock("../query-client", () => ({ isOnline: () => mockOnline }));
 
-import { enqueue, enqueueExpenseDelete, flushOutbox, newLocalId, sendOrQueue, useOutbox } from "../outbox";
+import { enqueue, enqueueExpenseDelete, flushOutbox, newLocalId, resetOutbox, sendOrQueue, useOutbox } from "../outbox";
+import { api, ApiRequestError, SESSION_CHANGED, setApiToken } from "../api";
 import { kv, KEYS } from "../storage";
+import { useAuth, type CurrentUser } from "~/stores/auth-store";
+
+const person = (id: string): CurrentUser => ({ id, email: `${id}@example.com`, name: id, viaAdmin: false, isDemo: false });
 
 const respond = (status: number, body: unknown = {}) =>
   Promise.resolve({ ok: status >= 200 && status < 300, status, text: () => Promise.resolve(JSON.stringify(body)) } as Response);
@@ -15,6 +19,8 @@ describe("offline outbox", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     useOutbox.setState({ items: [], failures: [], syncing: false });
     kv.remove(KEYS.outbox);
+    setApiToken("token-a");
+    useAuth.setState({ user: person("user-a"), status: "signedIn" });
   });
 
   it("queues a write while offline and returns the optimistic stand-in", async () => {
@@ -84,12 +90,55 @@ describe("offline outbox", () => {
     expect(items[0].id).toBe(fetchMock.mock.calls[0][1].headers["Idempotency-Key"]); // re-sent later under the same key
   }, 20_000);
 
-  it("stops on 401 and keeps the queue for the next sign-in", async () => {
+  it("stops on 401 and keeps the queue (the same account signing back in sends it)", async () => {
     enqueue({ method: "POST", path: "/api/a", label: "A" });
     fetchMock.mockReturnValue(respond(401));
     await flushOutbox();
     expect(useOutbox.getState().items).toHaveLength(1);
     expect(useOutbox.getState().failures).toHaveLength(0);
+  });
+
+  it("never sends a save in another account than the one it was made in", async () => {
+    enqueue({ method: "POST", path: "/api/a", label: "A" }); // saved by user-a
+    expect(useOutbox.getState().items[0].owner).toBe("user-a");
+    useAuth.setState({ user: person("user-b") });
+    fetchMock.mockReturnValue(respond(200));
+    await flushOutbox();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(useOutbox.getState().items).toHaveLength(0);
+  });
+
+  it("stops when the account changes mid-way, and a reset empties the queue", async () => {
+    enqueue({ method: "POST", path: "/api/a", label: "A" });
+    enqueue({ method: "POST", path: "/api/b", label: "B" });
+    fetchMock.mockImplementation(() => {
+      setApiToken("token-b"); // another account signs in while /api/a is on its way
+      return respond(200);
+    });
+    await flushOutbox();
+    expect(fetchMock).toHaveBeenCalledTimes(1); // /api/b is never sent with the new account's token
+    expect(useOutbox.getState().failures).toHaveLength(0);
+    resetOutbox();
+    expect(useOutbox.getState().items).toHaveLength(0);
+    expect(kv.getJSON(KEYS.outbox, [])).toHaveLength(0);
+  });
+
+  it("drops an answer that arrives after the account changed", async () => {
+    fetchMock.mockImplementation(() => {
+      setApiToken("token-b");
+      return respond(200, { secret: "user-a's data" });
+    });
+    const call = api("/api/vault");
+    await expect(call).rejects.toBeInstanceOf(ApiRequestError);
+    await expect(call).rejects.toMatchObject({ status: SESSION_CHANGED });
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer token-a");
+  });
+
+  it("an empty flush doesn't block the next one", async () => {
+    await flushOutbox(); // nothing queued
+    enqueue({ method: "POST", path: "/api/a", label: "A" });
+    fetchMock.mockReturnValue(respond(200));
+    expect(await flushOutbox()).toBe(1);
   });
 
   it("bulk delete sends only server ids", () => {

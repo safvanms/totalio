@@ -1,7 +1,6 @@
 import * as React from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   ArrowDown,
   ArrowLeft,
@@ -25,6 +24,7 @@ import { formulaToString } from "@/lib/formula";
 import { sourceLabel } from "@/lib/sources";
 import type { Category, DateRange, Expense, ExpensePoint } from "@/lib/types";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Icon, Segmented, Skeleton, Text } from "~/components/ui";
+import { HeroGradient } from "~/components/shared/hero-gradient";
 import { confirm } from "~/components/ui/confirm";
 import { CategoryIcon, CategoryLabel, EmptyState, ErrorState, StatCard } from "~/components/shared/common";
 import { DateRangeFilter } from "~/components/shared/date-range-filter";
@@ -381,7 +381,7 @@ function CalculatedDetail({ category, all, points, range }: { category: Category
   return (
     <View className="gap-5">
       <Card className="overflow-hidden">
-        <LinearGradient colors={["#4f46e5", "#7c3aed", "#6d28d9"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: 20 }}>
+        <HeroGradient radius={0} contentStyle={{ padding: 20 }}>
           <Text className="text-xs font-medium uppercase tracking-wide text-white/70">Grouped total · {describeRange(range, dateFormat)}</Text>
           <Text adjustsFontSizeToFit numberOfLines={1} className="mt-1 text-3xl font-semibold tracking-tight text-white">
             {resultText}
@@ -390,7 +390,7 @@ function CalculatedDetail({ category, all, points, range }: { category: Category
           <Text className="mt-3 font-mono text-sm text-white/85">
             {category.name} = {formulaToString(category.formula, (id) => byId.get(id)?.code ?? "?", { pretty: true })}
           </Text>
-        </LinearGradient>
+        </HeroGradient>
         <View className="p-4">
           <Text className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">Formula</Text>
           <View className="flex-row flex-wrap items-center gap-2">
@@ -494,7 +494,7 @@ function HistoryBars({ categories, category, points, range }: { categories: Cate
         <View className="gap-2">
           {rows.slice(-60).map((r) => (
             <View key={r.key} className="flex-row items-center gap-2">
-              <Text numberOfLines={1} className="w-20 text-[11px] text-muted-foreground">
+              <Text numberOfLines={1} className="w-20 text-[12px] text-muted-foreground">
                 {r.label}
               </Text>
               <View className="h-4 flex-1 overflow-hidden rounded bg-muted/60">
@@ -505,12 +505,12 @@ function HistoryBars({ categories, category, points, range }: { categories: Cate
                   />
                 ) : null}
               </View>
-              <Text numberOfLines={1} className={cn("w-24 text-right text-[11px] font-medium", r.value === null && "text-destructive")}>
+              <Text numberOfLines={1} className={cn("w-24 text-right text-[12px] font-medium", r.value === null && "text-destructive")}>
                 {r.value === null ? "error" : money(r.value, true)}
               </Text>
             </View>
           ))}
-          {rows.length > 60 ? <Text className="text-[11px] text-muted-foreground">Showing the latest 60 periods.</Text> : null}
+          {rows.length > 60 ? <Text className="text-[12px] text-muted-foreground">Showing the latest 60 periods.</Text> : null}
         </View>
       )}
       {errors > 0 ? <Text className="text-xs text-destructive">{errors} period{errors === 1 ? "" : "s"} couldn't be calculated (e.g. division by zero).</Text> : null}

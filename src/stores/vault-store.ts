@@ -7,6 +7,8 @@ import type { VaultMeta } from "@/lib/vault/crypto";
 export type VaultMode = "off" | "setup" | "encrypted";
 
 export interface VaultStatusDto {
+  /** The account it belongs to (missing from servers before this was added) */
+  userId?: string;
   state: VaultMode;
   meta: (VaultMeta & { id: string; createdAt: string }) | null;
   pending: number;
