@@ -3,7 +3,7 @@ import { Image, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Building2, ChevronLeft, ChevronRight, Crown, Download, Eye, FileText, ImagePlus, Info, Lock, Pencil, PenLine, Plus, ReceiptText, Trash2, X } from "lucide-react-native";
+import { Building2, ChevronLeft, ChevronRight, Crown, Download, Eye, FileText, ImagePlus, Info, Lock, Pencil, PenLine, Plus, ReceiptText, Save, Trash2, X } from "lucide-react-native";
 import { Button, Card, CardDescription, CardTitle, Dialog, Field, Icon, Input, Select, Skeleton, Text, Textarea, confirm, toast } from "~/components/ui";
 import { PageHeader } from "~/components/shared/common";
 import { DateField } from "~/components/shared/date-field";
@@ -284,10 +284,9 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
             setCreating(false);
             setEditing(null);
           }}
-          onCreated={(inv, p) => {
-            if (!editing) setPageNo(0);
-            void share.run(inv, p);
-          }}
+          onSaved={() => setPageNo(0)}
+          onDownload={(inv, p) => void share.run(inv, p)}
+          downloadingId={share.busy}
         />
       ) : (
         <InvoiceFormDialog
@@ -298,10 +297,9 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
             setCreating(false);
             setEditing(null);
           }}
-          onCreated={(inv, p) => {
-            if (!editing) setPageNo(0);
-            void share.run(inv, p);
-          }}
+          onSaved={() => setPageNo(0)}
+          onDownload={(inv, p) => void share.run(inv, p)}
+          downloadingId={share.busy}
         />
       )}
       <InvoicePreviewDialog page={previewPage} onClose={() => setPreviewing(null)} save />
@@ -508,12 +506,53 @@ const newItem = (): ItemDraft => ({ key: ++itemKey, name: "", hsn: "", qty: "1",
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(/,/g, "")));
 const GST_OPTIONS = GST_RATES.map((r) => ({ value: String(r), label: r === 0 ? "No GST" : `${r}%` }));
 
-function InvoiceFormDialog(props: { open: boolean; editing?: TaxInvoice | null; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+type FormProps = {
+  open: boolean;
+  /** A saved one to fix; its number stays. */
+  editing?: TaxInvoice | null;
+  profile: BusinessProfile | null;
+  onClose: () => void;
+  /** After the first save of a new one. */
+  onSaved: (inv: TaxInvoice) => void;
+  onDownload: (inv: TaxInvoice, p: BusinessProfile | null) => void;
+  downloadingId: string | null;
+};
+
+/**
+ * Save first, then Download: after a save the button turns into Download, and any
+ * change after that asks to Save again. Later saves update the same invoice or bill.
+ * The form body remounts on each open, so the state starts fresh.
+ */
+function useSaveThenDownload(editing: TaxInvoice | null | undefined, input: unknown) {
+  const sig = JSON.stringify(input);
+  const [saved, setSaved] = React.useState<TaxInvoice | null>(null);
+  /** The form as it was when opened, or when last saved. */
+  const [base, setBase] = React.useState(sig);
+  return {
+    sig,
+    target: saved ?? editing ?? null,
+    clean: saved && base === sig ? saved : null,
+    /** Changes that closing would lose. */
+    dirty: base !== sig,
+    markSaved: (inv: TaxInvoice, at: string) => {
+      setSaved(inv);
+      setBase(at);
+    },
+  };
+}
+
+/** Closing with unsaved changes (X, tapping outside, Android back) asks first. */
+async function guardedClose(dirty: boolean, onClose: () => void) {
+  if (dirty && !(await confirm({ title: "Discard your changes?", message: "You have changes that aren't saved. If you close now, they'll be lost.", confirmLabel: "Discard", cancelLabel: "Keep editing", destructive: true }))) return;
+  onClose();
+}
+
+function InvoiceFormDialog(props: FormProps) {
   const session = useOpenSession(props.open);
   return <InvoiceFormBody key={session} {...props} />;
 }
 
-function InvoiceFormBody({ open, editing, profile, onClose, onCreated }: { open: boolean; editing?: TaxInvoice | null; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+function InvoiceFormBody({ open, editing, profile, onClose, onSaved, onDownload, downloadingId }: FormProps) {
   const create = useCreateInvoice();
   const update = useUpdateInvoice();
   const saving = create.isPending || update.isPending;
@@ -546,6 +585,8 @@ function InvoiceFormBody({ open, editing, profile, onClose, onCreated }: { open:
     },
     profile?.state || stateOfGstin(profile?.gstin),
   );
+  const saveState = useSaveThenDownload(e, { date, customer, items: parsedItems, received: receivedNum, notes });
+  const target = saveState.target;
 
   /** The checked form, or null after showing what's wrong. */
   const check = () => {
@@ -571,17 +612,19 @@ function InvoiceFormBody({ open, editing, profile, onClose, onCreated }: { open:
   const showPreview = () => {
     const data = check();
     // The real number is given on save.
-    if (data) setPreview(invoicePage({ ...data, id: "preview", number: e?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
+    if (data) setPreview(invoicePage({ ...data, id: "preview", number: target?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
   };
 
   const submit = async () => {
+    if (saveState.clean) return;
     const data = check();
     if (!data) return;
+    const at = saveState.sig;
     try {
-      const inv = e ? await update.mutateAsync({ id: e.id, input: data }) : await create.mutateAsync(data);
-      toast.success(`${inv.number} ${e ? "updated" : "made"}`);
-      onClose();
-      onCreated(inv, profile);
+      const inv = target ? await update.mutateAsync({ id: target.id, input: data }) : await create.mutateAsync(data);
+      toast.success(`${inv.number} saved. You can download it now.`);
+      saveState.markSaved(inv, at);
+      if (!target) onSaved(inv);
     } catch (e) {
       setError(errorMessage(e));
       toast.error(errorMessage(e));
@@ -592,18 +635,24 @@ function InvoiceFormBody({ open, editing, profile, onClose, onCreated }: { open:
     <>
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => !o && void guardedClose(saveState.dirty, onClose)}
       size="full"
-      title={e ? `Edit invoice ${e.number}` : "New invoice"}
-      description={e ? "Fix anything and save. The invoice number stays the same." : "The invoice number is given when you save."}
+      title={target ? `Edit invoice ${target.number}` : "New invoice"}
+      description={target ? "Fix anything and save. The invoice number stays the same." : "The invoice number is given when you save."}
       footer={
         <>
           <Button variant="outline" size="lg" icon={Eye} onPress={showPreview}>
             Preview
           </Button>
-          <Button size="lg" icon={Download} loading={saving} onPress={() => void submit()}>
-            Save & PDF
-          </Button>
+          {saveState.clean ? (
+            <Button key="download" size="lg" icon={Download} loading={downloadingId === saveState.clean.id} onPress={() => onDownload(saveState.clean!, profile)}>
+              Download
+            </Button>
+          ) : (
+            <Button key="save" size="lg" icon={Save} loading={saving} onPress={() => void submit()}>
+              Save
+            </Button>
+          )}
         </>
       }
     >
@@ -803,12 +852,12 @@ function ExtraFieldsEditor({ fields, onChange }: { fields: FieldDraft[]; onChang
 type BillItemDraft = { key: number; name: string; qty: string; price: string };
 const newBillItem = (): BillItemDraft => ({ key: ++itemKey, name: "", qty: "1", price: "" });
 
-function BillFormDialog(props: { open: boolean; editing?: TaxInvoice | null; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+function BillFormDialog(props: FormProps) {
   const session = useOpenSession(props.open);
   return <BillFormBody key={session} {...props} />;
 }
 
-function BillFormBody({ open, editing, profile, onClose, onCreated }: { open: boolean; editing?: TaxInvoice | null; profile: BusinessProfile | null; onClose: () => void; onCreated: (inv: TaxInvoice, p: BusinessProfile | null) => void }) {
+function BillFormBody({ open, editing, profile, onClose, onSaved, onDownload, downloadingId }: FormProps) {
   const create = useCreateInvoice();
   const update = useUpdateInvoice();
   const saving = create.isPending || update.isPending;
@@ -837,6 +886,8 @@ function BillFormBody({ open, editing, profile, onClose, onCreated }: { open: bo
     },
     null,
   );
+  const saveState = useSaveThenDownload(e, { date, name, phone, address, fields: extra.fields, items: parsedItems, received: advanceNum, notes });
+  const target = saveState.target;
 
   const check = () => {
     const fail = (msg: string) => {
@@ -864,17 +915,19 @@ function BillFormBody({ open, editing, profile, onClose, onCreated }: { open: bo
 
   const showPreview = () => {
     const data = check();
-    if (data) setPreview(invoicePage({ ...data, id: "preview", number: e?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
+    if (data) setPreview(invoicePage({ ...data, id: "preview", number: target?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
   };
 
   const submit = async () => {
+    if (saveState.clean) return;
     const data = check();
     if (!data) return;
+    const at = saveState.sig;
     try {
-      const inv = e ? await update.mutateAsync({ id: e.id, input: data }) : await create.mutateAsync(data);
-      toast.success(`${inv.number} ${e ? "updated" : "saved"}`);
-      onClose();
-      onCreated(inv, profile);
+      const inv = target ? await update.mutateAsync({ id: target.id, input: data }) : await create.mutateAsync(data);
+      toast.success(`${inv.number} saved. You can download it now.`);
+      saveState.markSaved(inv, at);
+      if (!target) onSaved(inv);
     } catch (e) {
       setError(errorMessage(e));
       toast.error(errorMessage(e));
@@ -885,18 +938,24 @@ function BillFormBody({ open, editing, profile, onClose, onCreated }: { open: bo
     <>
       <Dialog
         open={open}
-        onOpenChange={(o) => !o && onClose()}
+        onOpenChange={(o) => !o && void guardedClose(saveState.dirty, onClose)}
         size="full"
-        title={e ? `Edit bill ${e.number}` : "New bill"}
-        description={e ? "Fix anything and save. The bill number stays the same." : "The bill number is given when you save. See it first with See bill."}
+        title={target ? `Edit bill ${target.number}` : "New bill"}
+        description={target ? "Fix anything and save. The bill number stays the same." : "The bill number is given when you save. See it first with See bill."}
         footer={
           <>
             <Button variant="outline" size="lg" icon={Eye} onPress={showPreview}>
               See bill
             </Button>
-            <Button size="lg" icon={Download} loading={saving} onPress={() => void submit()}>
-              Save & PDF
-            </Button>
+            {saveState.clean ? (
+              <Button key="download" size="lg" icon={Download} loading={downloadingId === saveState.clean.id} onPress={() => onDownload(saveState.clean!, profile)}>
+                Download
+              </Button>
+            ) : (
+              <Button key="save" size="lg" icon={Save} loading={saving} onPress={() => void submit()}>
+                Save
+              </Button>
+            )}
           </>
         }
       >

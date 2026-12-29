@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Building2, ChevronLeft, ChevronRight, Crown, Download, Eye, FileText, ImagePlus, Info, Loader2, Lock, Pencil, PenLine, Plus, ReceiptText, Trash2, X } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, Crown, Download, Eye, FileText, ImagePlus, Info, Loader2, Lock, Pencil, PenLine, Plus, ReceiptText, Save, Trash2, X } from "lucide-react";
 import { InvoicePreviewDialog } from "./invoice-preview";
 import { PageHeader } from "@/components/shared/common";
 import { DateField } from "@/components/shared/date-field";
@@ -311,10 +311,9 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
             setCreating(false);
             setEditing(null);
           }}
-          onCreated={(inv, p) => {
-            if (!editing) setPageNo(0);
-            void download.run(inv, p);
-          }}
+          onSaved={() => setPageNo(0)}
+          onDownload={(inv, p) => void download.run(inv, p)}
+          downloadingId={download.busy}
         />
       ) : (
         <InvoiceFormDialog
@@ -325,10 +324,9 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
             setCreating(false);
             setEditing(null);
           }}
-          onCreated={(inv, p) => {
-            if (!editing) setPageNo(0);
-            void download.run(inv, p);
-          }}
+          onSaved={() => setPageNo(0)}
+          onDownload={(inv, p) => void download.run(inv, p)}
+          downloadingId={download.busy}
         />
       )}
       <InvoicePreviewDialog page={previewPage} onClose={() => setPreviewing(null)} download />
@@ -622,19 +620,82 @@ let itemKey = 0;
 const newItem = (): ItemDraft => ({ key: ++itemKey, name: "", hsn: "", qty: "1", unit: "", price: "", gst: "0" });
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
 
+/**
+ * Save first, then Download: after a save the button turns into Download, and any
+ * change after that asks to Save again. Later saves update the same invoice or bill.
+ * Also knows whether there are unsaved changes, so closing can ask first.
+ */
+function useSaveThenDownload(open: boolean, editing: TaxInvoice | null | undefined, input: unknown) {
+  const [saved, setSaved] = useState<TaxInvoice | null>(null);
+  /** The form as it was when opened, or when last saved. */
+  const [base, setBase] = useState<string | null>(null);
+  const [needBase, setNeedBase] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setSaved(null);
+    // The form fills itself in this same pass; take the baseline on the next render.
+    setNeedBase(true);
+  }, [open, editing]);
+  const sig = JSON.stringify(input);
+  if (needBase) {
+    setNeedBase(false);
+    setBase(sig);
+  }
+  return {
+    sig,
+    /** The record later saves go to: the one saved here, else the one being edited. */
+    target: saved ?? editing ?? null,
+    /** Saved and unchanged since: show Download. */
+    clean: saved && base === sig ? saved : null,
+    /** Changes that closing would lose. */
+    dirty: !needBase && base !== null && base !== sig,
+    wasSaved: !!saved,
+    markSaved: (inv: TaxInvoice, at: string) => {
+      setSaved(inv);
+      setBase(at);
+    },
+  };
+}
+
+/** Closing with unsaved changes asks first, whichever way it's closed (X, Esc, outside, Cancel). */
+function useGuardedClose(dirty: boolean, onClose: () => void) {
+  const [asking, setAsking] = useState(false);
+  return {
+    request: () => (dirty ? setAsking(true) : onClose()),
+    confirm: (
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="Discard your changes?"
+        description="You have changes that aren't saved. If you close now, they'll be lost."
+        confirmLabel="Discard"
+        onConfirm={() => {
+          setAsking(false);
+          onClose();
+        }}
+      />
+    ),
+  };
+}
+
 function InvoiceFormDialog({
   open,
   editing,
   profile,
   onClose,
-  onCreated,
+  onSaved,
+  onDownload,
+  downloadingId,
 }: {
   open: boolean;
   /** A saved one to fix; its number stays. */
   editing?: TaxInvoice | null;
   profile: BusinessProfile | null;
   onClose: () => void;
-  onCreated: (inv: TaxInvoice, profile: BusinessProfile | null) => void;
+  /** After the first save of a new one. */
+  onSaved: (inv: TaxInvoice) => void;
+  onDownload: (inv: TaxInvoice, profile: BusinessProfile | null) => void;
+  downloadingId: string | null;
 }) {
   const create = useCreateInvoice();
   const update = useUpdateInvoice();
@@ -679,6 +740,9 @@ function InvoiceFormDialog({
     received: received.trim() ? Number(received) : 0,
     notes,
   };
+  const saveState = useSaveThenDownload(open, editing, input);
+  const target = saveState.target;
+  const closer = useGuardedClose(saveState.dirty, onClose);
   const totals = useMemo(
     () =>
       invoiceTotals(
@@ -718,18 +782,20 @@ function InvoiceFormDialog({
     const data = check();
     if (!data) return;
     // The real number is given on save.
-    setPreview(invoicePage({ ...data, id: "preview", number: editing?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
+    setPreview(invoicePage({ ...data, id: "preview", number: target?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "invoice"));
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saveState.clean) return;
     const data = check();
     if (!data) return;
+    const at = saveState.sig;
     try {
-      const inv = editing ? await update.mutateAsync({ id: editing.id, input: data }) : await create.mutateAsync(data);
-      toast.success(`${inv.number} ${editing ? "updated" : "made"}. Downloading the PDF…`);
-      onClose();
-      onCreated(inv, profile);
+      const inv = target ? await update.mutateAsync({ id: target.id, input: data }) : await create.mutateAsync(data);
+      toast.success(`${inv.number} saved. You can download it now.`);
+      saveState.markSaved(inv, at);
+      if (!target) onSaved(inv);
     } catch (err) {
       setError(errorMessage(err));
       toast.error(errorMessage(err));
@@ -737,12 +803,13 @@ function InvoiceFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="lg" popup>
+    <Dialog open={open} onOpenChange={(o) => !o && closer.request()}>
+      {/* Nothing focused on open: no field looks selected and no keyboard pops up. */}
+      <DialogContent size="lg" popup onOpenAutoFocus={(e) => e.preventDefault()}>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>{editing ? `Edit invoice ${editing.number}` : "New invoice"}</DialogTitle>
-            <DialogDescription>{editing ? "Fix anything and save. The invoice number stays the same." : "The invoice number is given when you save."}</DialogDescription>
+            <DialogTitle>{target ? `Edit invoice ${target.number}` : "New invoice"}</DialogTitle>
+            <DialogDescription>{target ? "Fix anything and save. The invoice number stays the same." : "The invoice number is given when you save."}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-5 pb-5">
             {/* Customer */}
@@ -881,19 +948,26 @@ function InvoiceFormDialog({
             )}
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" className="max-sm:hidden" onClick={onClose}>
-              Cancel
+            <Button type="button" variant="outline" className="max-sm:hidden" onClick={closer.request}>
+              {saveState.wasSaved ? "Close" : "Cancel"}
             </Button>
             <Button type="button" variant="outline" onClick={showPreview}>
               <Eye /> Preview
             </Button>
-            <Button type="submit" loading={saving}>
-              <Download /> Save &amp; download
-            </Button>
+            {saveState.clean ? (
+              <Button key="download" type="button" loading={downloadingId === saveState.clean.id} onClick={() => onDownload(saveState.clean!, profile)}>
+                <Download /> Download
+              </Button>
+            ) : (
+              <Button key="save" type="submit" loading={saving}>
+                <Save /> Save
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
       <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
+      {closer.confirm}
     </Dialog>
   );
 }
@@ -994,14 +1068,19 @@ function BillFormDialog({
   editing,
   profile,
   onClose,
-  onCreated,
+  onSaved,
+  onDownload,
+  downloadingId,
 }: {
   open: boolean;
   /** A saved one to fix; its number stays. */
   editing?: TaxInvoice | null;
   profile: BusinessProfile | null;
   onClose: () => void;
-  onCreated: (inv: TaxInvoice, profile: BusinessProfile | null) => void;
+  /** After the first save of a new one. */
+  onSaved: (inv: TaxInvoice) => void;
+  onDownload: (inv: TaxInvoice, profile: BusinessProfile | null) => void;
+  downloadingId: string | null;
 }) {
   const create = useCreateInvoice();
   const update = useUpdateInvoice();
@@ -1042,6 +1121,9 @@ function BillFormDialog({
     received: advance.trim() ? Number(advance) : 0,
     notes,
   };
+  const saveState = useSaveThenDownload(open, editing, input);
+  const target = saveState.target;
+  const closer = useGuardedClose(saveState.dirty, onClose);
   const totals = useMemo(
     () =>
       invoiceTotals(
@@ -1076,18 +1158,20 @@ function BillFormDialog({
   const showPreview = () => {
     const data = check();
     if (!data) return;
-    setPreview(invoicePage({ ...data, id: "preview", number: editing?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
+    setPreview(invoicePage({ ...data, id: "preview", number: target?.number ?? "Draft", createdAt: "", updatedAt: "" }, profile, "bill"));
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saveState.clean) return;
     const data = check();
     if (!data) return;
+    const at = saveState.sig;
     try {
-      const inv = editing ? await update.mutateAsync({ id: editing.id, input: data }) : await create.mutateAsync(data);
-      toast.success(`${inv.number} ${editing ? "updated" : "saved"}. Downloading the PDF…`);
-      onClose();
-      onCreated(inv, profile);
+      const inv = target ? await update.mutateAsync({ id: target.id, input: data }) : await create.mutateAsync(data);
+      toast.success(`${inv.number} saved. You can download it now.`);
+      saveState.markSaved(inv, at);
+      if (!target) onSaved(inv);
     } catch (err) {
       setError(errorMessage(err));
       toast.error(errorMessage(err));
@@ -1095,12 +1179,13 @@ function BillFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="lg" popup>
+    <Dialog open={open} onOpenChange={(o) => !o && closer.request()}>
+      {/* Nothing focused on open: no field looks selected and no keyboard pops up. */}
+      <DialogContent size="lg" popup onOpenAutoFocus={(e) => e.preventDefault()}>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>{editing ? `Edit bill ${editing.number}` : "New bill"}</DialogTitle>
-            <DialogDescription>{editing ? "Fix anything and save. The bill number stays the same." : "The bill number is given when you save. See it first with Preview."}</DialogDescription>
+            <DialogTitle>{target ? `Edit bill ${target.number}` : "New bill"}</DialogTitle>
+            <DialogDescription>{target ? "Fix anything and save. The bill number stays the same." : "The bill number is given when you save. See it first with Preview."}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-5 pb-5">
             <fieldset className="space-y-3 rounded-2xl border bg-card p-3">
@@ -1193,19 +1278,26 @@ function BillFormDialog({
             )}
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" className="max-sm:hidden" onClick={onClose}>
-              Cancel
+            <Button type="button" variant="outline" className="max-sm:hidden" onClick={closer.request}>
+              {saveState.wasSaved ? "Close" : "Cancel"}
             </Button>
             <Button type="button" variant="outline" onClick={showPreview}>
               <Eye /> See bill
             </Button>
-            <Button type="submit" loading={saving}>
-              <Download /> Save &amp; download
-            </Button>
+            {saveState.clean ? (
+              <Button key="download" type="button" loading={downloadingId === saveState.clean.id} onClick={() => onDownload(saveState.clean!, profile)}>
+                <Download /> Download
+              </Button>
+            ) : (
+              <Button key="save" type="submit" loading={saving}>
+                <Save /> Save
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
       <InvoicePreviewDialog page={preview} onClose={() => setPreview(null)} />
+      {closer.confirm}
     </Dialog>
   );
 }
