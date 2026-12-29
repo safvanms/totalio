@@ -16,6 +16,10 @@ import { useEmiReminderSync } from "~/features/emis/emi-notifications";
 import { VaultUnlockScreen } from "~/features/vault/unlock-screen";
 import { startVaultSession } from "~/lib/vault";
 import { useVaultStore } from "@/stores/vault-store";
+import { AppErrorBoundary } from "~/components/layout/crash-guard";
+
+// A screen that throws while drawing: a "try again" screen inside the app (header, sign-in and data kept).
+export { AppErrorBoundary as ErrorBoundary };
 
 /**
  * The signed-in app (the website's (app) layout + AppShell): plan lock → payment

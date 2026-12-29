@@ -39,8 +39,14 @@ import { LaunchAnimation } from "~/components/layout/launch-animation";
 import { EmergencyGate } from "~/components/layout/emergency-screen";
 import { WelcomeLoader } from "~/components/layout/welcome-loader";
 import { endVaultSession } from "~/lib/vault";
+import { AppErrorBoundary, installCrashGuard } from "~/components/layout/crash-guard";
+
+// A screen that throws while drawing shows a "try again" screen instead of closing the app.
+export { AppErrorBoundary as ErrorBoundary };
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+// Release builds: an uncaught JavaScript error no longer closes the app.
+installCrashGuard((title) => toast.error(title));
 applyThemePreference();
 
 // Signing out: this phone stops getting the account's notifications and forgets its data.
@@ -117,7 +123,9 @@ export default function RootLayout() {
   // the new home explicitly once the navigator has caught up.
   const segments = useSegments();
   const segmentsRef = React.useRef(segments);
-  segmentsRef.current = segments;
+  React.useEffect(() => {
+    segmentsRef.current = segments;
+  }, [segments]);
   const prevStatus = React.useRef(status);
   React.useEffect(() => {
     const prev = prevStatus.current;
