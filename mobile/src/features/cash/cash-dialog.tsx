@@ -1,5 +1,5 @@
 import * as React from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 import { addDays, endOfMonth, startOfMonth } from "date-fns";
 import { Button, Dialog, Field, Input, Text, Textarea, toast } from "~/components/ui";
 import { DateField } from "~/components/shared/date-field";
@@ -13,7 +13,7 @@ import { cn } from "~/lib/utils";
 import { retentionCutoffKey, toDateKey, todayKey } from "@/lib/dates";
 import { sourceLabel } from "@/lib/sources";
 import { cashInputSchema } from "@/lib/validation";
-import { Chip, FormAlert, cleanAmount, useOpenSession } from "./kit";
+import { BigAmountInput, Chip, FormAlert, cleanAmount, useOpenSession } from "./kit";
 import { SourcePicker } from "./source-fields";
 
 const TITLES = ["Salary", "Bonus", "Commission", "Increment", "Gift", "Other income"];
@@ -92,18 +92,14 @@ function CashDialogBody() {
           Amount <Text className="text-xs text-destructive">*</Text>
         </Text>
         <View className={cn("mt-1.5 h-16 w-full max-w-xs flex-row items-center justify-center gap-1 rounded-xl border border-success/30 bg-background px-4", e.amount && "border-destructive")}>
-          <Text className="text-2xl font-semibold text-success">{currency.symbol}</Text>
-          <TextInput
+          <BigAmountInput
+            symbol={currency.symbol}
+            color={colors.success}
             accessibilityLabel="Amount"
             autoFocus={!editing}
-            keyboardType="decimal-pad"
-            inputMode="decimal"
-            placeholder="0"
             placeholderTextColor={alpha(colors.success, 0.4)}
             value={String(amount ?? "")}
             onChangeText={(t) => form.set("amount", cleanAmount(t) as unknown as number)}
-            className="min-w-[40px] text-center text-4xl font-bold text-success"
-            style={{ color: colors.success, paddingVertical: 0 }}
           />
         </View>
         {e.amount ? <Text className="mt-1.5 text-xs text-destructive">{e.amount}</Text> : null}

@@ -10,6 +10,7 @@
  * "Lock" removes it. Decrypted data lives only in memory (see query-client.ts).
  */
 import { api } from "~/lib/api";
+import { KEEP_WHEN_ENCRYPTED, queryClient } from "~/lib/query-client";
 import { secure } from "~/lib/storage";
 import { useVaultStore, waitForKey, type VaultStatusDto } from "@/stores/vault-store";
 import { authToken, fromB64, importDataKey, toB64, unlockWithPassphrase, unlockWithRecoveryKey, wrapWithPassphrase, type VaultMeta } from "@/lib/vault/crypto";
@@ -70,6 +71,12 @@ export async function startVaultSession(userId: string, status: VaultStatusDto) 
   if (sameVault) {
     store.setStatus(status);
     return;
+  }
+  // Data read before the phone knew this account is encrypted came from the server as blank
+  // sealed rows (no titles, zero amounts). Drop it, so after unlocking every screen reads it
+  // again, decrypted, instead of showing the account as empty until the app is reopened.
+  if (status.state === "encrypted" && store.mode !== "encrypted") {
+    queryClient.removeQueries({ predicate: (q) => !KEEP_WHEN_ENCRYPTED.includes(String(q.queryKey[0])) });
   }
   store.init(userId, status);
   if (status.state !== "encrypted" || !status.meta) return;

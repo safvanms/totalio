@@ -46,7 +46,7 @@ export const queryClient = new QueryClient({
 });
 
 /** Holds nothing private: safe to keep on disk for an encrypted account. */
-const KEEP_WHEN_ENCRYPTED = ["vault-status", "billing", "settings", "mobile-config"];
+export const KEEP_WHEN_ENCRYPTED = ["vault-status", "billing", "settings", "mobile-config"];
 
 export const persister = createSyncStoragePersister({
   key: KEYS.queryCache,

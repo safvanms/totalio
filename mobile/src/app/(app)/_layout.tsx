@@ -72,6 +72,10 @@ export default function AppLayout() {
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (config.data?.minVersion && versionBelow(APP_VERSION, config.data.minVersion)) return <UpdateRequired />;
+  // Right after signing in nothing is cached: wait to learn whether the account is encrypted before
+  // any screen loads data. (Loading it first read an encrypted account's rows as blank, so it looked
+  // empty until the app was reopened.) If the check fails (offline), carry on as before.
+  if (!vault.data && !vaultQuery.isError) return <View className="flex-1 bg-background" />;
   if (encrypted) {
     if (user?.viaAdmin || vault.data?.downgrade) return <VaultNotice downgrade={vault.data?.downgrade} />;
     if (!vaultLoaded) {

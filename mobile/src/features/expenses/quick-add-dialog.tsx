@@ -7,6 +7,8 @@ import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { errorMessage } from "~/lib/api";
 import { cn } from "~/lib/utils";
+import { useTheme } from "~/lib/theme";
+import { BigAmountInput } from "~/features/cash/kit";
 import { useDialogs } from "~/stores/dialog-store";
 import { findKind } from "@/lib/bill-parse";
 import { formatDateKey, retentionCutoffKey, todayKey } from "@/lib/dates";
@@ -62,6 +64,7 @@ export function QuickAddDialog() {
   const t = useTerms();
   const create = useCreateExpenses();
   const { currency, money } = useFormat();
+  const { colors } = useTheme();
 
   const [categoryId, setCategoryId] = React.useState<string>("");
   const sources = useMoneySources();
@@ -375,15 +378,16 @@ export function QuickAddDialog() {
               onPress={() => splitAmountRef.current?.focus()}
               className={cn("mt-1.5 h-16 w-full flex-row items-center justify-center gap-1 rounded-xl border border-border bg-background px-4", oneErrors.amount && "border-destructive")}
             >
-              <Text className="text-2xl font-medium text-muted-foreground">{currency.symbol}</Text>
-              <TextInput
+              <BigAmountInput
                 ref={splitAmountRef}
+                symbol={currency.symbol}
+                size={30}
+                weight="font-semibold"
+                color={colors.foreground}
+                symbolColor={colors.mutedForeground}
                 accessibilityLabel="Total amount"
-                keyboardType="decimal-pad"
-                placeholder="0"
                 value={one.amount}
                 onChangeText={(v) => setOne({ ...one, amount: cleanAmount(v) })}
-                className="min-w-[40px] font-semibold text-3xl text-foreground"
                 placeholderTextColor="#94a3b880"
               />
             </Pressable>

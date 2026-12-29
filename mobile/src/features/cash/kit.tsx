@@ -19,6 +19,33 @@ export const MoneyInput = React.forwardRef<React.ComponentRef<typeof TextInput>,
 );
 MoneyInput.displayName = "MoneyInput";
 
+/**
+ * The big centred amount (Add money, Transfer, quick add): the symbol and the digits share one line.
+ * Sizes are set in style with no line height: iOS puts extra line height above the glyph, which
+ * pushed the symbol below the digits.
+ */
+export const BigAmountInput = React.forwardRef<
+  React.ComponentRef<typeof TextInput>,
+  Omit<TextInputProps, "style" | "className"> & { symbol: string; color: string; symbolColor?: string; size?: number; weight?: "font-bold" | "font-semibold" }
+>(({ symbol, color, symbolColor, size = 36, weight = "font-bold", ...props }, ref) => (
+  <View className="flex-row items-center justify-center gap-1">
+    <Text className="font-semibold" style={{ fontSize: Math.round(size * 0.66), lineHeight: undefined, color: symbolColor ?? color }} maxFontSizeMultiplier={1.2}>
+      {symbol}
+    </Text>
+    <TextInput
+      ref={ref}
+      keyboardType="decimal-pad"
+      inputMode="decimal"
+      placeholder="0"
+      maxFontSizeMultiplier={1.2}
+      className={weight}
+      style={{ fontSize: size, color, minWidth: 40, height: Math.round(size * 1.3), paddingVertical: 0, paddingHorizontal: 0, textAlign: "center", textAlignVertical: "center", includeFontPadding: false }}
+      {...props}
+    />
+  </View>
+));
+BigAmountInput.displayName = "BigAmountInput";
+
 /** Only digits and one decimal point (what the web's number input allows). */
 export const cleanAmount = (t: string) => {
   const s = t.replace(/,/g, ".").replace(/[^\d.]/g, "");

@@ -5,7 +5,7 @@ import { enqueueExpenseDelete, isLocalId, newLocalId, sendOrQueue, takeQueuedAft
 import { isOnline } from "~/lib/query-client";
 import { useUiStore } from "~/stores/ui-store";
 import { emiInputSchema, partyInputSchema } from "@/lib/validation";
-import type { BankChangeInput, BusinessProfileInput, BudgetInput, CashInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput, SavingInput, SavingMoveInput, Backup } from "@/lib/validation";
+import type { BankChangeInput, CashTransferInput, BusinessProfileInput, BudgetInput, CashInput, CategoryInput, EmiInput, EmiPayInput, ExpenseInput, LoanInput, PartyEntryInput, PartyInput, SavingInput, SavingMoveInput, Backup } from "@/lib/validation";
 import type { Budget, BusinessProfile, CashEntry, Category, DateRange, Emi, Expense, ExpensePoint, LoanEntry, Paginated, Party, Saving, Settings } from "@/lib/types";
 import { normalizeSource } from "@/lib/sources";
 import { roundMoney } from "@/lib/money";
@@ -578,6 +578,22 @@ export function useSaveCash() {
     },
     onSuccess: () => {
       if (isOnline()) void Promise.all([qc.invalidateQueries({ queryKey: keys.cash }), qc.invalidateQueries({ queryKey: ["points"] })]);
+    },
+  });
+}
+
+/** Move money between accounts (contra entry): two rows, one out and one in. Needs a connection. */
+export function useTransferCash() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CashTransferInput) => {
+      needOnline("move money between accounts");
+      if (vaultOn()) return sealed.transferCash(input);
+      return api<CashEntry[]>("/api/cash/transfer", { method: "POST", json: input });
+    },
+    onSuccess: (rows) => {
+      qc.setQueryData<CashEntry[]>(keys.cash, (list) => (list ? [...rows, ...list.filter((c) => !rows.some((r) => r.id === c.id))] : list));
+      void qc.invalidateQueries({ queryKey: keys.cash });
     },
   });
 }

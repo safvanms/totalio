@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Pressable, View, type ScrollView } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Banknote, Crown, Landmark, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react-native";
+import { ArrowLeftRight, Banknote, Crown, Landmark, MoreHorizontal, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react-native";
 import { Badge, Button, Card, CardDescription, CardHeader, CardTitle, Icon, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { EmptyState, ErrorState, PageHeader } from "~/components/shared/common";
 import { Screen } from "~/components/layout/screen";
@@ -19,6 +19,43 @@ import { ActionSheet } from "./kit";
 import { LoansSection } from "./loans";
 import { SourceBalancesCard } from "./source-balances";
 import { useSourceStyle } from "./source-style";
+import { TransferDialog } from "./transfer-dialog";
+
+/**
+ * A transfer is two rows (money out of one account, into another). The list shows it once, on the row
+ * the money arrives in, with the other account as "from". A half whose partner is missing shows on its own.
+ */
+function withTransfersPaired(list: CashEntry[], all: CashEntry[]) {
+  const out: { entry: CashEntry; from: CashEntry | null }[] = [];
+  for (const e of list) {
+    if (!e.transferId || e.savingId) {
+      out.push({ entry: e, from: null });
+      continue;
+    }
+    const partner = all.find((o) => o.transferId === e.transferId && o.id !== e.id) ?? null;
+    if (e.amount < 0 && partner) continue; // shown with its incoming half
+    out.push({ entry: e, from: e.amount > 0 ? partner : null });
+  }
+  return out;
+}
+
+/** "⇄ Transfer" next to Your Accounts (the website's contra button). */
+function TransferButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Transfer between accounts"
+      hitSlop={6}
+      onPress={onPress}
+      className="h-9 flex-row items-center gap-2 rounded-full border border-primary/25 bg-primary/10 pl-1 pr-3.5 active:opacity-80"
+    >
+      <View className="h-7 w-7 items-center justify-center rounded-full bg-primary">
+        <Icon as={ArrowLeftRight} size={14} className="text-primary-foreground" />
+      </View>
+      <Text className="text-sm font-semibold text-primary">Transfer</Text>
+    </Pressable>
+  );
+}
 
 type Status = "active" | "upcoming" | "ended";
 
@@ -63,6 +100,7 @@ export function CashScreen() {
   const openCash = useDialogs((s) => s.openCash);
   const del = useDeleteCash();
   const [menu, setMenu] = React.useState<CashEntry | null>(null);
+  const [transferOpen, setTransferOpen] = React.useState(false);
   const today = todayKey();
   // Dashboard loan cards open this page with ?section=loans (the web uses /cash#loans).
   const { section } = useLocalSearchParams<{ section?: string }>();
@@ -86,12 +124,14 @@ export function CashScreen() {
 
   const remove = async (e: CashEntry) => {
     const ok = await confirm({
-      title: e.savingId ? "Delete this savings entry?" : `Delete "${e.title}"?`,
+      title: e.savingId ? "Delete this savings entry?" : e.transferId ? "Delete this transfer?" : `Delete "${e.title}"?`,
       message: e.savingId
         ? e.amount < 0
           ? `${money(-e.amount)} goes back to ${sourceLabel(e)} and out of Savings.`
           : `${money(e.amount)} goes back into Savings and out of ${sourceLabel(e)}.`
-        : `${money(e.amount)} will no longer count towards your balance (${sourceLabel(e)}). Your expenses are not affected.`,
+        : e.transferId
+          ? `The ${money(Math.abs(e.amount))} goes back to the account it came from. Your total balance doesn't change.`
+          : `${money(e.amount)} will no longer count towards your balance (${sourceLabel(e)}). Your expenses are not affected.`,
       confirmLabel: "Delete",
       destructive: true,
     });
@@ -110,7 +150,7 @@ export function CashScreen() {
         <>
           {/* Combined balance first, then each account, then the period */}
           <CashAmountCard position={position} loading={loading} />
-          {!loading && <SourceBalancesCard position={position} points={points} className="mt-3" />}
+          {!loading && <SourceBalancesCard position={position} points={points} className="mt-3" action={<TransferButton onPress={() => setTransferOpen(true)} />} />}
           <CashPeriodCard position={position} loading={loading} className="mt-3" />
           <OverspentCard position={position} className="mt-3" />
 
@@ -142,7 +182,7 @@ export function CashScreen() {
                     <CardDescription>{g.description}</CardDescription>
                   </CardHeader>
                   <View className="border-t border-border">
-                    {grouped[g.status].map((e, i) => {
+                    {withTransfersPaired(grouped[g.status], entries).map(({ entry: e, from }, i) => {
                       if (e.savingId) {
                         const into = e.amount < 0;
                         return (
@@ -172,6 +212,36 @@ export function CashScreen() {
                               {money(Math.abs(e.amount))}
                             </Text>
                             <Icon as={MoreHorizontal} size={18} className="-mr-1 text-muted-foreground" accessibilityLabel={`Actions for ${e.title}`} />
+                          </Pressable>
+                        );
+                      }
+                      if (e.transferId) {
+                        const src = from ? sourceLabel(from) : e.amount < 0 ? sourceLabel(e) : "Another account";
+                        const dst = from || e.amount > 0 ? sourceLabel(e) : "another account";
+                        return (
+                          <Pressable
+                            key={e.id}
+                            onPress={() => setMenu(e)}
+                            accessibilityHint="Opens actions"
+                            className={cn("flex-row items-center gap-3 px-4 py-3 active:bg-muted/40", i > 0 && "border-t border-border", g.status === "ended" && "opacity-75")}
+                          >
+                            <View className="h-9 w-9 items-center justify-center rounded-lg bg-muted">
+                              <Icon as={ArrowLeftRight} size={16} className="text-muted-foreground" />
+                            </View>
+                            <View className="min-w-0 flex-1">
+                              <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                                <Text numberOfLines={1} className="shrink text-sm font-medium">
+                                  Transfer
+                                </Text>
+                                <Badge variant="secondary">Contra</Badge>
+                              </View>
+                              <Text numberOfLines={1} className="text-xs text-muted-foreground">
+                                {src} → {dst} · {date(e.startDate)}
+                                {e.note ? ` · ${e.note}` : ""}
+                              </Text>
+                            </View>
+                            <Text className="text-sm font-semibold">{money(Math.abs(e.amount))}</Text>
+                            <Icon as={MoreHorizontal} size={18} className="-mr-1 text-muted-foreground" accessibilityLabel="Actions for this transfer" />
                           </Pressable>
                         );
                       }
@@ -217,16 +287,20 @@ export function CashScreen() {
         <BorrowOrBook />
       </View>
 
+      <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} position={position} points={points} />
+
       <ActionSheet
         open={!!menu}
         onOpenChange={(o) => !o && setMenu(null)}
-        title={menu?.title}
+        title={menu?.transferId && !menu.savingId ? "Transfer" : menu?.title}
         actions={
           menu
             ? [
-                menu.savingId
-                  ? { label: "Open Savings", icon: PiggyBank, onPress: () => router.push("/budgets?section=savings") }
-                  : { label: "Edit", icon: Pencil, onPress: () => openCash(menu) },
+                ...(menu.savingId
+                  ? [{ label: "Open Savings", icon: PiggyBank, onPress: () => router.push("/budgets?section=savings") }]
+                  : menu.transferId
+                    ? [] // a transfer can't be edited: delete it and make a new one
+                    : [{ label: "Edit", icon: Pencil, onPress: () => openCash(menu) }]),
                 { label: "Delete", icon: Trash2, destructive: true, onPress: () => remove(menu) },
               ]
             : []

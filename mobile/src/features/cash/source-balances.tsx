@@ -23,12 +23,15 @@ export function spentShare(r: Pick<SourceBalance, "added" | "transferredIn" | "t
  * debit-card style card with this period's balance. Tapping a card opens that
  * account's screen, where money can be added to it.
  */
-export function SourceBalancesCard({ position, points, className }: { position: CashPosition; points: ExpensePoint[]; className?: string }) {
+export function SourceBalancesCard({ position, points, className, action }: { position: CashPosition; points: ExpensePoint[]; className?: string; action?: React.ReactNode }) {
   const rows = React.useMemo(() => balancesBySource(position, points), [position, points]);
   if (position.state !== "active" || rows.length === 0) return null;
   return (
     <View accessibilityLabel="Your accounts" className={cn("gap-3", className)}>
-      <Text className="text-lg font-semibold tracking-tight">Your Accounts</Text>
+      <View className="flex-row items-center justify-between gap-3">
+        <Text className="text-lg font-semibold tracking-tight">Your Accounts</Text>
+        {action}
+      </View>
       {rows.map((r) => (
         <BankCard
           key={r.key}
