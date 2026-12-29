@@ -34,6 +34,26 @@ function isNetwork(error: Error) {
   return /Failed to fetch|Load failed|NetworkError|Network request failed|fetch failed|ERR_NETWORK|connection/i.test(`${error.name} ${error.message}`);
 }
 
+/** Sends the crash to the server logs ("[client-error]"), so its real cause can be found and fixed. */
+let reported = 0;
+export function reportClientError(kind: string, error: Error & { digest?: string }) {
+  try {
+    if (reported++ >= 5) return; // a few per page load is plenty
+    const body = JSON.stringify({
+      kind,
+      message: String(error?.message ?? error).slice(0, 500),
+      digest: error?.digest,
+      stack: error?.stack?.slice(0, 3000),
+      path: window.location.pathname, // never the query: it can hold an email address
+    });
+    if (!navigator.sendBeacon?.("/api/client-error", new Blob([body], { type: "application/json" }))) {
+      void fetch("/api/client-error", { method: "POST", body, keepalive: true, headers: { "content-type": "application/json" } }).catch(() => {});
+    }
+  } catch {
+    /* reporting must never cause an error of its own */
+  }
+}
+
 export function reloadApp() {
   // A full reload of the current page (not a client-side navigation, which could hit the same error).
   window.location.reload();
@@ -77,6 +97,7 @@ export function AppErrorFallback({ error, reset }: { error: Error & { digest?: s
 
   useEffect(() => {
     console.error("Page failed to load; recovering", error);
+    reportClientError("page-error", error);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop = false;
 
