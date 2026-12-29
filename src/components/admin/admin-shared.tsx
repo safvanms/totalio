@@ -3,13 +3,15 @@
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Ban, Lock } from "lucide-react";
+import { AlertTriangle, Apple, Ban, Globe, Lock, Monitor, Smartphone, Tablet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Field, Input } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { api, errorMessage } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
+import { CLIENT_LABELS, parseClient, type ClientApp } from "@/lib/client-device";
+import { cn } from "@/lib/utils";
 import type { AdminFilter, AdminPlace, AdminSort, AdminUserDetail, AdminUserList, AdminUserRow } from "@/lib/admin-types";
 
 /* Data ---------------------------------------------------------------- */
@@ -113,36 +115,36 @@ export function fullDate(isoDate: string | null, withTime = false): string {
   });
 }
 
-/** "Chrome on Windows" from a user-agent string. */
+/**
+ * "Chrome on Windows", "Totalio iOS app 1.0.4 · iOS 18.1", "Totalio Android app" from a stored
+ * user agent (see lib/client-device: the apps are named in it).
+ */
 export function describeDevice(ua: string | null): string {
-  if (!ua) return "Unknown device";
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /OPR\/|Opera/.test(ua)
-      ? "Opera"
-      : /Firefox\//.test(ua)
-        ? "Firefox"
-        : /CriOS|Chrome\//.test(ua)
-          ? "Chrome"
-          : /Safari\//.test(ua)
-            ? "Safari"
-            : /curl|node|undici|Playwright|Headless/i.test(ua)
-              ? "Script / API client"
-              : "Browser";
-  const os = /iPhone/.test(ua)
-    ? "iPhone"
-    : /iPad/.test(ua)
-      ? "iPad"
-      : /Android/.test(ua)
-        ? "Android"
-        : /Windows/.test(ua)
-          ? "Windows"
-          : /Mac OS X|Macintosh/.test(ua)
-            ? "Mac"
-            : /Linux/.test(ua)
-              ? "Linux"
-              : "";
-  return os ? `${browser} on ${os}` : browser;
+  const d = parseClient(ua);
+  return d.client === "web" ? d.short : d.label;
+}
+
+/** Icon for a device: the Apple mark for the iOS app, a phone for the Android app, else the screen type. */
+export function DeviceIcon({ ua, device, className }: { ua?: string | null; device?: { client: ClientApp; kind: string }; className?: string }) {
+  const d = device ?? parseClient(ua);
+  const Icon = d.client === "ios" ? Apple : d.client === "android" ? Smartphone : d.kind === "Tablet" ? Tablet : d.kind === "Phone" ? Smartphone : d.kind === "Computer" ? Monitor : Globe;
+  return <Icon className={className} aria-hidden />;
+}
+
+const CLIENT_BADGE: Record<ClientApp, string> = {
+  android: "bg-emerald-500/10 text-emerald-700 ring-emerald-600/20 dark:text-emerald-300",
+  ios: "bg-sky-500/10 text-sky-700 ring-sky-600/20 dark:text-sky-300",
+  web: "bg-violet-500/10 text-violet-700 ring-violet-600/20 dark:text-violet-300",
+  other: "bg-muted text-muted-foreground ring-border",
+};
+
+/** "Android app" / "iOS app" / "Website" chip. */
+export function ClientBadge({ client, className }: { client: ClientApp; className?: string }) {
+  return (
+    <span className={cn("inline-flex shrink-0 items-center rounded-full px-1.5 py-px text-[10.5px] font-semibold ring-1 ring-inset", CLIENT_BADGE[client], className)}>
+      {CLIENT_LABELS[client]}
+    </span>
+  );
 }
 
 export const money = (n: number, currency: string) => formatMoney(n, currency);

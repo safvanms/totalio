@@ -85,6 +85,8 @@ import {
   placeLabel,
   DeleteUserDialog,
   describeDevice,
+  DeviceIcon,
+  ClientBadge,
   fullDate,
   money,
   relativeTime,
@@ -93,6 +95,7 @@ import {
   useAdminUser,
   UserBadges,
 } from "./admin-shared";
+import { parseClient } from "@/lib/client-device";
 import { openAccount } from "./open-account";
 import {
   AlertDialog,
@@ -725,13 +728,14 @@ function SessionsCard({ user }: { user: AdminUserDetail }) {
             {user.sessions.map((s) => (
               <li key={s.id} className="flex items-center gap-3 p-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                  <MonitorSmartphone className="h-4 w-4" />
+                  <DeviceIcon ua={s.userAgent} className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     <span className="truncate">
                       {describeDevice(s.userAgent)}
                     </span>
+                    <ClientBadge client={parseClient(s.userAgent).client} />
                     {s.viaAdmin ? (
                       <Badge variant="warning">Admin view</Badge>
                     ) : (

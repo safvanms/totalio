@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { prisma } from "./db";
 import { getCurrentUser } from "./auth";
 import { formatDateKey } from "@/lib/dates";
+import { storedUserAgent } from "@/lib/client-device";
 import { formatMoney } from "@/lib/money";
 
 /*
@@ -38,7 +39,7 @@ async function requestMeta(): Promise<{ ip: string | null; userAgent: string | n
   try {
     const h = await headers();
     const ip = (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim().slice(0, 64) || null;
-    return { ip, userAgent: h.get("user-agent")?.slice(0, 200) ?? null };
+    return { ip, userAgent: storedUserAgent(h) };
   } catch {
     return { ip: null, userAgent: null }; // outside a request
   }

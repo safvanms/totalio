@@ -17,8 +17,11 @@ import { AXIS_LINE, AXIS_TICK, ChartBox, ChartEmpty, ChartTooltip, GRID_STROKE, 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { api, errorMessage } from "@/lib/api-client";
 import { cn, pluralize } from "@/lib/utils";
-import type { InsightUser, Insights } from "@/lib/server/admin-stats";
-import { relativeTime, useAdminAction } from "./admin-shared";
+import type { ClientApp, DeviceUse, InsightUser, Insights } from "@/lib/server/admin-stats";
+import { CLIENT_LABELS } from "@/lib/client-device";
+import { countryName, regionName } from "@/lib/geo-names";
+import { ClientBadge, DeviceIcon, relativeTime, useAdminAction } from "./admin-shared";
+import { PlacesCard } from "./admin-places";
 
 /*
  * Admin → Insights. Colours: the validated categorical order (blue, orange, aqua,
@@ -171,9 +174,19 @@ export function AdminInsightsView() {
                 </ChartCard>
               </div>
 
-              <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-4">
+              <PlacesCard
+                peoplePlaces={d.peoplePlaces}
+                signInPlaces={d.signInPlaces}
+                unknown={d.placesUnknown}
+                rangeLabel={d.from === d.to ? `on ${shortDate(d.from)}` : `from ${shortDate(d.from)} to ${shortDate(d.to)}`}
+              />
+
+              <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
                 <ChartCard title="Devices" sub="People who signed in, by device type">
                   <Donut items={colored(d.devices.map((x) => ({ label: x.kind, value: x.users })), DEVICE_COLORS)} unit="people" empty="No sign-ins in this range" />
+                </ChartCard>
+                <ChartCard title="App or website" sub="People, by where they used Totalio (someone on both counts in each)">
+                  <Waffle items={d.clients.map((x) => ({ label: CLIENT_LABELS[x.client], value: x.users, color: CLIENT_COLORS[x.client] }))} unit="people" empty="No sign-ins in this range" />
                 </ChartCard>
                 <ChartCard title="Devices per person" sub="How many different devices each person used">
                   <Columns items={d.deviceCounts.map((x) => ({
@@ -183,18 +196,21 @@ export function AdminInsightsView() {
                     color: x.devices === "3" ? "var(--s4)" : x.devices === "4+" ? "var(--crit)" : "var(--s1)",
                   }))} unit="people" empty="No sign-ins in this range" />
                 </ChartCard>
-                <ChartCard title="Browsers" sub="People, by browser">
-                  <SplitBar items={colored(d.browsers.map((x) => ({ label: x.name, value: x.users })), BROWSER_COLORS)} unit="people" empty="No sign-ins in this range" />
-                </ChartCard>
-                <ChartCard title="Operating systems" sub="People, by system">
-                  <Tiles items={colored(d.systems.map((x) => ({ label: x.name, value: x.users })), SYSTEM_COLORS)} unit="people" empty="No sign-ins in this range" />
-                </ChartCard>
               </div>
 
-              <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
+              <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
+                <ChartCard title="Browsers" sub="People on the website, by browser">
+                  <SplitBar items={colored(d.browsers.map((x) => ({ label: x.name, value: x.users })), BROWSER_COLORS)} unit="people" empty="No sign-ins in this range" />
+                </ChartCard>
+                <ChartCard title="Operating systems" sub="People, by system (apps and website)">
+                  <Tiles items={colored(d.systems.map((x) => ({ label: x.name, value: x.users })), SYSTEM_COLORS)} unit="people" empty="No sign-ins in this range" />
+                </ChartCard>
                 <ChartCard title="Sign-in methods" sub="New sessions in this range">
                   <BarList items={d.methods.map((x) => ({ label: x.method, value: x.count }))} unit="sessions" empty="No sign-ins in this range" />
                 </ChartCard>
+              </div>
+
+              <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
                 <ChartCard title="Plans right now" sub="Every account (demo excluded)">
                   <Donut items={colored(d.plans.map((x) => ({ label: x.plan, value: x.users })), PLAN_COLORS)} unit="people" empty="No users yet" />
                 </ChartCard>
@@ -207,7 +223,7 @@ export function AdminInsightsView() {
                 <PeopleCard title="Most active" sub="Most actions in this range (frequent usage)" users={d.topActive} metric="actions" />
                 <PeopleCard title="Most frequent sign-ins" sub="Most sign-ins in this range" users={d.topLogins} metric="logins" />
               </div>
-              <PeopleCard title="Signed in on several devices" sub="People who used 2 or more different devices in this range" users={d.multiDevice} metric="devices" />
+              <PeopleCard title="Signed in on several devices" sub="People who used 2 or more devices in this range: each device, app or website, when it was last used and from where" users={d.multiDevice} metric="devices" />
             </>
           )}
         </div>
@@ -369,6 +385,7 @@ const DEVICE_COLORS: Record<string, string> = { Phone: "var(--s1)", Computer: "v
 const BROWSER_COLORS: Record<string, string> = { Chrome: "var(--s1)", Safari: "var(--s2)", "Samsung Internet": "var(--s3)", Firefox: "var(--s4)", Edge: "var(--s5)" };
 const SYSTEM_COLORS: Record<string, string> = { Android: "var(--s3)", iOS: "var(--s1)", Windows: "var(--s2)", macOS: "var(--s5)", Linux: "var(--s4)", ChromeOS: "var(--s6)" };
 const PLAN_COLORS: Record<string, string> = { Free: "var(--s1)", General: "var(--s4)", Business: "var(--s6)", Ended: "var(--s2)" };
+const CLIENT_COLORS: Record<ClientApp, string> = { web: "var(--s1)", android: "var(--s6)", ios: "var(--s2)", other: "var(--other)" };
 
 function colored(items: { label: string; value: number }[], fixed: Record<string, string>): Part[] {
   const used = new Set(Object.values(fixed));
@@ -504,6 +521,44 @@ function Tiles({ items, unit, empty }: { items: Part[]; unit: string; empty: str
         </li>
       ))}
     </ul>
+  );
+}
+
+/** 10 × 10 squares, one per 1% (largest remainders get the rounding), with the list beside it. */
+function Waffle({ items, unit, empty }: { items: Part[]; unit: string; empty: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const parts = items.filter((p) => p.value > 0);
+  const total = parts.reduce((n, p) => n + p.value, 0);
+  const cells = useMemo(() => {
+    if (!total) return [];
+    const raw = parts.map((p) => (p.value / total) * 100);
+    const n = raw.map(Math.floor);
+    let left = 100 - n.reduce((a, b) => a + b, 0);
+    raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]).forEach(([, i]) => left-- > 0 && n[i]++);
+    return n.flatMap((k, i) => Array<number>(k).fill(i));
+  }, [parts, total]);
+  if (!total) return <Empty text={empty} />;
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <div
+        className="mx-auto grid shrink-0 grid-cols-10 gap-[2px]"
+        style={{ width: 128 }}
+        role="img"
+        aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}
+      >
+        {cells.map((i, k) => (
+          <span
+            key={k}
+            title={`${parts[i].label}: ${nf.format(parts[i].value)} ${unit} (${share(parts[i].value, total)}%)`}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+            className={cn("aspect-square rounded-[2px] transition-opacity", hover !== null && hover !== i && "opacity-30")}
+            style={{ backgroundColor: parts[i].color }}
+          />
+        ))}
+      </div>
+      <PartList items={parts} total={total} active={hover} onHover={setHover} />
+    </div>
   );
 }
 
@@ -669,7 +724,7 @@ function PeopleCard({ title, sub, users, metric }: { title: string; sub: string;
                   <TableCell className="tabular text-right">{u.activeDays}</TableCell>
                   <TableCell className="max-w-[260px] text-xs xl:max-w-none">
                     {metric === "devices" ? (
-                      <span className="text-foreground">{u.deviceList.join(" · ")}</span>
+                      <DeviceHistory devices={u.deviceList} />
                     ) : (
                       <span className="text-muted-foreground">{u.devices || "—"}</span>
                     )}
@@ -687,6 +742,34 @@ function PeopleCard({ title, sub, users, metric }: { title: string; sub: string;
         </div>
       )}
     </Card>
+  );
+}
+
+/** Each device someone used, newest first: app or website, version / browser, when, from where. */
+function DeviceHistory({ devices }: { devices: DeviceUse[] }) {
+  return (
+    <ul className="space-y-1.5">
+      {devices.map((dv) => {
+        const detail = dv.client === "web" ? dv.short : dv.label.replace(/^Totalio (iOS|Android) app ?/, "").replace(/^(\d)/, "v$1");
+        const place = dv.place ? (dv.place.city ?? (dv.place.region ? regionName(dv.place.country, dv.place.region) : countryName(dv.place.country))) : null;
+        return (
+          <li key={`${dv.client}|${dv.kind}|${dv.short}`} className="flex min-w-0 items-start gap-1.5" title={dv.label}>
+            <DeviceIcon device={dv} className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <ClientBadge client={dv.client} />
+                {detail && <span className="font-medium text-foreground">{detail}</span>}
+              </div>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {relativeTime(dv.lastAt)}
+                {dv.signIns > 0 && <> · {pluralize(dv.signIns, "sign-in")}</>}
+                {place && <> · {place}</>}
+              </p>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

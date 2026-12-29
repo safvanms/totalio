@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { after } from "next/server";
 import { cache } from "react";
 import { prisma } from "./db";
+import { storedUserAgent } from "@/lib/client-device";
 import { HttpError, route } from "./http";
 
 export const SESSION_COOKIE = "totalio_session";
@@ -87,11 +88,17 @@ export function requestPlace(h: Headers) {
     s = s.trim().slice(0, max);
     return s || null;
   };
+  const coord = (v: string | null, limit: number) => {
+    const n = v ? Number(v) : NaN;
+    return Number.isFinite(n) && Math.abs(n) <= limit && n !== 0 ? Math.round(n * 1000) / 1000 : null;
+  };
   return {
     ip: clean(h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip"), 64),
     country: clean(h.get("x-vercel-ip-country"), 8),
     region: clean(h.get("x-vercel-ip-country-region"), 16),
     city: clean(h.get("x-vercel-ip-city"), 80),
+    lat: coord(h.get("x-vercel-ip-latitude"), 90),
+    lon: coord(h.get("x-vercel-ip-longitude"), 180),
   };
 }
 
@@ -109,7 +116,7 @@ export async function startSession(userId: string, opts: { viaAdmin?: boolean; m
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + (opts.viaAdmin ? ADMIN_VIEW_HOURS * 3_600_000 : SESSION_DAYS * 86_400_000));
   const h = await headers();
-  const ua = h.get("user-agent")?.slice(0, 200) ?? null;
+  const ua = storedUserAgent(h); // the Totalio app is named in it (see lib/client-device)
   const place = requestPlace(h);
   const create = prisma.session.create({
     data: { tokenHash: sha256(token), userId, expiresAt, userAgent: ua, viaAdmin: !!opts.viaAdmin, method: opts.viaAdmin ? "admin" : (opts.method ?? null), ...place },
@@ -120,7 +127,7 @@ export async function startSession(userId: string, opts: { viaAdmin?: boolean; m
       create,
       prisma.user.update({
         where: { id: userId },
-        data: { lastLoginAt: new Date(), lastLoginIp: place.ip, lastLoginCountry: place.country, lastLoginRegion: place.region, lastLoginCity: place.city },
+        data: { lastLoginAt: new Date(), lastLoginIp: place.ip, lastLoginCountry: place.country, lastLoginRegion: place.region, lastLoginCity: place.city, lastLoginLat: place.lat, lastLoginLon: place.lon },
       }),
     ]);
   if (!opts.viaAdmin && (await isMobileClient())) return token;

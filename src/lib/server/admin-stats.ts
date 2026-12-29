@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/server/db";
 import { HttpError } from "@/lib/server/http";
 import { BUSINESS_PLAN_ID } from "@/lib/plans";
+import { parseClient, type ClientApp, type DeviceKind } from "@/lib/client-device";
 
 /*
  * Admin → Insights: how Totalio is used, from metadata only: sign-ups, sign-ins,
@@ -22,7 +23,34 @@ export const MAX_CUSTOM_DAYS = 400;
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 export type InsightRange = (typeof INSIGHT_RANGES)[number];
 
-export type DeviceKind = "Phone" | "Tablet" | "Computer" | "Other";
+export type { DeviceKind, ClientApp };
+
+/** One device someone used: the Totalio app (Android / iOS) or the website in a browser. */
+export interface DeviceUse {
+  /** "Totalio iOS app 1.0.4 · iOS 18.1", "Chrome on Windows (website)" (the newest seen) */
+  label: string;
+  /** "iOS app", "Chrome on Windows" */
+  short: string;
+  client: ClientApp;
+  kind: DeviceKind;
+  /** Sign-ins from it in this range */
+  signIns: number;
+  /** Latest sign-in or action from it (ISO) */
+  lastAt: string;
+  /** Where its latest sign-in came from, when known */
+  place: { country: string | null; region: string | null; city: string | null } | null;
+}
+
+/** People and sign-ins at one place (city level); lat/lon from the IP lookup, null for older rows. */
+export interface PlaceStat {
+  country: string | null;
+  region: string | null;
+  city: string | null;
+  lat: number | null;
+  lon: number | null;
+  people: number;
+  signIns: number;
+}
 
 export interface InsightUser {
   id: string;
@@ -32,7 +60,8 @@ export interface InsightUser {
   logins: number;
   activeDays: number;
   devices: number;
-  deviceList: string[];
+  /** Every device in this range, most recently used first */
+  deviceList: DeviceUse[];
   /** Sessions still signed in right now (not expired, not an admin "open account"). */
   liveSessions: number;
   lastSeen: string | null;
@@ -65,7 +94,16 @@ export interface Insights {
   /** [weekday 0=Mon..6][hour 0..23] action counts */
   heatmap: number[][];
   devices: { kind: DeviceKind; users: number }[];
+  /** Website (browsers) only; the apps are in `clients` */
   browsers: { name: string; users: number }[];
+  /** People by where they used Totalio: website, Android app, iOS app */
+  clients: { client: ClientApp; users: number }[];
+  /** Sign-ins in this range, by place (people = different people who signed in there) */
+  signInPlaces: PlaceStat[];
+  /** Every account by the place of its latest sign-in (all time, not the range) */
+  peoplePlaces: PlaceStat[];
+  /** Sign-ins and people with no known place (older sign-ins, local testing) */
+  placesUnknown: { people: number; signIns: number };
   systems: { name: string; users: number }[];
   methods: { method: string; count: number }[];
   /** Users by how many different devices they signed in from */
@@ -94,44 +132,43 @@ const AREA_LABELS: Record<string, string> = {
 };
 const areaLabel = (a: string) => AREA_LABELS[a] ?? a.charAt(0).toUpperCase() + a.slice(1);
 
-function parseDevice(ua: string | null): { kind: DeviceKind; browser: string; os: string; label: string } {
-  if (!ua) return { kind: "Other", browser: "Unknown", os: "Unknown", label: "Unknown device" };
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /OPR\/|Opera/.test(ua)
-      ? "Opera"
-      : /SamsungBrowser/.test(ua)
-        ? "Samsung Internet"
-        : /Firefox\/|FxiOS/.test(ua)
-          ? "Firefox"
-          : /CriOS|Chrome\//.test(ua)
-            ? "Chrome"
-            : /Safari\//.test(ua)
-              ? "Safari"
-              : "Other";
-  const os = /iPhone/.test(ua)
-    ? "iOS"
-    : /iPad/.test(ua)
-      ? "iPadOS"
-      : /Android/.test(ua)
-        ? "Android"
-        : /Windows/.test(ua)
-          ? "Windows"
-          : /Mac OS X|Macintosh/.test(ua)
-            ? "macOS"
-            : /CrOS/.test(ua)
-              ? "ChromeOS"
-              : /Linux/.test(ua)
-                ? "Linux"
-                : "Other";
-  const kind: DeviceKind = /iPad|Tablet/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua))
-    ? "Tablet"
-    : /iPhone|Mobile|Android/.test(ua)
-      ? "Phone"
-      : /Windows|Macintosh|Mac OS X|Linux|CrOS/.test(ua)
-        ? "Computer"
-        : "Other";
-  return { kind, browser, os, label: `${browser} on ${os}` };
+type Place = { country: string | null; region: string | null; city: string | null; lat?: number | null; lon?: number | null };
+
+/** Groups rows by city (country | region | city) with people, sign-ins and the average map position. */
+function byPlace(rows: { userId: string; place: Place; signIn: boolean }[]): { list: PlaceStat[]; unknown: { people: number; signIns: number } } {
+  const groups = new Map<string, { p: Place; users: Set<string>; signIns: number; lat: number; lon: number; n: number }>();
+  const unknownUsers = new Set<string>();
+  let unknownSignIns = 0;
+  for (const r of rows) {
+    if (!r.place.country) {
+      unknownUsers.add(r.userId);
+      if (r.signIn) unknownSignIns++;
+      continue;
+    }
+    const key = [r.place.country, r.place.region ?? "", r.place.city ?? ""].join("|");
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { p: r.place, users: new Set(), signIns: 0, lat: 0, lon: 0, n: 0 }));
+    g.users.add(r.userId);
+    if (r.signIn) g.signIns++;
+    if (r.place.lat != null && r.place.lon != null) {
+      g.lat += r.place.lat;
+      g.lon += r.place.lon;
+      g.n++;
+    }
+  }
+  const list = [...groups.values()]
+    .map((g) => ({
+      country: g.p.country,
+      region: g.p.region,
+      city: g.p.city,
+      lat: g.n ? Math.round((g.lat / g.n) * 1000) / 1000 : null,
+      lon: g.n ? Math.round((g.lon / g.n) * 1000) / 1000 : null,
+      people: g.users.size,
+      signIns: g.signIns,
+    }))
+    .sort((x, y) => y.people - x.people || y.signIns - x.signIns)
+    .slice(0, 400);
+  return { list, unknown: { people: unknownUsers.size, signIns: unknownSignIns } };
 }
 
 function topN<T>(map: Map<string, T>, n: number, by: (v: T) => number) {
@@ -170,7 +207,10 @@ export async function getInsights(range: { days?: number; from?: string | null; 
   const [users, logs, sessions, payments] = await Promise.all([
     prisma.user.findMany({
       where: realUser,
-      select: { id: true, name: true, email: true, createdAt: true, lastLoginAt: true, paidUntil: true, trialEndedAt: true },
+      select: {
+        id: true, name: true, email: true, createdAt: true, lastLoginAt: true, paidUntil: true, trialEndedAt: true,
+        lastLoginCountry: true, lastLoginRegion: true, lastLoginCity: true, lastLoginLat: true, lastLoginLon: true,
+      },
     }),
     prisma.auditLog.findMany({
       where: { createdAt: { gte: since, lt: until }, user: realUser },
@@ -180,7 +220,7 @@ export async function getInsights(range: { days?: number; from?: string | null; 
     }),
     prisma.session.findMany({
       where: { createdAt: { gte: since, lt: until }, viaAdmin: false, user: realUser },
-      select: { userId: true, userAgent: true, method: true },
+      select: { userId: true, userAgent: true, method: true, createdAt: true, country: true, region: true, city: true, lat: true, lon: true },
     }),
     prisma.payment.findMany({
       where: { status: "paid" },
@@ -203,17 +243,31 @@ export async function getInsights(range: { days?: number; from?: string | null; 
   // ---- activity
   const areaCount = new Map<string, number>();
   const heat = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
-  const perUser = new Map<string, { actions: number; logins: number; days: Set<string>; devices: Map<string, string>; last: Date | null }>();
+  type Dev = Omit<DeviceUse, "lastAt"> & { last: Date };
+  const perUser = new Map<string, { actions: number; logins: number; days: Set<string>; devices: Map<string, Dev>; last: Date | null }>();
   const userStat = (id: string) => {
     let s = perUser.get(id);
     if (!s) perUser.set(id, (s = { actions: 0, logins: 0, days: new Set(), devices: new Map(), last: null }));
     return s;
   };
-  const addDevice = (userId: string, ua: string | null) => {
+  /** One device per app / browser + system (an app update isn't a new device); the newest label wins. */
+  const addDevice = (userId: string, ua: string | null, at: Date, signIn: boolean, place?: DeviceUse["place"]) => {
     if (!ua) return;
-    const d = parseDevice(ua);
-    if (d.kind === "Other" && d.browser === "Other") return; // scripts, health checks
-    userStat(userId).devices.set(`${d.kind}|${d.browser}|${d.os}`, d.label);
+    const d = parseClient(ua);
+    if (d.client === "other") return; // scripts, health checks
+    const key = `${d.client}|${d.kind}|${d.browser}|${d.os}`;
+    const devices = userStat(userId).devices;
+    const cur = devices.get(key);
+    if (!cur) {
+      devices.set(key, { label: d.label, short: d.short, client: d.client, kind: d.kind, signIns: signIn ? 1 : 0, last: at, place: place ?? null });
+      return;
+    }
+    if (signIn) cur.signIns++;
+    if (at >= cur.last) {
+      cur.last = at;
+      cur.label = d.label;
+      if (place) cur.place = place;
+    } else if (place && !cur.place) cur.place = place;
   };
 
   let logins = 0;
@@ -228,7 +282,7 @@ export async function getInsights(range: { days?: number; from?: string | null; 
         row.logins++;
         logins++;
         userStat(l.userId).logins++;
-        addDevice(l.userId, l.userAgent);
+        addDevice(l.userId, l.userAgent, l.createdAt, false);
       }
       continue;
     }
@@ -252,7 +306,7 @@ export async function getInsights(range: { days?: number; from?: string | null; 
     if (!set) activeByDay.set(day, (set = new Set()));
     set.add(l.userId);
   }
-  for (const s of sessions) addDevice(s.userId, s.userAgent);
+  for (const s of sessions) addDevice(s.userId, s.userAgent, s.createdAt, true, s.country ? { country: s.country, region: s.region, city: s.city } : undefined);
   for (const [day, set] of activeByDay) {
     const row = daily.get(day);
     if (row) row.activeUsers = set.size;
@@ -274,15 +328,17 @@ export async function getInsights(range: { days?: number; from?: string | null; 
   // ---- devices, browsers, systems (people who signed in, by their devices)
   const kindUsers = new Map<DeviceKind, Set<string>>();
   const browserUsers = new Map<string, Set<string>>();
+  const clientUsers = new Map<ClientApp, Set<string>>();
   const osUsers = new Map<string, Set<string>>();
   const deviceBuckets = new Map<string, number>([["1", 0], ["2", 0], ["3", 0], ["4+", 0]]);
   for (const [id, s] of perUser) {
     if (!s.devices.size) continue;
     for (const k of s.devices.keys()) {
-      const [kind, browser, os] = k.split("|");
+      const [client, kind, browser, os] = k.split("|");
       const add = <K>(m: Map<K, Set<string>>, key: K) => (m.get(key) ?? m.set(key, new Set()).get(key)!).add(id);
       add(kindUsers, kind as DeviceKind);
-      add(browserUsers, browser);
+      add(clientUsers, client as ClientApp);
+      if (client === "web") add(browserUsers, browser);
       add(osUsers, os);
     }
     const n = s.devices.size;
@@ -324,6 +380,16 @@ export async function getInsights(range: { days?: number; from?: string | null; 
     if (at >= since && at < until) revenueInRange += p.amount / 100;
   }
 
+  // ---- places: sign-ins in the range, and everyone's latest sign-in place
+  const signInPlaces = byPlace(sessions.map((s) => ({ userId: s.userId, signIn: true, place: { country: s.country, region: s.region, city: s.city, lat: s.lat, lon: s.lon } })));
+  const peoplePlaces = byPlace(
+    users.map((u) => ({
+      userId: u.id,
+      signIn: false,
+      place: { country: u.lastLoginCountry, region: u.lastLoginRegion, city: u.lastLoginCity, lat: u.lastLoginLat, lon: u.lastLoginLon },
+    })),
+  );
+
   // ---- people
   const byId = new Map(users.map((u) => [u.id, u]));
   const toUser = (id: string): InsightUser | null => {
@@ -338,7 +404,9 @@ export async function getInsights(range: { days?: number; from?: string | null; 
       logins: s.logins,
       activeDays: s.days.size,
       devices: s.devices.size,
-      deviceList: [...new Set(s.devices.values())],
+      deviceList: [...s.devices.values()]
+        .sort((a, b) => b.last.getTime() - a.last.getTime())
+        .map(({ last, ...d }) => ({ ...d, lastAt: last.toISOString() })),
       liveSessions: 0,
       lastSeen: (s.last ?? u.lastLoginAt)?.toISOString() ?? null,
     };
@@ -390,6 +458,10 @@ export async function getInsights(range: { days?: number; from?: string | null; 
     devices: (["Phone", "Computer", "Tablet", "Other"] as DeviceKind[]).map((kind) => ({ kind, users: kindUsers.get(kind)?.size ?? 0 })).filter((d) => d.users > 0),
     browsers: bySize(browserUsers).map(([name, users]) => ({ name, users })),
     systems: bySize(osUsers).map(([name, users]) => ({ name, users })),
+    clients: bySize(clientUsers).map(([client, users]) => ({ client, users })),
+    signInPlaces: signInPlaces.list,
+    peoplePlaces: peoplePlaces.list,
+    placesUnknown: { people: peoplePlaces.unknown.people, signIns: signInPlaces.unknown.signIns },
     methods: [...methodCount.entries()].sort((a, b) => b[1] - a[1]).map(([m, count]) => ({ method: METHOD_LABELS[m] ?? m, count })),
     deviceCounts: [...deviceBuckets.entries()].map(([devices, users]) => ({ devices, users })),
     plans: [...planCount.entries()].map(([plan, users]) => ({ plan, users })),
