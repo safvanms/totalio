@@ -13,7 +13,8 @@ import { useRouter } from "next/navigation";
  * the app shows its loader and recovers on its own:
  *   1. offline: waits for the connection to come back;
  *   2. stale files: a full reload straight away;
- *   3. otherwise: quiet retries of the page (0.6s, 1.5s, 3.5s), then a full reload.
+ *   3. otherwise: quiet retries of the page (1s, 2.5s, 5s, 8s: the database can take a while
+ *      to wake up), then a full reload.
  * Only if all of that keeps failing (3 reloads in 2 minutes) does it show a message, with a
  * button to try again. A real bug therefore can never loop.
  */
@@ -21,7 +22,7 @@ import { useRouter } from "next/navigation";
 const RELOADS_KEY = "totalio:recover-reloads";
 const RELOAD_WINDOW_MS = 120_000;
 const MAX_RELOADS = 3;
-const RETRY_DELAYS = [600, 1500, 3500];
+const RETRY_DELAYS = [1000, 2500, 5000, 8000];
 
 /** Quiet retries for the current failure (kept outside the component: the fallback remounts on each retry). */
 let softTries = { n: 0, at: 0 };

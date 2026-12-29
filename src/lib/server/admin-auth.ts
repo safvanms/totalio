@@ -86,13 +86,16 @@ export async function adminLogout() {
 }
 
 /** Whether this request carries a valid admin session. Cached per request. */
-export const isAdminSignedIn = cache(async (): Promise<boolean> => {
+/** Checks the admin cookie against the database (uncached: the admin layout retries with it after a failure). */
+export async function checkAdminSession(): Promise<boolean> {
   if (!adminConfigured()) return false;
   const token = (await cookies()).get(ADMIN_COOKIE)?.value;
   if (!token || token.length > 100) return false;
   const s = await prisma.adminSession.findUnique({ where: { tokenHash: sha256(token) }, select: { expiresAt: true } });
   return !!s && s.expiresAt.getTime() > Date.now();
-});
+}
+
+export const isAdminSignedIn = cache(checkAdminSession);
 
 export async function requireAdmin() {
   if (!(await isAdminSignedIn())) throw new HttpError(401, "Admin sign-in required.");

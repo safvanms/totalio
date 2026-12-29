@@ -17,13 +17,11 @@ import {
   LogIn,
   LogOut,
   MoreHorizontal,
-  Receipt,
   Search,
   Trash2,
   Unlock,
   UserCheck,
   UserPlus,
-  Users,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -89,10 +87,11 @@ function PlanCrown({ user }: { user: AdminUserRow }) {
 
 /** A summary card that, when clicked, shows the matching users in the list below. */
 
-function SegmentCard({
+/** A compact, clickable count: icon chip, number, label. The longer explanation is the tooltip. */
+function StatTile({
   label,
   value,
-  sub,
+  hint,
   icon: Icon,
   tone,
   active,
@@ -100,43 +99,62 @@ function SegmentCard({
   onClick,
 }: {
   label: string;
-  value: React.ReactNode;
-  sub?: React.ReactNode;
+  value: number | undefined;
+  hint: string;
   icon: React.ComponentType<{ className?: string }>;
   tone: string;
   active?: boolean;
   loading?: boolean;
-  onClick?: () => void;
+  onClick: () => void;
 }) {
-  const body = (
-    <>
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 text-xs font-medium leading-snug text-muted-foreground sm:text-[13px]">{label}</p>
-        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 sm:rounded-xl", tone)}>
-          <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
-        </span>
-      </div>
-      {loading ? (
-        <Skeleton className="mt-2 h-7 w-16" />
-      ) : (
-        <div className="mt-auto min-w-0 pt-1">
-          <div className="truncate text-xl font-semibold tracking-tight sm:text-2xl">{value}</div>
-          {sub && <div className="mt-0.5 truncate text-[11px] text-muted-foreground sm:text-xs">{sub}</div>}
-        </div>
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      title={hint}
+      className={cn(
+        "flex min-w-0 items-center gap-2.5 rounded-lg border bg-background/40 px-2.5 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active && "border-primary bg-primary/5 ring-1 ring-primary",
       )}
-    </>
-  );
-  const cls = cn(
-    "flex min-w-0 flex-col rounded-xl border bg-card p-3 text-left shadow-elevated transition-[box-shadow,border-color] xs:p-4 sm:p-5",
-    onClick && "hover:shadow-elevated-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    active && "border-primary ring-1 ring-primary",
-  );
-  return onClick ? (
-    <button type="button" onClick={onClick} aria-pressed={active} className={cls}>
-      {body}
+    >
+      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md", tone)}>
+        <Icon className="h-4 w-4" />
+      </span>
+      <span className="min-w-0">
+        {loading ? <Skeleton className="h-5 w-8" /> : <span className="tabular block text-lg font-semibold leading-tight">{value?.toLocaleString() ?? "—"}</span>}
+        <span className="block truncate text-[11px] leading-tight text-muted-foreground sm:text-xs">{label}</span>
+      </span>
     </button>
-  ) : (
-    <div className={cls}>{body}</div>
+  );
+}
+
+/** One figure in the summary strip. */
+function Kpi({ label, value, sub, loading }: { label: string; value: string | undefined; sub?: string; loading?: boolean }) {
+  return (
+    <div className="min-w-0 px-4 py-3 sm:px-5">
+      <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
+      {loading ? <Skeleton className="mt-1 h-7 w-14" /> : <p className="tabular mt-0.5 text-2xl font-semibold tracking-tight">{value ?? "—"}</p>}
+      {sub && !loading && <p className="truncate text-[11px] text-muted-foreground">{sub}</p>}
+    </div>
+  );
+}
+
+/** Where every account sits, plan-wise: one bar, segments in the plan tiles' colours. */
+function PlanMix({ parts, total }: { parts: { key: string; label: string; value: number; color: string }[]; total: number }) {
+  const shown = parts.filter((p) => p.value > 0);
+  if (!total || !shown.length) return <div className="h-2.5 rounded-full bg-muted" />;
+  return (
+    <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
+      {shown.map((p) => (
+        <div
+          key={p.key}
+          className={cn("h-full first:rounded-l-full last:rounded-r-full", p.color)}
+          style={{ flexGrow: p.value, flexBasis: 0, minWidth: 6 }}
+          title={`${p.label}: ${p.value.toLocaleString()} (${Math.round((p.value / total) * 100)}%)`}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -174,32 +192,58 @@ export function AdminUsersView() {
     <>
       <PageHeader title="Users" />
 
-      {/* Overview */}
-      <div className="mb-3 grid grid-cols-2 gap-3 sm:mb-5 sm:gap-5">
-        <SegmentCard label="Total users" value={t?.users.toLocaleString() ?? "—"} sub={t ? `+${t.newLast30} in the last 30 days` : undefined} icon={Users} tone="bg-primary/10 text-primary" active={query.filter === "all"} loading={isLoading} onClick={() => set({ filter: "all" })} />
-        <SegmentCard label="Expenses" value={t?.expenses.toLocaleString() ?? "—"} sub="Across all users" icon={Receipt} tone="bg-violet-500/10 text-violet-600 dark:text-violet-400" loading={isLoading} />
-      </div>
+      {/* Summary */}
+      <Card className="mb-3 grid grid-cols-2 divide-border overflow-hidden sm:mb-4 sm:grid-cols-4 sm:divide-x [&>*:nth-child(n+3)]:border-t sm:[&>*:nth-child(n+3)]:border-t-0">
+        <button type="button" onClick={() => set({ filter: "all" })} aria-pressed={query.filter === "all"} className={cn("text-left transition-colors hover:bg-muted/50", query.filter === "all" && "bg-primary/5")}>
+          <Kpi label="Total users" value={t?.users.toLocaleString()} sub={t ? `+${t.newLast30.toLocaleString()} in the last 30 days` : undefined} loading={isLoading} />
+        </button>
+        <Kpi label="Paying" value={t?.subscribed.toLocaleString()} sub={t ? pct(t.subscribed) : undefined} loading={isLoading} />
+        <Kpi label="Signed in (30 days)" value={t?.activeLast30.toLocaleString()} sub={t ? pct(t.activeLast30) : undefined} loading={isLoading} />
+        <Kpi label="Expenses" value={t?.expenses.toLocaleString()} sub="Across all users" loading={isLoading} />
+      </Card>
 
-      {/* Plans */}
-      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Plans</h2>
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
-        <SegmentCard label="Subscribed" value={t?.subscribed.toLocaleString() ?? "—"} sub={t ? pct(t.subscribed) : undefined} icon={BadgeCheck} tone="bg-success/10 text-success" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
-        <SegmentCard label="General plan" value={t?.general.toLocaleString() ?? "—"} sub="Subscribed on General" icon={Crown} tone="bg-slate-500/10 text-slate-500 dark:text-slate-300" active={query.filter === "general"} loading={isLoading} onClick={() => show("general")} />
-        <SegmentCard label="Business plan" value={t?.business.toLocaleString() ?? "—"} sub="Subscribed on Business" icon={Crown} tone="bg-amber-500/10 text-amber-500 dark:text-amber-400" active={query.filter === "business"} loading={isLoading} onClick={() => show("business")} />
-        <SegmentCard label="Limit reached, not subscribed" value={t?.limit.toLocaleString() ?? "—"} sub="Free plan used up, never paid" icon={Hourglass} tone="bg-amber-500/10 text-amber-600 dark:text-amber-400" active={query.filter === "limit"} loading={isLoading} onClick={() => show("limit")} />
-        <SegmentCard label="Plan expired" value={t?.expired.toLocaleString() ?? "—"} sub="Paid before, not renewed" icon={CalendarX} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "expired"} loading={isLoading} onClick={() => show("expired")} />
-        <SegmentCard label="On free plan" value={t?.free.toLocaleString() ?? "—"} sub="Still within free limits" icon={Sparkles} tone="bg-sky-500/10 text-sky-600 dark:text-sky-400" active={query.filter === "free"} loading={isLoading} onClick={() => show("free")} />
-      </div>
+      <div className="mb-5 grid gap-3 sm:gap-4 xl:grid-cols-2">
+        {/* Plans */}
+        <Card className="p-3 sm:p-4">
+          <div className="mb-2.5 flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold">Plans</h2>
+            <p className="text-[11px] text-muted-foreground">Click a group to list its users</p>
+          </div>
+          <PlanMix
+            total={t?.users ?? 0}
+            parts={[
+              { key: "business", label: "Business plan", value: t?.business ?? 0, color: "bg-amber-400" },
+              { key: "general", label: "General plan", value: t?.general ?? 0, color: "bg-slate-400" },
+              { key: "limit", label: "Limit reached", value: t?.limit ?? 0, color: "bg-orange-500" },
+              { key: "expired", label: "Plan expired", value: t?.expired ?? 0, color: "bg-rose-500" },
+              { key: "free", label: "Free plan", value: t?.free ?? 0, color: "bg-sky-500" },
+            ]}
+          />
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <StatTile label="Business plan" value={t?.business} hint="Subscribed on Business" icon={Crown} tone="bg-amber-400/15 text-amber-500 dark:text-amber-400" active={query.filter === "business"} loading={isLoading} onClick={() => show("business")} />
+            <StatTile label="General plan" value={t?.general} hint="Subscribed on General" icon={Crown} tone="bg-slate-400/15 text-slate-500 dark:text-slate-300" active={query.filter === "general"} loading={isLoading} onClick={() => show("general")} />
+            <StatTile label="All subscribed" value={t?.subscribed} hint="General and Business together" icon={BadgeCheck} tone="bg-success/10 text-success" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
+            <StatTile label="Limit reached" value={t?.limit} hint="Free plan used up, never paid" icon={Hourglass} tone="bg-orange-500/10 text-orange-600 dark:text-orange-400" active={query.filter === "limit"} loading={isLoading} onClick={() => show("limit")} />
+            <StatTile label="Plan expired" value={t?.expired} hint="Paid before, not renewed" icon={CalendarX} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "expired"} loading={isLoading} onClick={() => show("expired")} />
+            <StatTile label="Free plan" value={t?.free} hint="Still within free limits" icon={Sparkles} tone="bg-sky-500/10 text-sky-600 dark:text-sky-400" active={query.filter === "free"} loading={isLoading} onClick={() => show("free")} />
+          </div>
+        </Card>
 
-      {/* Activity */}
-      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Activity</h2>
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-6">
-        <SegmentCard label="Frequent users" value={t?.frequent.toLocaleString() ?? "—"} sub="4+ active days in 14" icon={Activity} tone="bg-success/10 text-success" active={query.filter === "frequent"} loading={isLoading} onClick={() => show("frequent")} />
-        <SegmentCard label="Signed in (30 days)" value={t?.activeLast30.toLocaleString() ?? "—"} sub={t ? pct(t.activeLast30) : undefined} icon={UserCheck} tone="bg-primary/10 text-primary" active={query.filter === "active"} loading={isLoading} onClick={() => show("active")} />
-        <SegmentCard label="New (7 days)" value={t?.newLast7.toLocaleString() ?? "—"} sub="Recent sign-ups" icon={UserPlus} tone="bg-violet-500/10 text-violet-600 dark:text-violet-400" active={query.filter === "new"} loading={isLoading} onClick={() => show("new")} />
-        <SegmentCard label="Sleeping users" value={t?.sleeping.toLocaleString() ?? "—"} sub="Signed up, never added anything" icon={Moon} tone="bg-slate-500/10 text-slate-600 dark:text-slate-300" active={query.filter === "sleeping"} loading={isLoading} onClick={() => show("sleeping")} />
-        <SegmentCard label="Dormant (30 days)" value={t?.dormant.toLocaleString() ?? "—"} sub="Used before, quiet for 30 days" icon={TimerOff} tone="bg-amber-500/10 text-amber-600 dark:text-amber-400" active={query.filter === "dormant"} loading={isLoading} onClick={() => show("dormant")} />
-        <SegmentCard label="Suspended" value={t?.suspended.toLocaleString() ?? "—"} sub={t ? `${t.locked} locked right now` : undefined} icon={Ban} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "suspended"} loading={isLoading} onClick={() => show("suspended")} />
+        {/* Activity */}
+        <Card className="p-3 sm:p-4">
+          <div className="mb-2.5 flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold">Activity</h2>
+            <p className="text-[11px] text-muted-foreground">Hover a group for what it means</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <StatTile label="Frequent" value={t?.frequent} hint="Used the app on 4+ different days in the last 14" icon={Activity} tone="bg-success/10 text-success" active={query.filter === "frequent"} loading={isLoading} onClick={() => show("frequent")} />
+            <StatTile label="Signed in (30d)" value={t?.activeLast30} hint="Signed in during the last 30 days" icon={UserCheck} tone="bg-primary/10 text-primary" active={query.filter === "active"} loading={isLoading} onClick={() => show("active")} />
+            <StatTile label="New (7d)" value={t?.newLast7} hint="Signed up in the last 7 days" icon={UserPlus} tone="bg-violet-500/10 text-violet-600 dark:text-violet-400" active={query.filter === "new"} loading={isLoading} onClick={() => show("new")} />
+            <StatTile label="Sleeping" value={t?.sleeping} hint="Signed up, never added anything" icon={Moon} tone="bg-slate-500/10 text-slate-600 dark:text-slate-300" active={query.filter === "sleeping"} loading={isLoading} onClick={() => show("sleeping")} />
+            <StatTile label="Dormant (30d)" value={t?.dormant} hint="Used before, quiet for 30 days" icon={TimerOff} tone="bg-amber-500/10 text-amber-600 dark:text-amber-400" active={query.filter === "dormant"} loading={isLoading} onClick={() => show("dormant")} />
+            <StatTile label="Suspended" value={t?.suspended} hint={t ? `Suspended accounts · ${t.locked} locked right now` : "Suspended accounts"} icon={Ban} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "suspended"} loading={isLoading} onClick={() => show("suspended")} />
+          </div>
+        </Card>
       </div>
 
       <Card ref={listRef} className="scroll-mt-20 overflow-hidden">
