@@ -4,16 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  Activity,
-  BadgeCheck,
+  ArrowUpRight,
   Ban,
-  CalendarX,
   Crown,
   Eye,
-  Hourglass,
-  Moon,
-  Sparkles,
-  TimerOff,
   LogIn,
   LogOut,
   MoreHorizontal,
@@ -87,74 +81,87 @@ function PlanCrown({ user }: { user: AdminUserRow }) {
 
 /** A summary card that, when clicked, shows the matching users in the list below. */
 
-/** A compact, clickable count: icon chip, number, label. The longer explanation is the tooltip. */
-function StatTile({
+type PillTone = "good" | "bad" | "neutral";
+const PILL: Record<PillTone, string> = {
+  good: "bg-success/15 text-success",
+  bad: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
+  neutral: "bg-muted text-muted-foreground",
+};
+
+/**
+ * One figure in a row: label, the number with a small pill beside it, and a caption.
+ * Clicking it lists that group's users (when it has a list). The full meaning is the tooltip.
+ */
+function Metric({
   label,
   value,
+  pill,
+  tone = "neutral",
+  up,
+  caption,
   hint,
-  icon: Icon,
-  tone,
+  big,
   active,
   loading,
   onClick,
 }: {
   label: string;
   value: number | undefined;
-  hint: string;
-  icon: React.ComponentType<{ className?: string }>;
-  tone: string;
+  pill?: string;
+  tone?: PillTone;
+  /** Show a rising arrow in the pill (real growth, e.g. new sign-ups) */
+  up?: boolean;
+  caption: string;
+  hint?: string;
+  big?: boolean;
   active?: boolean;
   loading?: boolean;
-  onClick: () => void;
+  onClick?: () => void;
 }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      title={hint}
-      className={cn(
-        "flex min-w-0 items-center gap-2.5 rounded-lg border bg-background/40 px-2.5 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active && "border-primary bg-primary/5 ring-1 ring-primary",
+  const body = (
+    <>
+      <span className="block truncate text-xs font-medium text-muted-foreground sm:text-[13px]">{label}</span>
+      {loading ? (
+        <Skeleton className={cn("mt-1.5", big ? "h-10 w-20" : "h-7 w-14")} />
+      ) : (
+        <span className="mt-1 flex min-w-0 items-center gap-2">
+          <span className={cn("tabular truncate font-bold leading-none tracking-tight", big ? "text-4xl text-primary sm:text-[2.75rem]" : "text-2xl sm:text-[1.75rem]")}>
+            {value?.toLocaleString() ?? "—"}
+          </span>
+          {pill && (
+            <span className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold", PILL[value ? tone : "neutral"])}>
+              {pill}
+              {up && !!value && <ArrowUpRight className="h-3 w-3" />}
+            </span>
+          )}
+        </span>
       )}
-    >
-      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md", tone)}>
-        <Icon className="h-4 w-4" />
-      </span>
-      <span className="min-w-0">
-        {loading ? <Skeleton className="h-5 w-8" /> : <span className="tabular block text-lg font-semibold leading-tight">{value?.toLocaleString() ?? "—"}</span>}
-        <span className="block truncate text-[11px] leading-tight text-muted-foreground sm:text-xs">{label}</span>
-      </span>
+      <span className="mt-1.5 block truncate text-[11px] text-muted-foreground sm:text-xs">{caption}</span>
+    </>
+  );
+  const cls = cn(
+    "relative block min-w-0 bg-card px-4 py-3.5 text-left sm:px-5 sm:py-4",
+    onClick && "transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+    active && "bg-primary/[0.06] after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary sm:after:inset-x-5",
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-pressed={active} title={hint} className={cls}>
+      {body}
     </button>
-  );
-}
-
-/** One figure in the summary strip. */
-function Kpi({ label, value, sub, loading }: { label: string; value: string | undefined; sub?: string; loading?: boolean }) {
-  return (
-    <div className="min-w-0 px-4 py-3 sm:px-5">
-      <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
-      {loading ? <Skeleton className="mt-1 h-7 w-14" /> : <p className="tabular mt-0.5 text-2xl font-semibold tracking-tight">{value ?? "—"}</p>}
-      {sub && !loading && <p className="truncate text-[11px] text-muted-foreground">{sub}</p>}
+  ) : (
+    <div title={hint} className={cls}>
+      {body}
     </div>
   );
 }
 
-/** Where every account sits, plan-wise: one bar, segments in the plan tiles' colours. */
-function PlanMix({ parts, total }: { parts: { key: string; label: string; value: number; color: string }[]; total: number }) {
-  const shown = parts.filter((p) => p.value > 0);
-  if (!total || !shown.length) return <div className="h-2.5 rounded-full bg-muted" />;
+/** A row of figures with hairline dividers that stay right however the grid wraps. */
+function MetricRow({ title, className, children }: { title?: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
-      {shown.map((p) => (
-        <div
-          key={p.key}
-          className={cn("h-full first:rounded-l-full last:rounded-r-full", p.color)}
-          style={{ flexGrow: p.value, flexBasis: 0, minWidth: 6 }}
-          title={`${p.label}: ${p.value.toLocaleString()} (${Math.round((p.value / total) * 100)}%)`}
-        />
-      ))}
-    </div>
+    <section className="mb-4 sm:mb-5">
+      {title && <h2 className="mb-2 px-0.5 text-sm font-semibold">{title}</h2>}
+      <Card className={cn("grid gap-px overflow-hidden bg-border", className)}>{children}</Card>
+    </section>
   );
 }
 
@@ -185,66 +192,38 @@ export function AdminUsersView() {
     set({ filter: query.filter === filter ? "all" : filter });
     requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
-  const pct = (n: number) => (t?.users ? `${Math.round((n / t.users) * 100)}% of users` : undefined);
+  const pct = (n: number) => (t?.users ? `${Math.round((n / t.users) * 100)}%` : undefined);
   const activeFilter = FILTERS.find((f) => f.value === query.filter);
 
   return (
     <>
       <PageHeader title="Users" />
 
-      {/* Summary */}
-      <Card className="mb-3 grid grid-cols-2 divide-border overflow-hidden sm:mb-4 sm:grid-cols-4 sm:divide-x [&>*:nth-child(n+3)]:border-t sm:[&>*:nth-child(n+3)]:border-t-0">
-        <button type="button" onClick={() => set({ filter: "all" })} aria-pressed={query.filter === "all"} className={cn("text-left transition-colors hover:bg-muted/50", query.filter === "all" && "bg-primary/5")}>
-          <Kpi label="Total users" value={t?.users.toLocaleString()} sub={t ? `+${t.newLast30.toLocaleString()} in the last 30 days` : undefined} loading={isLoading} />
-        </button>
-        <Kpi label="Paying" value={t?.subscribed.toLocaleString()} sub={t ? pct(t.subscribed) : undefined} loading={isLoading} />
-        <Kpi label="Signed in (30 days)" value={t?.activeLast30.toLocaleString()} sub={t ? pct(t.activeLast30) : undefined} loading={isLoading} />
-        <Kpi label="Expenses" value={t?.expenses.toLocaleString()} sub="Across all users" loading={isLoading} />
-      </Card>
+      {/* Overview */}
+      <MetricRow className="grid-cols-2 lg:grid-cols-4">
+        <Metric big label="Total users" value={t?.users} pill={t ? `+${t.newLast30.toLocaleString()}` : undefined} tone="good" up caption="New in the last 30 days" hint="Every account. Click to list everyone." active={query.filter === "all"} loading={isLoading} onClick={() => set({ filter: "all" })} />
+        <Metric label="Paying" value={t?.subscribed} pill={t ? pct(t.subscribed) : undefined} tone="good" caption="On General or Business" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
+        <Metric label="Signed in" value={t?.activeLast30} pill={t ? pct(t.activeLast30) : undefined} tone="good" caption="In the last 30 days" active={query.filter === "active"} loading={isLoading} onClick={() => show("active")} />
+        <Metric label="Expenses" value={t?.expenses} pill={t && t.users ? `${(t.expenses / t.users).toFixed(1)} / user` : undefined} caption="Recorded across all users" loading={isLoading} />
+      </MetricRow>
 
-      <div className="mb-5 grid gap-3 sm:gap-4 xl:grid-cols-2">
-        {/* Plans */}
-        <Card className="p-3 sm:p-4">
-          <div className="mb-2.5 flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold">Plans</h2>
-            <p className="text-[11px] text-muted-foreground">Click a group to list its users</p>
-          </div>
-          <PlanMix
-            total={t?.users ?? 0}
-            parts={[
-              { key: "business", label: "Business plan", value: t?.business ?? 0, color: "bg-amber-400" },
-              { key: "general", label: "General plan", value: t?.general ?? 0, color: "bg-slate-400" },
-              { key: "limit", label: "Limit reached", value: t?.limit ?? 0, color: "bg-orange-500" },
-              { key: "expired", label: "Plan expired", value: t?.expired ?? 0, color: "bg-rose-500" },
-              { key: "free", label: "Free plan", value: t?.free ?? 0, color: "bg-sky-500" },
-            ]}
-          />
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <StatTile label="Business plan" value={t?.business} hint="Subscribed on Business" icon={Crown} tone="bg-amber-400/15 text-amber-500 dark:text-amber-400" active={query.filter === "business"} loading={isLoading} onClick={() => show("business")} />
-            <StatTile label="General plan" value={t?.general} hint="Subscribed on General" icon={Crown} tone="bg-slate-400/15 text-slate-500 dark:text-slate-300" active={query.filter === "general"} loading={isLoading} onClick={() => show("general")} />
-            <StatTile label="All subscribed" value={t?.subscribed} hint="General and Business together" icon={BadgeCheck} tone="bg-success/10 text-success" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
-            <StatTile label="Limit reached" value={t?.limit} hint="Free plan used up, never paid" icon={Hourglass} tone="bg-orange-500/10 text-orange-600 dark:text-orange-400" active={query.filter === "limit"} loading={isLoading} onClick={() => show("limit")} />
-            <StatTile label="Plan expired" value={t?.expired} hint="Paid before, not renewed" icon={CalendarX} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "expired"} loading={isLoading} onClick={() => show("expired")} />
-            <StatTile label="Free plan" value={t?.free} hint="Still within free limits" icon={Sparkles} tone="bg-sky-500/10 text-sky-600 dark:text-sky-400" active={query.filter === "free"} loading={isLoading} onClick={() => show("free")} />
-          </div>
-        </Card>
+      <MetricRow title="Plans" className="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+        <Metric label="Business plan" value={t?.business} pill={t ? pct(t.business) : undefined} tone="good" caption="Subscribed on Business" active={query.filter === "business"} loading={isLoading} onClick={() => show("business")} />
+        <Metric label="General plan" value={t?.general} pill={t ? pct(t.general) : undefined} tone="good" caption="Subscribed on General" active={query.filter === "general"} loading={isLoading} onClick={() => show("general")} />
+        <Metric label="Free plan" value={t?.free} pill={t ? pct(t.free) : undefined} caption="Within free limits" hint="Still within the free plan's limits" active={query.filter === "free"} loading={isLoading} onClick={() => show("free")} />
+        <Metric label="Limit reached" value={t?.limit} pill={t ? pct(t.limit) : undefined} tone="bad" caption="Used up free, never paid" hint="Free plan used up and never paid" active={query.filter === "limit"} loading={isLoading} onClick={() => show("limit")} />
+        <Metric label="Plan expired" value={t?.expired} pill={t ? pct(t.expired) : undefined} tone="bad" caption="Paid before, not renewed" active={query.filter === "expired"} loading={isLoading} onClick={() => show("expired")} />
+        <Metric label="All subscribed" value={t?.subscribed} pill={t ? pct(t.subscribed) : undefined} tone="good" caption="General + Business" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
+      </MetricRow>
 
-        {/* Activity */}
-        <Card className="p-3 sm:p-4">
-          <div className="mb-2.5 flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold">Activity</h2>
-            <p className="text-[11px] text-muted-foreground">Hover a group for what it means</p>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <StatTile label="Frequent" value={t?.frequent} hint="Used the app on 4+ different days in the last 14" icon={Activity} tone="bg-success/10 text-success" active={query.filter === "frequent"} loading={isLoading} onClick={() => show("frequent")} />
-            <StatTile label="Signed in (30d)" value={t?.activeLast30} hint="Signed in during the last 30 days" icon={UserCheck} tone="bg-primary/10 text-primary" active={query.filter === "active"} loading={isLoading} onClick={() => show("active")} />
-            <StatTile label="New (7d)" value={t?.newLast7} hint="Signed up in the last 7 days" icon={UserPlus} tone="bg-violet-500/10 text-violet-600 dark:text-violet-400" active={query.filter === "new"} loading={isLoading} onClick={() => show("new")} />
-            <StatTile label="Sleeping" value={t?.sleeping} hint="Signed up, never added anything" icon={Moon} tone="bg-slate-500/10 text-slate-600 dark:text-slate-300" active={query.filter === "sleeping"} loading={isLoading} onClick={() => show("sleeping")} />
-            <StatTile label="Dormant (30d)" value={t?.dormant} hint="Used before, quiet for 30 days" icon={TimerOff} tone="bg-amber-500/10 text-amber-600 dark:text-amber-400" active={query.filter === "dormant"} loading={isLoading} onClick={() => show("dormant")} />
-            <StatTile label="Suspended" value={t?.suspended} hint={t ? `Suspended accounts · ${t.locked} locked right now` : "Suspended accounts"} icon={Ban} tone="bg-rose-500/10 text-rose-600 dark:text-rose-400" active={query.filter === "suspended"} loading={isLoading} onClick={() => show("suspended")} />
-          </div>
-        </Card>
-      </div>
+      <MetricRow title="Activity" className="mb-6 grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+        <Metric label="New" value={t?.newLast7} pill={t ? pct(t.newLast7) : undefined} tone="good" up caption="Signed up (7 days)" hint="Signed up in the last 7 days" active={query.filter === "new"} loading={isLoading} onClick={() => show("new")} />
+        <Metric label="Frequent" value={t?.frequent} pill={t ? pct(t.frequent) : undefined} tone="good" caption="4+ active days in 14" hint="Used the app on 4+ different days in the last 14" active={query.filter === "frequent"} loading={isLoading} onClick={() => show("frequent")} />
+        <Metric label="Signed in" value={t?.activeLast30} pill={t ? pct(t.activeLast30) : undefined} tone="good" caption="Last 30 days" active={query.filter === "active"} loading={isLoading} onClick={() => show("active")} />
+        <Metric label="Sleeping" value={t?.sleeping} pill={t ? pct(t.sleeping) : undefined} tone="bad" caption="Never added anything" hint="Signed up, never added anything" active={query.filter === "sleeping"} loading={isLoading} onClick={() => show("sleeping")} />
+        <Metric label="Dormant" value={t?.dormant} pill={t ? pct(t.dormant) : undefined} tone="bad" caption="Quiet for 30 days" hint="Used the app before, quiet for the last 30 days" active={query.filter === "dormant"} loading={isLoading} onClick={() => show("dormant")} />
+        <Metric label="Suspended" value={t?.suspended} pill={t ? `${t.locked} locked` : undefined} tone={t?.locked ? "bad" : "neutral"} caption="Blocked by an admin" hint="Suspended accounts; locked = too many failed sign-ins right now" active={query.filter === "suspended"} loading={isLoading} onClick={() => show("suspended")} />
+      </MetricRow>
 
       <Card ref={listRef} className="scroll-mt-20 overflow-hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b px-3 pt-3 sm:px-4 sm:pt-4">
