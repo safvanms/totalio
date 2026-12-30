@@ -135,6 +135,7 @@ function Metric({
   loading?: boolean;
   onClick?: () => void;
 }) {
+  const card = useContext(MetricCards);
   const body = (
     <>
       <span className="flex items-start justify-between gap-2">
@@ -159,14 +160,14 @@ function Metric({
         </span>
       )}
       <span className="mt-1.5 block truncate text-[11px] text-muted-foreground sm:text-xs">{caption}</span>
+      {/* Selected card: just a bar in the theme colour along the bottom; the card itself doesn't change. */}
+      {card && active && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-primary" />}
     </>
   );
-  const card = useContext(MetricCards);
   const cls = card
     ? cn(
-        "block min-w-0 rounded-xl border bg-card px-4 py-3.5 text-left shadow-elevated sm:px-5 sm:py-4",
-        onClick && "transition-[box-shadow,border-color] hover:shadow-elevated-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active && "border-primary ring-1 ring-primary",
+        "relative block min-w-0 overflow-hidden rounded-xl border bg-card px-4 py-3.5 text-left shadow-elevated sm:px-5 sm:py-4",
+        onClick && "transition-shadow hover:shadow-elevated-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )
     : cn(
         "relative block min-w-0 bg-card px-4 py-3.5 text-left sm:px-5 sm:py-4",
@@ -238,7 +239,7 @@ export function AdminUsersView() {
       <PageHeader title="Users" />
 
       {/* Overview */}
-      <MetricRow className="grid-cols-2 lg:grid-cols-4">
+      <MetricRow cards className="grid-cols-2 lg:grid-cols-4">
         <Metric big label="Total users" icon={Users} iconTone="bg-primary/10 text-primary" value={t?.users} pill={t ? `+${t.newLast30.toLocaleString()}` : undefined} tone="good" up caption="New in the last 30 days" hint="Every account. Click to list everyone." active={query.filter === "all"} loading={isLoading} onClick={() => set({ filter: "all" })} />
         <Metric label="Paying" icon={BadgeCheck} iconTone="bg-success/10 text-success" value={t?.subscribed} pill={t ? pct(t.subscribed) : undefined} tone="good" caption="On General or Business" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
         <Metric label="Signed in" icon={UserCheck} iconTone="bg-primary/10 text-primary" value={t?.activeLast30} pill={t ? pct(t.activeLast30) : undefined} tone="good" caption="In the last 30 days" active={query.filter === "active"} loading={isLoading} onClick={() => show("active")} />

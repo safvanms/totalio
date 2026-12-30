@@ -13,6 +13,7 @@ import { api, errorMessage } from "@/lib/api-client";
 import { SITE } from "@/lib/site";
 import { cleanAnnouncement, firstName } from "@/lib/announcement";
 import { pluralize } from "@/lib/utils";
+import { SAMPLE_DETAILS, SUBSCRIPTION_MESSAGE, SUBSCRIPTION_SUBJECT, subscriptionEmail } from "@/lib/subscription-email";
 
 const AUDIENCES = [
   { value: "active", label: "Active users", hint: "Signed in or used the app in the last 30 days" },
@@ -32,7 +33,15 @@ type Audience = (typeof AUDIENCES)[number]["value"];
  * Templates hold only the body: every email already starts with "Hi <first name>,"
  * and ends with "— Totalio", an "Open Totalio" button and the website.
  */
-const TEMPLATES: { label: string; subject: string; message: string; audience?: Audience }[] = [
+type Kind = "announcement" | "subscription";
+const TEMPLATES: { label: string; subject: string; message: string; audience?: Audience; kind?: Kind }[] = [
+  {
+    label: "Subscription welcome",
+    audience: "subscribed",
+    kind: "subscription",
+    subject: SUBSCRIPTION_SUBJECT,
+    message: SUBSCRIPTION_MESSAGE,
+  },
   {
     label: "Get started today",
     audience: "sleeping",
@@ -97,6 +106,8 @@ export function AdminEmailsView() {
   const [copied, setCopied] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [preview, setPreview] = useState(false);
+  /** "subscription": the Welcome aboard layout with each person's own payment details */
+  const [kind, setKind] = useState<Kind>("announcement");
 
   const data = useQuery({
     queryKey: ["admin", "broadcast", audience],
@@ -106,7 +117,7 @@ export function AdminEmailsView() {
     mutationFn: (test: boolean) =>
       api<{ sent: number; failed: string[]; test: boolean; dev: boolean }>("/api/admin/broadcast", {
         method: "POST",
-        json: { audience, subject, message, test, exclude: [...removed], extra: added },
+        json: { audience, subject, message, test, exclude: [...removed], extra: added, kind },
       }),
   });
 
@@ -194,6 +205,7 @@ export function AdminEmailsView() {
         setSubject("");
         setMessage("");
         setPreview(false);
+        setKind("announcement");
         setRemoved(new Set());
         setAdded([]);
       }
@@ -378,6 +390,7 @@ export function AdminEmailsView() {
                   onClick={() => {
                     setSubject(t.subject);
                     setMessage(t.message);
+                    setKind(t.kind ?? "announcement");
                     if (t.audience) setAudience(t.audience);
                   }}
                   className="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-accent"
@@ -386,6 +399,22 @@ export function AdminEmailsView() {
                 </button>
               ))}
             </div>
+            {kind === "subscription" && (
+              <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
+                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <p className="min-w-0 flex-1 leading-relaxed">
+                  <span className="font-semibold">Subscription welcome email.</span> Each person gets the &quot;Welcome aboard&quot; design with their own plan, amount paid,
+                  subscription date, valid-until date and transaction ID. In the message you can use{" "}
+                  <code className="rounded bg-muted px-1">{"{{customer_name}}"}</code>, <code className="rounded bg-muted px-1">{"{{plan_name}}"}</code>,{" "}
+                  <code className="rounded bg-muted px-1">{"{{amount}}"}</code>, <code className="rounded bg-muted px-1">{"{{expiry_date}}"}</code>,{" "}
+                  <code className="rounded bg-muted px-1">{"{{transaction_id}}"}</code>; <code className="rounded bg-muted px-1">{"{{subscription_details}}"}</code> and{" "}
+                  <code className="rounded bg-muted px-1">{"{{get_started_button}}"}</code> place the details card and the button.
+                </p>
+                <button type="button" onClick={() => setKind("announcement")} className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label="Use the plain announcement layout">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
             <Field label="Subject" htmlFor="bc-subject" required>
               <Input id="bc-subject" value={subject} maxLength={150} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. A new update is coming" />
             </Field>
@@ -403,7 +432,20 @@ export function AdminEmailsView() {
               <p className="-mt-2 text-xs text-muted-foreground">Your greeting or sign-off lines will be left out, since the email adds its own.</p>
             )}
 
-            {preview && ready && (
+            {preview && ready && kind === "subscription" && (
+              <div className="overflow-hidden rounded-xl border">
+                <p className="border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+                  Subject: <span className="font-medium text-foreground">{subject}</span> · sample details shown; each person gets their own
+                </p>
+                <iframe
+                  title="Email preview"
+                  className="block h-[720px] w-full bg-white"
+                  sandbox=""
+                  srcDoc={subscriptionEmail({ name: data.data?.recipients[0]?.name ?? "Customer", subject, message, details: SAMPLE_DETAILS }).html}
+                />
+              </div>
+            )}
+            {preview && ready && kind === "announcement" && (
               <div className="rounded-xl border bg-muted/30 p-4 text-sm">
                 <p className="text-xs text-muted-foreground">
                   From {SITE.name} &lt;{SITE.email}&gt; · Subject: <span className="font-medium text-foreground">{subject}</span>

@@ -7,6 +7,8 @@ import { filterUsers } from "./admin";
 import { prisma } from "./db";
 import { SITE } from "@/lib/site";
 import { cleanAnnouncement, firstName } from "@/lib/announcement";
+import { SAMPLE_DETAILS, subscriptionEmail, type SubscriptionDetails } from "@/lib/subscription-email";
+import { PLAN_DEFS } from "@/lib/plans";
 
 /*
  * Admin announcements ("A new update is coming, please back up your data").
@@ -38,7 +40,49 @@ export const broadcastSchema = z.object({
   extra: z.array(z.string().trim().toLowerCase().email("One of the added addresses isn't a valid email")).max(500, "Add at most 500 addresses by hand").optional().default([]),
   /** Send only to the support inbox, to check how it looks */
   test: z.boolean().optional().default(false),
+  /** "subscription": the Welcome aboard layout, with each person's own plan, amount, dates and transaction id */
+  kind: z.enum(["announcement", "subscription"]).optional().default("announcement"),
 });
+
+const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+
+/**
+ * Each person's subscription for the welcome email: the paid plan running now, else their
+ * latest paid one. People without a payment get dashes.
+ */
+async function subscriptionDetails(userIds: string[]): Promise<Map<string, SubscriptionDetails>> {
+  const out = new Map<string, SubscriptionDetails>();
+  if (!userIds.length) return out;
+  const payments = await prisma.payment.findMany({
+    where: { userId: { in: userIds }, status: "paid" },
+    orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
+    select: { userId: true, provider: true, orderId: true, paymentId: true, amount: true, currency: true, plan: true, upgrade: true, periodStart: true, periodEnd: true, paidAt: true, createdAt: true },
+  });
+  const now = Date.now();
+  const best = new Map<string, (typeof payments)[number]>();
+  for (const p of payments) {
+    if (!p.userId) continue;
+    const running = !!p.periodEnd && p.periodEnd.getTime() > now && (!p.periodStart || p.periodStart.getTime() <= now);
+    const cur = best.get(p.userId);
+    const curRunning = !!cur?.periodEnd && cur.periodEnd.getTime() > now && (!cur.periodStart || cur.periodStart.getTime() <= now);
+    if (!cur || (running && !curRunning)) best.set(p.userId, p);
+  }
+  for (const [userId, p] of best) {
+    const plan = PLAN_DEFS.find((d) => d.id === (p.plan ?? "yearly"));
+    const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: p.currency || "INR", minimumFractionDigits: 2 }).format(p.amount / 100);
+    const granted = p.provider === "admin";
+    out.set(userId, {
+      planName: `${plan?.name ?? "Totalio"} plan`,
+      amount: granted && !p.amount ? "Complimentary" : `${money}${p.upgrade ? " (upgrade)" : ""}`,
+      subscriptionDate: dateFmt.format(p.paidAt ?? p.periodStart ?? p.createdAt),
+      expiryDate: p.periodEnd ? dateFmt.format(p.periodEnd) : "—",
+      transactionId: p.paymentId ?? p.orderId ?? (granted ? "Granted by Totalio" : "—"),
+    });
+  }
+  return out;
+}
+
+const NO_DETAILS: SubscriptionDetails = { planName: "—", amount: "—", subscriptionDate: "—", expiryDate: "—", transactionId: "—" };
 
 function env(name: string): string {
   const raw = (process.env[name] ?? "").trim();
@@ -136,12 +180,26 @@ export async function sendBroadcast(input: unknown) {
   if (recipients.length > 5000) throw badRequest("That's more than 5,000 people; send to a smaller group.");
 
   const from = fromAddress();
+  // The welcome email shows each person's own payment; the test shows the first person's (or a sample).
+  let details = new Map<string, SubscriptionDetails>();
+  let testDetails = SAMPLE_DETAILS;
+  if (v.kind === "subscription") {
+    if (v.test) {
+      const first = (await finalRecipients(v.audience, v.exclude, v.extra)).find((r) => r.id);
+      if (first?.id) testDetails = (await subscriptionDetails([first.id])).get(first.id) ?? SAMPLE_DETAILS;
+    } else {
+      details = await subscriptionDetails(recipients.filter((r) => r.id).map((r) => r.id!));
+    }
+  }
   let sent = 0;
   const failed: string[] = [];
   for (let i = 0; i < recipients.length; i += 100) {
     const chunk = recipients.slice(i, i + 100);
     const payload = chunk.map((r) => {
-      const m = announcementEmail({ name: r.name, subject: v.subject, message: v.message });
+      const m =
+        v.kind === "subscription"
+          ? subscriptionEmail({ name: r.name, subject: v.subject, message: v.message, details: v.test ? testDetails : (r.id && details.get(r.id)) || NO_DETAILS })
+          : announcementEmail({ name: r.name, subject: v.subject, message: v.message });
       return { from, to: [r.email], reply_to: SITE.email, subject: m.subject, html: m.html, text: m.text };
     });
     if (dev) {
@@ -169,7 +227,7 @@ export async function sendBroadcast(input: unknown) {
   if (!v.test) {
     const ids = recipients.filter((r) => r.id && !failed.includes(r.email)).map((r) => r.id!);
     if (ids.length) {
-      await audit(ids.map((userId) => ({ userId, actor: "admin" as const, action: "admin.email", summary: `Admin sent an announcement: "${v.subject.slice(0, 120)}"` })));
+      await audit(ids.map((userId) => ({ userId, actor: "admin" as const, action: "admin.email", summary: `Admin sent ${v.kind === "subscription" ? "the subscription welcome email" : "an announcement"}: "${v.subject.slice(0, 120)}"` })));
     }
   }
   return { sent, failed, test: v.test, dev };
