@@ -32,7 +32,7 @@ function invoiceHtml(inv: PartyInvoice, money: (n: number) => string, date: (key
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #111; font-size: 11px; }
-  .sheet { min-height: ${A4.height}px; padding: 48px 48px 36px; display: flex; flex-direction: column; }
+  .sheet { min-height: ${A4.height - 2}px; padding: 48px 48px 36px; display: flex; flex-direction: column; }
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
   h1 { font-size: 22px; font-weight: 700; margin: 0; }
   .kind { font-size: 22px; font-weight: 700; }

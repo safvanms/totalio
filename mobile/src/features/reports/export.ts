@@ -1,10 +1,9 @@
 import { File, Paths } from "expo-file-system";
-import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 import type { ExportFormat, ExportTable } from "@/lib/export";
 import { amountLast } from "@/lib/export-order";
-import { A4 } from "~/features/data/files";
+import { printA4 } from "~/features/data/files";
 import { reportDocument } from "~/features/data/report-pages";
 
 /*
@@ -114,7 +113,7 @@ export async function runExport(
     return share(f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "org.openxmlformats.spreadsheetml.sheet", heading);
   }
   // Always A4 portrait, like every Totalio PDF.
-  const { uri } = await Print.printToFileAsync({ html: reportHtml(tables, heading, opts.formatMoney, opts.period), ...A4 });
+  const uri = await printA4(reportHtml(tables, heading, opts.formatMoney, opts.period));
   const printed = new File(uri);
   const f = cacheFile(`${filename}.pdf`);
   await printed.move(f);

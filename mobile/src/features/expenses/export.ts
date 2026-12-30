@@ -1,10 +1,9 @@
 import { File, Paths } from "expo-file-system";
-import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 import type { ExportTable } from "@/lib/export";
 import { amountLast } from "@/lib/export-order";
-import { A4 } from "~/features/data/files";
+import { printA4 } from "~/features/data/files";
 import { reportDocument } from "~/features/data/report-pages";
 
 /*
@@ -85,7 +84,7 @@ export async function runExport(format: ExportFormat, tables: ExportTable[], fil
   tables = amountLast(tables);
   let uri: string;
   if (format === "pdf") {
-    const out = await Print.printToFileAsync({ html: html(tables, opts.formatMoney, opts.heading, opts.period), ...A4 });
+    const out = { uri: await printA4(html(tables, opts.formatMoney, opts.heading, opts.period)) };
     const file = new File(Paths.cache, `${filename}.pdf`);
     file.create({ overwrite: true });
     await file.write(await new File(out.uri).bytes());

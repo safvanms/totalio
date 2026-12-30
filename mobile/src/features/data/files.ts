@@ -40,9 +40,31 @@ export async function saveAndShare(name: string, kind: FileKind, content: string
 /** Every PDF the app makes is A4 portrait, in points. */
 export const A4 = { width: 595, height: 842 };
 
+/*
+ * The templates are drawn on a 595 × 842 page (A4 in points), but neither print engine lays a page
+ * out at that size: Android (Chromium) makes an A4 page 793 CSS px wide (96 px to the inch), and iOS
+ * (WebKit) lays it out at least 25% wider than the paper (~744 px) and shrinks it to fit. So the PDF
+ * came out at ~75-80% of the page, with the footer well above the bottom. Every page is zoomed from
+ * 595 to 793 px and the body given that fixed width: Android's page is exactly that wide, and WebKit
+ * lays a page out as wide as its content (up to 2×), so both then fill the whole sheet.
+ */
+const PRINT_WIDTH = 793;
+const FIT_A4_CSS = `<style>html { zoom: ${PRINT_WIDTH / A4.width}; } body { width: ${A4.width}px; }</style>`;
+
+/** The HTML, zoomed to fill an A4 sheet on both print engines. */
+export function fitA4(html: string) {
+  return html.includes("</head>") ? html.replace("</head>", `${FIT_A4_CSS}</head>`) : FIT_A4_CSS + html;
+}
+
+/** HTML → an A4 PDF (the phone's own print engine), filling the page; returns the printed file's URI. */
+export async function printA4(html: string, page: { width: number; height: number } = A4) {
+  const { uri } = await Print.printToFileAsync({ html: page.width === A4.width && page.height === A4.height ? fitA4(html) : html, base64: false, ...page });
+  return uri;
+}
+
 /** HTML → PDF (the phone's own print engine) → share sheet. */
 export async function shareHtmlAsPdf(html: string, name: string, title = "Save or share", page: { width: number; height: number } = A4) {
-  const { uri } = await Print.printToFileAsync({ html, base64: false, ...page });
+  const uri = await printA4(html, page);
   const printed = new File(uri);
   const file = new File(Paths.cache, `${safeName(name)}.pdf`);
   if (file.exists) file.delete();

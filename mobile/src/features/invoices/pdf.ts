@@ -36,7 +36,7 @@ function billHtml(p: InvoicePage, money: (n: number) => string, date: (key: stri
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #111827; font-size: 9.5px; }
-  .sheet { min-height: ${A4.height}px; padding: 46px 40px 18px; display: flex; flex-direction: column; }
+  .sheet { min-height: ${A4.height - 2}px; padding: 46px 40px 18px; display: flex; flex-direction: column; }
   .top { display: flex; align-items: flex-start; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid #e5e7eb; }
   .top img.logo { max-width: 64px; max-height: 64px; width: auto; height: auto; }
   .who { flex: 1; min-width: 0; align-self: center; }
@@ -141,7 +141,7 @@ export function invoiceHtml(p: InvoicePage, money: (n: number) => string, date: 
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; color: #141418; font-size: 9px; }
-  .sheet { height: ${A4.height}px; padding: 34px 30px 18px; display: flex; flex-direction: column; }
+  .sheet { height: ${A4.height - 2}px; padding: 34px 30px 18px; display: flex; flex-direction: column; }
   h1 { text-align: center; font-size: 15px; margin: 0 0 10px; }
   .box { border: 0.8px solid #3c3c42; }
   .seller { display: flex; gap: 14px; padding: 12px; }
