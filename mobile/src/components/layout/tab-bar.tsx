@@ -76,8 +76,6 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
   // The pill and the More circle share one height (round), so they stay level when the bar folds.
   const pillBox = useAnimatedStyle(() => ({ width: withTiming(pill, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [pill, round]);
   const roundBox = useAnimatedStyle(() => ({ width: withTiming(round, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [round]);
-  // The system glass draws its own depth; the fallback needs a shadow to float.
-  const shadow = LIQUID_GLASS ? null : { shadowColor: "#0f172a", shadowOpacity: dark ? 0.85 : 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 14 }, elevation: 12 };
   const lensClass = dark ? "bg-white/10" : "bg-white/80";
 
   const go = (name: string, haptic = true) => {
@@ -137,10 +135,9 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
 
   return (
     <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
-      <LinearGradient pointerEvents="none" colors={["transparent", dark ? "rgba(11,13,20,0.55)" : "rgba(248,249,252,0.7)"]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 96 }} />
       <View pointerEvents="box-none" className="flex-row items-center justify-center px-4" style={{ paddingBottom: Math.max(12, insets.bottom), gap }}>
         <GestureDetector gesture={drag}>
-          <Animated.View style={[pillBox, { borderRadius: 999 }, shadow]}>
+          <Animated.View style={[pillBox, { borderRadius: 999 }]}>
             <Glass radius={999} blur interactive className="flex-1">
               <View className="flex-1 flex-row p-1">
                 <Animated.View pointerEvents="none" style={[lens, { position: "absolute", top: 4, bottom: 4, left: 4, borderRadius: 999 }]} className={lensClass} />
@@ -172,7 +169,7 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
         </GestureDetector>
 
         {/* More: its own round glass button */}
-        <Animated.View style={[roundBox, { borderRadius: 999 }, shadow]}>
+        <Animated.View style={[roundBox, { borderRadius: 999 }]}>
           <Glass radius={999} blur interactive className="flex-1">
             <Pressable
               accessibilityRole="tab"

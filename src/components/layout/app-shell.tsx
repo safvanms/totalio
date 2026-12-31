@@ -231,12 +231,12 @@ function CompactBarWatcher() {
   return null;
 }
 
-/** The frosted "liquid glass" surface shared by the tab pill and the More button. */
+/** The frosted "liquid glass" surface shared by the tab pill and the More button: no drop shadow, only its glass edge. */
 const BAR_GLASS = cn(
   "border-white/60 bg-white/40 backdrop-blur-xl backdrop-saturate-[1.8]",
-  "shadow-[0_16px_40px_-14px_rgba(15,23,42,0.35),0_2px_6px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(255,255,255,0.35)]",
+  "shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(255,255,255,0.35)]",
   "dark:border-white/[0.09] dark:bg-[hsl(228_20%_14%/0.42)]",
-  "dark:shadow-[0_16px_40px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(255,255,255,0.04)]",
+  "dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(255,255,255,0.04)]",
 );
 /** The glass lens that marks the active tab. */
 const LENS = cn(
@@ -262,11 +262,6 @@ function BottomBar() {
   );
   return (
     <>
-      {/* Soft fade so content doesn't clash with the floating bar */}
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-24 bg-gradient-to-t from-background/70 via-background/30 to-transparent md:hidden"
-      />
       <nav
         aria-label="Main"
         className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:hidden"
