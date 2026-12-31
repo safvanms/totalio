@@ -15,6 +15,7 @@ import { loadPlainData, VAULT_DATA_KEY } from "~/lib/vault";
 import * as local from "@/lib/vault/local";
 import * as sealed from "@/lib/vault/ops";
 import { importIntoVault } from "@/lib/vault/import";
+import { alertAfterExpenses, alertAfterSavingMove } from "~/lib/alert-notify";
 
 /*
  * The website's data hooks (src/hooks/use-data.ts), against the same API, with
@@ -319,7 +320,11 @@ export function useCreateExpenses() {
     mutationFn: async (rows: ExpenseInput[]) => {
       if (vaultOn()) {
         sealedOnline();
-        return sealed.createExpenses(rows);
+        // Encrypted: the server can't work out budget alerts, so this phone does (after the save).
+        const before = await plainData(qc).catch(() => null);
+        const created = await sealed.createExpenses(rows);
+        if (before) void alertAfterExpenses(qc, before, created);
+        return created;
       }
       return sendOrQueue<Expense[]>(
         {
@@ -967,7 +972,13 @@ export function useMoveSaving() {
   return useMutation({
     mutationFn: async ({ saving, input }: { saving: Saving; input: SavingMoveInput }) => {
       needOnline("move money");
-      if (vaultOn()) return sealed.moveSaving(await plainData(qc), saving, input, qc.getQueryData<Settings>(keys.settings)?.currency ?? "INR");
+      if (vaultOn()) {
+        const before = await plainData(qc);
+        const row = await sealed.moveSaving(before, saving, input, qc.getQueryData<Settings>(keys.settings)?.currency ?? "INR");
+        // Encrypted: the server can't work out the milestone or withdrawal alert, so this phone does.
+        void alertAfterSavingMove(qc, before, saving, row);
+        return row;
+      }
       return api<CashEntry>(`/api/savings/${saving.id}/move`, { method: "POST", json: input });
     },
     onSuccess: (row) => {

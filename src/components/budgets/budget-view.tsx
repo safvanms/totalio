@@ -581,8 +581,12 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
         {a && (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="relative flex-1 space-y-6 overflow-y-auto overflow-x-hidden px-5 pb-6 pt-6 scrollbar-thin sm:px-6">
-              {/* Soft glow in the budget's colour */}
-              <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full blur-3xl" style={{ backgroundColor: hue.a(0.22) }} />
+              {/* A soft wash of the budget's colour, fading out from the top right */}
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 top-0 h-80"
+                style={{ background: `radial-gradient(120% 100% at 100% 0%, ${hue.a(0.26)} 0%, ${hue.a(0.1)} 40%, transparent 75%)` }}
+              />
 
               {/* Icon, name, month · amount, status, edit, delete */}
               <div className="relative pr-8">
@@ -620,9 +624,9 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
 
               {/* Left today */}
               {a.isCurrent && a.status !== "upcoming" && a.daysLeft > 0 && (
-                <div className={cn("relative rounded-2xl px-5 py-4", a.leftToday < 0 ? "bg-destructive/[0.08]" : "bg-primary/[0.08]")}>
+                <div className={cn("relative rounded-2xl px-5 py-4", a.leftToday < 0 && "bg-destructive/[0.08]")} style={a.leftToday < 0 ? undefined : { backgroundColor: hue.a(0.1) }}>
                   <div className="flex items-center gap-4">
-                    <CalendarDays className={cn("h-8 w-8 shrink-0", a.leftToday < 0 ? "text-destructive" : "text-primary")} strokeWidth={1.8} aria-hidden />
+                    <CalendarDays className={cn("h-8 w-8 shrink-0", a.leftToday < 0 && "text-destructive")} style={a.leftToday < 0 ? undefined : { color: hue.c }} strokeWidth={1.8} aria-hidden />
                     <p className="min-w-0 truncate">
                       <span className={cn("tabular text-2xl font-bold tracking-tight", a.leftToday < 0 && "text-destructive")}>{money(Math.abs(a.leftToday))}</span>
                       <span className="text-lg text-muted-foreground"> {a.leftToday < 0 ? "Overspent today" : "Left today"}</span>
@@ -646,7 +650,7 @@ function BudgetDetailSheet({ a, onClose, onDelete }: { a: BudgetAnalysis | null;
               {/* Monthly overview */}
               <section className="relative">
                 <h3 className="mb-3 flex items-center gap-2 text-lg font-bold">
-                  <ChartColumn className="h-5 w-5 text-primary" strokeWidth={2.4} aria-hidden /> Monthly Overview
+                  <ChartColumn className="h-5 w-5" style={{ color: hue.c }} strokeWidth={2.4} aria-hidden /> Monthly Overview
                 </h3>
                 <MonthlyOverviewChart series={a.series} limit={a.limit} />
               </section>
@@ -749,10 +753,13 @@ function StatusNote({ a }: { a: BudgetAnalysis }) {
           ? { title: "Nearly used", text: `${fmtPct(a.usedPct)} of ${what} is used ${when}, ${money(a.remaining)} left.`, tone: "bg-warning/[0.09]", icon: "text-warning" }
           : a.status === "upcoming"
             ? { title: "Starts soon", text: `This budget starts on ${date(a.budget.startDate)}.`, tone: "bg-muted", icon: "text-muted-foreground" }
-            : { title: a.isCurrent ? "You're on track!" : "Within budget", text: `Only ${fmtPct(a.usedPct)} of ${what} is used ${when}.`, tone: "bg-primary/[0.08]", icon: "text-primary" };
+            : { title: a.isCurrent ? "You're on track!" : "Within budget", text: `Only ${fmtPct(a.usedPct)} of ${what} is used ${when}.`, tone: "", icon: "" };
+  // On track: the budget's own colour. Warnings keep their warning colours.
+  const hue = budgetHue(a);
+  const own = !note.tone;
   return (
-    <div className={cn("flex items-center gap-4 rounded-2xl px-5 py-4", note.tone)} role="status">
-      <Lightbulb className={cn("h-8 w-8 shrink-0", note.icon)} strokeWidth={1.8} aria-hidden />
+    <div className={cn("flex items-center gap-4 rounded-2xl px-5 py-4", note.tone)} style={own ? { backgroundColor: hue.a(0.1) } : undefined} role="status">
+      <Lightbulb className={cn("h-8 w-8 shrink-0", note.icon)} style={own ? { color: hue.c } : undefined} strokeWidth={1.8} aria-hidden />
       <div className="min-w-0">
         <p className="font-bold">{note.title}</p>
         <p className="mt-0.5 text-sm text-muted-foreground">{note.text}</p>

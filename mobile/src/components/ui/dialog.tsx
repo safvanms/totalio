@@ -85,6 +85,8 @@ export function Dialog({
   const close = () => {
     if (dismissable) onOpenChange(false);
   };
+  // Sheets close by swiping down (or tapping outside), so only pop-ups and sheets that can't be swiped away keep the X.
+  const showClose = !hideClose && (popup || !dismissable);
 
   // Swipe down on the grab bar or the title to close the sheet (as in iOS and Android's own sheets).
   const drag = useSharedValue(0);
@@ -156,17 +158,25 @@ export function Dialog({
           {popup ? (
             <View className="h-2" />
           ) : (
-            <View accessibilityHint="Swipe down to close" className="items-center pb-1 pt-2.5">
+            // The grab bar: swipe it down to close. For screen readers it is the sheet's Close button.
+            <Pressable
+              accessible={dismissable}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              accessibilityHint="Or swipe down to close"
+              onPress={close}
+              className="items-center pb-1 pt-2.5"
+            >
               <View className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
-            </View>
+            </Pressable>
           )}
-          {title || !hideClose ? (
+          {title || showClose ? (
             <View className="flex-row items-start gap-3 px-5 pb-3 pt-3">
               <View className="min-w-0 flex-1 gap-1">
                 {typeof title === "string" ? <Text className="text-lg font-semibold tracking-tight">{title}</Text> : title}
                 {typeof description === "string" ? <Text className="text-sm text-muted-foreground">{description}</Text> : description}
               </View>
-              {!hideClose && (
+              {showClose && (
                 <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => onOpenChange(false)} className="h-9 w-9 items-center justify-center rounded-lg active:bg-accent">
                   <Icon as={X} size={18} className="text-muted-foreground" />
                 </Pressable>

@@ -6,11 +6,11 @@ import { listBudgets } from "./budgets";
 import { getSettings } from "./settings";
 import { getBilling, billingEnabled } from "./billing";
 import { isEncrypted } from "./vault-mode";
-import { analyzeAll, monthEnd, monthLabel, monthOf, monthStart, type BudgetAnalysis } from "@/lib/budget";
+import { monthEnd, monthLabel, monthOf, monthStart } from "@/lib/budget";
+import { budgetAlerts, savedIn, savingAlert } from "@/lib/alerts";
 import { endingMessage } from "@/lib/billing";
 import { dateKeyToUTC, formatDateKey, retentionCutoffKey, toDateKey, utcToDateKey } from "@/lib/dates";
 import { formatMoney, fromMinor, toMinor } from "@/lib/money";
-import { savingMilestone, savingMilestoneText } from "@/lib/savings";
 import type { Category, Expense } from "@/lib/types";
 
 /*
@@ -19,59 +19,34 @@ import type { Category, Expense } from "@/lib/types";
  * never slows down or breaks the request that triggered it.
  */
 
-/** A budget's state for alerting: 0 = fine, 1 = passed its alert level, 2 = over the limit. */
-const level = (a: BudgetAnalysis) => (a.limit > 0 && a.spent > a.limit ? 2 : a.limit > 0 && a.usedPct >= a.budget.alertAt ? 1 : 0);
-
 /**
  * After expenses are added: when they push a budget past its alert level or
- * over its limit this month, tell the person's phones. The analysis is the
- * one the Budgets page uses (src/lib/budget.ts), run on the spending before
- * and after the new entries, so each threshold is announced once, when crossed.
- * End-to-end encrypted accounts are skipped (the server can't read amounts).
+ * over its limit this month, tell the person's phones (src/lib/alerts.ts, the
+ * same analysis the Budgets page uses). End-to-end encrypted accounts are
+ * skipped: the server can't read amounts, so their phone or the website works
+ * the alert out and asks for a generic one (/api/push/self).
  */
 export async function budgetAlertsAfter(userId: string, created: Expense[]) {
   if (!created.length) return;
   if (!(await prisma.pushDevice.count({ where: { userId } }))) return;
   if (await isEncrypted(userId)) return;
-  // "Today" is the newest entry's day, when it's current (not a back-dated entry).
-  const newest = created.reduce((m, e) => (e.expenseDate > m ? e.expenseDate : m), "");
-  const yesterday = toDateKey(new Date(Date.now() - 86_400_000 * 1.5));
-  if (newest < yesterday) return;
-  const today = newest;
-  const month = today.slice(0, 7);
-
   const budgets = await listBudgets(userId);
   if (!budgets.length) return;
   const [cats, settings, after] = await Promise.all([
     prisma.category.findMany({ where: { userId }, select: { id: true, code: true, name: true, color: true, icon: true, type: true } }),
     getSettings(userId),
-    expensePoints(userId, retentionCutoffKey(), today),
+    expensePoints(userId, retentionCutoffKey(), toDateKey(new Date(Date.now() + 86_400_000))),
   ]);
-  const ids = new Set(created.map((e) => e.id));
-  const before = after.filter((p) => !ids.has(p.id));
-  const money = (n: number) => formatMoney(n, settings.currency);
-  const opts = { month, today, earliest: retentionCutoffKey(), money, date: (k: string) => formatDateKey(k, settings.dateFormat) };
-  const categories = cats as unknown as Category[];
-  const was = analyzeAll(budgets, categories, before, opts);
-  const now = analyzeAll(budgets, categories, after, opts);
-  const prev = new Map([...was.items, ...(was.overall ? [was.overall] : [])].map((a) => [a.budget.id, level(a)]));
-
-  const touched = new Set(created.map((e) => e.categoryId));
-  for (const a of [...now.items, ...(now.overall ? [now.overall] : [])]) {
-    if (a.budget.categoryId && !touched.has(a.budget.categoryId)) continue;
-    const l = level(a);
-    if (l <= (prev.get(a.budget.id) ?? 0)) continue;
-    const name = a.category ? `${a.category.name} budget` : "Overall budget";
-    await sendPush(userId, {
-      kind: "budget",
-      title: l === 2 ? `${name} exceeded` : `${name}: ${Math.round(a.usedPct)}% used`,
-      body:
-        l === 2
-          ? `You've spent ${money(a.spent)} of ${money(a.limit)} this month (${money(a.spent - a.limit)} over).`
-          : `${money(a.spent)} of ${money(a.limit)} spent. ${money(Math.max(0, a.remaining))} left for ${a.daysLeft} day${a.daysLeft === 1 ? "" : "s"}.`,
-      data: { url: "/budgets" },
-    });
-  }
+  const alerts = budgetAlerts({
+    budgets,
+    categories: cats as unknown as Category[],
+    after,
+    createdIds: created.map((e) => e.id),
+    createdDates: created.map((e) => e.expenseDate),
+    money: (n) => formatMoney(n, settings.currency),
+    date: (k) => formatDateKey(k, settings.dateFormat),
+  });
+  for (const a of alerts) await sendPush(userId, { kind: a.kind, title: a.title, body: a.body, data: { url: a.url } });
 }
 
 /** After a payment is applied: confirm it on the person's phones. */
@@ -110,26 +85,30 @@ export async function planReminders(): Promise<{ checked: number; sent: number }
 /* ------------------------------------------------------------------ */
 
 /**
- * After money is put into a Savings: when it passes 25 / 50 / 75 % of the
- * target, or reaches it, tell the person's other phones (the phone that did
- * it shows its own celebration). Encrypted accounts are skipped (the server
- * can't read amounts; their phone celebrates on its own).
+ * After money moves in or out of a Savings (src/lib/alerts.ts):
+ *  - put in, passing 25 / 50 / 75 % of the target or reaching it: tell the
+ *    person's other phones (the phone that did it shows its own celebration);
+ *  - taken out: tell every phone, like a bank's debit alert.
+ * Encrypted accounts are skipped (the server can't read amounts; the phone or
+ * the website asks for a generic alert instead).
  */
-export async function savingMilestoneAfter(userId: string, savingId: string, rowId: string, except?: string) {
+export async function savingAlertAfter(userId: string, savingId: string, rowId: string, except?: string) {
   if (await isEncrypted(userId)) return;
   const [saving, rows] = await Promise.all([
     prisma.saving.findFirst({ where: { id: savingId, userId }, select: { name: true, target: true } }),
     prisma.cashEntry.findMany({ where: { userId, savingId }, select: { id: true, amount: true } }),
   ]);
-  if (!saving?.target) return;
-  const total = (list: { amount: number }[]) => fromMinor(list.reduce((s, r) => s - toMinor(r.amount), 0));
-  const after = total(rows);
-  const before = total(rows.filter((r) => r.id !== rowId));
-  const m = savingMilestone(before, after, saving.target);
-  if (!m) return;
+  if (!saving) return;
   const { currency } = await getSettings(userId);
-  const text = savingMilestoneText(m, saving.name, after, saving.target, (n) => formatMoney(n, currency));
-  await sendPush(userId, { kind: "savings", ...text, data: { url: "/budgets?section=savings" } }, { except });
+  const a = savingAlert({
+    name: saving.name,
+    target: saving.target,
+    before: savedIn(rows.filter((r) => r.id !== rowId)),
+    after: savedIn(rows),
+    money: (n) => formatMoney(n, currency),
+  });
+  if (!a) return;
+  await sendPush(userId, { kind: "savings", title: a.title, body: a.body, data: { url: a.url } }, a.event === "saving_milestone" ? { except } : {});
 }
 
 /* ------------------------------------------------------------------ */

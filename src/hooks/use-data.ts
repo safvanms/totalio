@@ -12,6 +12,7 @@ import { loadPlainData, VAULT_DATA_KEY } from "@/lib/vault/client";
 import * as local from "@/lib/vault/local";
 import * as sealed from "@/lib/vault/ops";
 import { importIntoVault } from "@/lib/vault/import";
+import { relayAfterExpenses, relayAfterSavingMove } from "@/lib/vault/alert-relay";
 import type { PlainData } from "@/lib/vault/records";
 import type { Backup } from "@/lib/validation";
 import type { TaxInvoice, TaxInvoiceInput } from "@/lib/tax-invoice";
@@ -279,8 +280,14 @@ export function useCreateExpenses() {
   const invalidate = useInvalidateAll();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (rows: ExpenseInput[]) =>
-      vaultOn() ? sealed.createExpenses(rows) : api<Expense[]>("/api/expenses", { method: "POST", json: rows.length === 1 ? rows[0] : { expenses: rows } }),
+    mutationFn: async (rows: ExpenseInput[]) => {
+      if (!vaultOn()) return api<Expense[]>("/api/expenses", { method: "POST", json: rows.length === 1 ? rows[0] : { expenses: rows } });
+      // Encrypted: the server can't work out budget alerts for the phones, so the browser does (after the save).
+      const before = await plainData(qc).catch(() => null);
+      const created = await sealed.createExpenses(rows);
+      if (before) void relayAfterExpenses(qc, before, created);
+      return created;
+    },
     onSuccess: (rows) => {
       patchPoints(qc, rows);
       toast.success(rows.length === 1 ? `Added "${rows[0].particular}"` : `Added ${rows.length} expenses`);
@@ -786,10 +793,14 @@ export function useDeleteSaving() {
 export function useMoveSaving() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ saving, input }: { saving: Saving; input: SavingMoveInput }) =>
-      vaultOn()
-        ? sealed.moveSaving(await plainData(qc), saving, input, qc.getQueryData<Settings>(keys.settings)?.currency ?? "INR")
-        : api<CashEntry>(`/api/savings/${saving.id}/move`, { method: "POST", json: input }),
+    mutationFn: async ({ saving, input }: { saving: Saving; input: SavingMoveInput }) => {
+      if (!vaultOn()) return api<CashEntry>(`/api/savings/${saving.id}/move`, { method: "POST", json: input });
+      const before = await plainData(qc);
+      const row = await sealed.moveSaving(before, saving, input, qc.getQueryData<Settings>(keys.settings)?.currency ?? "INR");
+      // Encrypted: the server can't work out the milestone or withdrawal alert for the phones, so the browser does.
+      void relayAfterSavingMove(qc, before, saving, row);
+      return row;
+    },
     onSuccess: (row) => {
       qc.setQueryData<CashEntry[]>(keys.cash, (list) => (list ? [row, ...list.filter((c) => c.id !== row.id)] : list));
       void Promise.all([staleVault(qc), qc.invalidateQueries({ queryKey: keys.cash })]);

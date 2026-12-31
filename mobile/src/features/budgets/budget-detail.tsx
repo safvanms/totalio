@@ -2,6 +2,7 @@ import * as React from "react";
 import { Pressable, View } from "react-native";
 import { Activity, BellRing, CalendarDays, ChartColumn, Gauge, History, Lightbulb, Pencil, Repeat, Trash2, TrendingDown, TrendingUp, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Dialog, Icon, Text, toast } from "~/components/ui";
+import { LinearGradient } from "expo-linear-gradient";
 import { ActionMenu } from "~/components/shared/action-menu";
 import { useTheme } from "~/lib/theme";
 import { useSaveBudget } from "~/hooks/use-data";
@@ -76,9 +77,15 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
     >
       {s ? (
         <>
-          {/* Soft glow in the budget's colour */}
-          <View pointerEvents="none" className="absolute -right-24 -top-28 h-72 w-72 rounded-full" style={{ backgroundColor: hue.a(0.16) }} />
-          <View pointerEvents="none" className="absolute -right-10 -top-14 h-44 w-44 rounded-full" style={{ backgroundColor: hue.a(0.12) }} />
+          {/* A soft wash of the budget's colour, fading out from the top right */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[hue.a(0.28), hue.a(0.1), hue.a(0)]}
+            locations={[0, 0.45, 1]}
+            start={{ x: 1, y: 0 }}
+            end={{ x: 0.15, y: 1 }}
+            style={{ position: "absolute", left: -20, right: -20, top: -16, height: 320 }}
+          />
 
           {/* Icon | name, month · amount, status | ⋯ menu (edit, delete) */}
           <View className="flex-row items-start gap-4">
@@ -128,9 +135,9 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
 
           {/* Left today */}
           {s.isCurrent && s.status !== "upcoming" && s.daysLeft > 0 ? (
-            <View className={cn("rounded-2xl px-5 py-4", s.leftToday < 0 ? "bg-destructive/10" : "bg-primary/10")}>
+            <View className={cn("rounded-2xl px-5 py-4", s.leftToday < 0 && "bg-destructive/10")} style={s.leftToday < 0 ? undefined : { backgroundColor: hue.a(0.12) }}>
               <View className="flex-row items-center gap-4">
-                <Icon as={CalendarDays} size={30} strokeWidth={1.8} className={s.leftToday < 0 ? "text-destructive" : "text-primary"} />
+                {s.leftToday < 0 ? <Icon as={CalendarDays} size={30} strokeWidth={1.8} className="text-destructive" /> : <Icon as={CalendarDays} size={30} strokeWidth={1.8} color={hue.c} />}
                 <Text numberOfLines={1} adjustsFontSizeToFit className="min-w-0 flex-1">
                   <Text className={cn("text-2xl font-bold tracking-tight", s.leftToday < 0 && "text-destructive")}>{money(Math.abs(s.leftToday))}</Text>
                   <Text className="text-lg text-muted-foreground"> {s.leftToday < 0 ? "Overspent today" : "Left today"}</Text>
@@ -154,7 +161,7 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
           {/* Monthly overview */}
           <View>
             <View className="mb-3 flex-row items-center gap-2">
-              <Icon as={ChartColumn} size={20} strokeWidth={2.4} className="text-primary" />
+              <Icon as={ChartColumn} size={20} strokeWidth={2.4} color={hue.c} />
               <Text accessibilityRole="header" className="text-lg font-bold">
                 Monthly Overview
               </Text>
@@ -244,6 +251,7 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
 /** "You're on track! Only 31% of your food & drinks budget is used this month." and its other states. */
 function StatusNote({ a }: { a: BudgetAnalysis }) {
   const { money, date } = useFormat();
+  const hue = useBudgetHue(a);
   const what = a.category ? `your ${a.name.toLowerCase()} budget` : "your overall budget";
   const when = a.isCurrent ? "this month" : `in ${monthLabel(a.month, true)}`;
   const note =
@@ -255,10 +263,12 @@ function StatusNote({ a }: { a: BudgetAnalysis }) {
           ? { title: "Nearly used", text: `${fmtPct(a.usedPct)} of ${what} is used ${when}, ${money(a.remaining)} left.`, bg: "bg-warning/10", icon: "text-warning" }
           : a.status === "upcoming"
             ? { title: "Starts soon", text: `This budget starts on ${date(a.budget.startDate)}.`, bg: "bg-muted", icon: "text-muted-foreground" }
-            : { title: a.isCurrent ? "You're on track!" : "Within budget", text: `Only ${fmtPct(a.usedPct)} of ${what} is used ${when}.`, bg: "bg-primary/10", icon: "text-primary" };
+            : { title: a.isCurrent ? "You're on track!" : "Within budget", text: `Only ${fmtPct(a.usedPct)} of ${what} is used ${when}.`, bg: "", icon: "" };
+  // On track: the budget's own colour. Warnings keep their warning colours.
+  const own = !note.bg;
   return (
-    <View accessibilityRole="summary" className={cn("flex-row items-center gap-4 rounded-2xl px-5 py-4", note.bg)}>
-      <Icon as={Lightbulb} size={30} strokeWidth={1.8} className={note.icon} />
+    <View accessibilityRole="summary" className={cn("flex-row items-center gap-4 rounded-2xl px-5 py-4", note.bg)} style={own ? { backgroundColor: hue.a(0.12) } : undefined}>
+      {own ? <Icon as={Lightbulb} size={30} strokeWidth={1.8} color={hue.c} /> : <Icon as={Lightbulb} size={30} strokeWidth={1.8} className={note.icon} />}
       <View className="min-w-0 flex-1">
         <Text className="font-bold">{note.title}</Text>
         <Text className="mt-0.5 text-sm text-muted-foreground">{note.text}</Text>
