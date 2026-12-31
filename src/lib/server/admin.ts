@@ -509,3 +509,16 @@ export async function deleteUser(id: string, input: unknown) {
   if (confirmEmail !== u.email) throw new HttpError(400, "The email you typed doesn't match this account.");
   await purgeUser(id, { deletedBy: "admin" });
 }
+
+/**
+ * Just the "Total users" card: all accounts and those new in the last 30 days, demo accounts
+ * left out exactly as in filterUsers. Two count queries, for the admin's refresh button.
+ */
+export async function countUsers(): Promise<{ users: number; newLast30: number }> {
+  const since30 = new Date(Date.now() - 30 * DAY);
+  const [users, newLast30] = await Promise.all([
+    prisma.user.count({ where: { isDemo: false } }),
+    prisma.user.count({ where: { isDemo: false, createdAt: { gte: since30 } } }),
+  ]);
+  return { users, newLast30 };
+}

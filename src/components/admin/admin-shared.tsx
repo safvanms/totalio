@@ -39,6 +39,23 @@ export function useAdminUsers(q: AdminListQuery) {
   });
 }
 
+/**
+ * Refresh only the "Total users" figure: asks the server for the two counts (no list, no stats)
+ * and writes them into every cached users list, so nothing else is refetched.
+ */
+export function useRefreshUserCount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ users: number; newLast30: number }>("/api/admin/users/count"),
+    onSuccess: ({ users, newLast30 }) => {
+      qc.setQueriesData<AdminUserList>({ queryKey: ["admin", "users"] }, (old) =>
+        old ? { ...old, totals: { ...old.totals, users, newLast30 } } : old,
+      );
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
 export function useAdminUser(id: string) {
   return useQuery({ queryKey: adminKeys.user(id), queryFn: () => api<AdminUserDetail>(`/api/admin/users/${id}`) });
 }

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   Activity,
   ArrowUpRight,
+  RefreshCw,
   BadgeCheck,
   CalendarX,
   Hourglass,
@@ -45,6 +46,7 @@ import {
   SuspendDialog,
   useAdminAction,
   useAdminUsers,
+  useRefreshUserCount,
   UserBadges,
   type AdminListQuery,
 } from "./admin-shared";
@@ -118,6 +120,8 @@ function Metric({
   active,
   loading,
   onClick,
+  action,
+  className,
 }: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -134,6 +138,10 @@ function Metric({
   active?: boolean;
   loading?: boolean;
   onClick?: () => void;
+  /** A small control in the card's bottom-right corner (outside the card's own button). */
+  action?: React.ReactNode;
+  /** Grid placement, e.g. col-span-2 */
+  className?: string;
 }) {
   const card = useContext(MetricCards);
   const body = (
@@ -159,7 +167,7 @@ function Metric({
           )}
         </span>
       )}
-      <span className="mt-1.5 block truncate text-[11px] text-muted-foreground sm:text-xs">{caption}</span>
+      <span className={cn("mt-1.5 block truncate text-[11px] text-muted-foreground sm:text-xs", action && "pr-9")}>{caption}</span>
       {/* Selected card: just a bar in the theme colour along the bottom; the card itself doesn't change. */}
       {card && active && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-primary" />}
     </>
@@ -174,13 +182,20 @@ function Metric({
         onClick && "transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         active && "bg-primary/[0.06] after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary sm:after:inset-x-5",
       );
-  return onClick ? (
-    <button type="button" onClick={onClick} aria-pressed={active} title={hint} className={cls}>
+  const el = onClick ? (
+    <button type="button" onClick={onClick} aria-pressed={active} title={hint} className={cn(cls, !action && className, action && "w-full")}>
       {body}
     </button>
   ) : (
-    <div title={hint} className={cls}>
+    <div title={hint} className={cn(cls, !action && className)}>
       {body}
+    </div>
+  );
+  if (!action) return el;
+  return (
+    <div className={cn("relative min-w-0", className)}>
+      {el}
+      <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3">{action}</div>
     </div>
   );
 }
@@ -216,6 +231,7 @@ export function AdminUsersView() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState<AdminListQuery>({ q: "", filter: "all", sort: "newest", page: 1, pageSize: 20 });
   const { data, isLoading, isFetching, error, refetch } = useAdminUsers(query);
+  const recount = useRefreshUserCount();
 
   // Debounce typing into the query.
   useEffect(() => {
@@ -239,11 +255,29 @@ export function AdminUsersView() {
       <PageHeader title="Users" />
 
       {/* Overview */}
-      <MetricRow cards className="grid-cols-2 lg:grid-cols-4">
-        <Metric big label="Total users" icon={Users} iconTone="bg-primary/10 text-primary" value={t?.users} pill={t ? `+${t.newLast30.toLocaleString()}` : undefined} tone="good" up caption="New in the last 30 days" hint="Every account. Click to list everyone." active={query.filter === "all"} loading={isLoading} onClick={() => set({ filter: "all" })} />
+      {/* Phones: Total users (and Expenses, so no card sits alone) take the full width. */}
+      <MetricRow cards className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+        <Metric
+          big
+          className="col-span-2 sm:col-span-3 lg:col-span-1"
+          action={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="h-8 w-8 text-muted-foreground sm:h-8 sm:w-8"
+              onClick={() => recount.mutate()}
+              disabled={recount.isPending || isLoading}
+              title="Refresh the total (counts users only)"
+              aria-label="Refresh total users"
+            >
+              <RefreshCw className={cn("h-4 w-4", recount.isPending && "animate-spin")} />
+            </Button>
+          }
+          label="Total users" icon={Users} iconTone="bg-primary/10 text-primary" value={t?.users} pill={t ? `+${t.newLast30.toLocaleString()}` : undefined} tone="good" up caption="New in the last 30 days" hint="Every account. Click to list everyone." active={query.filter === "all"} loading={isLoading} onClick={() => set({ filter: "all" })} />
         <Metric label="Paying" icon={BadgeCheck} iconTone="bg-success/10 text-success" value={t?.subscribed} pill={t ? pct(t.subscribed) : undefined} tone="good" caption="On General or Business" active={query.filter === "subscribed"} loading={isLoading} onClick={() => show("subscribed")} />
         <Metric label="Signed in" icon={UserCheck} iconTone="bg-primary/10 text-primary" value={t?.activeLast30} pill={t ? pct(t.activeLast30) : undefined} tone="good" caption="In the last 30 days" active={query.filter === "active"} loading={isLoading} onClick={() => show("active")} />
-        <Metric label="Expenses" icon={Receipt} iconTone="bg-violet-500/10 text-violet-600 dark:text-violet-400" value={t?.expenses} pill={t && t.users ? `${(t.expenses / t.users).toFixed(1)} / user` : undefined} caption="Recorded across all users" loading={isLoading} />
+        <Metric label="Expenses" icon={Receipt} iconTone="bg-violet-500/10 text-violet-600 dark:text-violet-400" value={t?.expenses} pill={t && t.users ? `${(t.expenses / t.users).toFixed(1)} / user` : undefined} caption="Recorded across all users" loading={isLoading} className="col-span-2 sm:col-span-1" />
       </MetricRow>
 
       <MetricRow title="Plans" cards className="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
