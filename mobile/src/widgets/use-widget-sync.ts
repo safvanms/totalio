@@ -8,7 +8,8 @@ import { useBudgetOverview } from "~/features/budgets/budget-ui";
 import { monthOf } from "@/lib/budget";
 import { todayKey } from "@/lib/dates";
 import { savingsSummary } from "@/lib/savings";
-import { balanceCard, budgetCard, budgetFigures, savingsCard } from "./cards";
+import { balanceCard, savingsCard } from "./cards";
+import { sendBudgetWidget } from "./from-data";
 import { getWidgetPrefs, showOnWidget } from "./index";
 
 /** Re-render when the app comes back (a new day changes "today"), or when Settings → Widgets changes. */
@@ -64,19 +65,7 @@ function useWidgetSync(enabled: boolean) {
 
   React.useEffect(() => {
     if (!enabled || !overview) return;
-    const { hideAmounts } = getWidgetPrefs();
-    const figures = budgetFigures(overview);
-    // iOS: the "a day" figure for each coming midnight of this month (no spending added), so it
-    // stays right on days the app isn't opened. Android shows today's until the app is opened.
-    const timeline: { date: Date; card: ReturnType<typeof budgetCard> }[] = [];
-    if (figures && !hideAmounts) {
-      for (let d = 1; d < figures.daysLeft && d <= 31; d++) {
-        const at = new Date();
-        at.setHours(0, 0, 0, 0);
-        at.setDate(at.getDate() + d);
-        timeline.push({ date: at, card: budgetCard(figures, money, false, d) });
-      }
-    }
-    showOnWidget("budget", budgetCard(figures, money, hideAmounts), timeline);
+    // iOS also gets the "a day" figure for each coming midnight, so it stays right on days the app isn't opened.
+    sendBudgetWidget(overview, money, getWidgetPrefs().hideAmounts);
   }, [enabled, overview, money, tick]);
 }

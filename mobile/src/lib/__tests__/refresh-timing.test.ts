@@ -10,6 +10,7 @@ jest.mock("../query-client", () => ({ queryClient: {}, refreshEverything: jest.f
 jest.mock("../storage", () => ({ kv: { get: jest.fn(), set: jest.fn() }, KEYS: {}, secure: {} }));
 jest.mock("~/features/emis/emi-notifications", () => ({ rescheduleEmiReminders: jest.fn() }));
 jest.mock("~/features/reminders/money-reminders", () => ({ rescheduleMoneyReminders: jest.fn() }));
+jest.mock("~/widgets/from-data", () => ({ updateWidgetsFromCache: jest.fn(), widgetRanges: jest.fn() }));
 
 import { awayLongEnough, AWAY_REFRESH_MS, refreshDue } from "../sync";
 

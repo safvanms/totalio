@@ -2,13 +2,17 @@ import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
-import { setApiToken, getApiToken } from "./api";
+import { api, setApiToken, getApiToken } from "./api";
 import { flushOutbox, pendingCount } from "./outbox";
 import { on } from "./events";
 import { queryClient, refreshEverything } from "./query-client";
 import { kv, KEYS, secure } from "./storage";
 import { rescheduleEmiReminders } from "~/features/emis/emi-notifications";
 import { rescheduleMoneyReminders } from "~/features/reminders/money-reminders";
+import { updateWidgetsFromCache, widgetRanges } from "~/widgets/from-data";
+import type { CurrentUser } from "~/stores/auth-store";
+import type { CashEntry } from "@/lib/types";
+import { todayKey } from "@/lib/dates";
 
 /*
  * Keeping the phone and the server in step:
@@ -22,14 +26,46 @@ import { rescheduleMoneyReminders } from "~/features/reminders/money-reminders";
 export const SYNC_TASK = "totalio-background-sync";
 
 /** Queries worth refreshing in the background (cheap, and what the first screens show). */
-const BACKGROUND_KEYS = [["categories"], ["settings"], ["billing"], ["cash"], ["budgets"], ["loans"], ["points"], ["emis"], ["parties"], ["savings"]];
+/** Loans, EMIs and Credit Book feed reminders: refreshed in the background only if this phone uses them (saved here). */
+const IF_USED_KEYS = [["loans"], ["emis"], ["parties"]];
 
-/** The saved data is refreshed in the background at most this often (each refresh is ~10 requests). */
+/** The saved data is refreshed in the background at most this often (each refresh is about 6–9 requests). */
 const REFRESH_EVERY_MS = 2 * 3_600_000;
 
 /** Whether the background refresh is due (also when the clock was changed backwards). */
 export function refreshDue(last: number, now = Date.now()) {
   return !last || now - last >= REFRESH_EVERY_MS || now < last;
+}
+
+/** False for an end-to-end encrypted account: its data can only be read while unlocked in the app. */
+async function readableInBackground(): Promise<boolean> {
+  const vault =
+    queryClient.getQueryData<{ state?: string }>(["vault-status"]) ??
+    (await queryClient.fetchQuery<{ state?: string }>({ queryKey: ["vault-status"], queryFn: () => api("/api/vault") }).catch(() => null));
+  return !!vault && vault.state !== "encrypted";
+}
+
+/**
+ * The background refresh: only what the widgets and reminders read (settings, money, budgets,
+ * categories, savings, the 13 months of spending budgets look at, and loans, EMIs and Credit Book
+ * when used), not every list the app has saved. Screens fetch the rest when they are opened.
+ */
+async function refreshForWidgetsAndReminders() {
+  const fresh = <T,>(queryKey: readonly unknown[], path: string) => queryClient.fetchQuery<T>({ queryKey, queryFn: () => api<T>(path), staleTime: 0 });
+  const today = todayKey();
+  const { year } = widgetRanges(undefined, today);
+  const [cash] = await Promise.allSettled([
+    fresh<CashEntry[]>(["cash"], "/api/cash"),
+    fresh(["settings"], "/api/settings"),
+    fresh(["budgets"], "/api/budgets"),
+    fresh(["categories"], "/api/categories"),
+    fresh(["savings"], "/api/savings"),
+    fresh(["points", year.from, year.to], `/api/data?from=${year.from}&to=${year.to}`),
+    ...IF_USED_KEYS.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "all" })),
+  ]);
+  // A money period that runs past today needs its own spending list (the year's stops at today).
+  const { window } = widgetRanges(cash.status === "fulfilled" ? cash.value : undefined, today);
+  if (window && window.to > year.to) await fresh(["points", window.from, window.to], `/api/data?from=${window.from}&to=${window.to}`).catch(() => {});
 }
 
 async function syncOnce(): Promise<boolean> {
@@ -40,13 +76,18 @@ async function syncOnce(): Promise<boolean> {
   }
   const before = pendingCount();
   const sent = await flushOutbox();
+  // Queued writes were sent: everything saved is out of date (screens fetch it when next opened).
+  if (before) await queryClient.invalidateQueries({ refetchType: "none" });
+  const readable = await readableInBackground();
   // Refresh when it's due, or when queued writes were just sent (the totals changed).
-  if (sent || refreshDue(Number(kv.get(KEYS.backgroundRefreshAt) ?? 0))) {
-    await Promise.all(BACKGROUND_KEYS.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "all" }).catch(() => {})));
+  if (readable && (sent || refreshDue(Number(kv.get(KEYS.backgroundRefreshAt) ?? 0)))) {
+    await refreshForWidgetsAndReminders();
     kv.set(KEYS.backgroundRefreshAt, String(Date.now()));
   }
-  // Queued writes were sent: everything else is out of date too (the keys above were just reloaded, after the writes).
-  if (before) await queryClient.invalidateQueries({ predicate: (q) => !BACKGROUND_KEYS.some(([k]) => q.queryKey[0] === k) });
+  // The widgets from what's saved (no requests): also moves "days left" and the daily budget on with the date.
+  // Never for an "open their account" session from /admin.
+  const user = kv.getJSON<CurrentUser | null>(KEYS.user, null);
+  if (readable && user && !user.viaAdmin) updateWidgetsFromCache();
   // Keep the EMI & bill, Savings, loan and Credit Book reminders rolling forward even when the app isn't opened.
   await rescheduleEmiReminders();
   await rescheduleMoneyReminders();
