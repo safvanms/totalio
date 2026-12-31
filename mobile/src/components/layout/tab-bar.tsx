@@ -32,6 +32,8 @@ export const TABS: { name: string; label: string; icon: LucideIcon }[] = [
 ];
 /** Tab routes reached from More (not in the pill): they light up the More button. */
 const MORE = "more";
+/** The lens moving to a tab: quick and settled, with only a hint of overshoot (it used to float and wobble). */
+const SLIDE = { damping: 28, stiffness: 340, mass: 0.8 } as const;
 
 export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -52,8 +54,14 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
   const x = useSharedValue(Math.max(0, active) * cell);
   const pressed = useSharedValue(0);
   const hover = useSharedValue(-1);
+  // Tab to tab: the lens slides over. Back from More (no lens showing): it simply appears on the new tab.
+  const prev = React.useRef(active);
   React.useEffect(() => {
-    if (active >= 0) x.set(withSpring(active * cell, { damping: 16, stiffness: 180, mass: 0.9 }));
+    const from = prev.current;
+    prev.current = active;
+    if (active < 0) return;
+    if (from < 0) x.set(active * cell);
+    else x.set(withSpring(active * cell, SLIDE));
   }, [active, cell, x]);
   // At rest: the soft fill on the current tab. Pressed: it hands over to the swelling glass bubble.
   const lens = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: cell, opacity: (active >= 0 ? 1 : 0) * (1 - pressed.value) }), [active, cell]);
@@ -84,7 +92,7 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
   const pick = (i: number) => {
     const t = TABS[i];
     if (t) go(t.name, false);
-    else if (active >= 0) x.set(withSpring(active * cell));
+    else if (active >= 0) x.set(withSpring(active * cell, SLIDE));
   };
 
   // Press and drag across the pill (x is measured from the pill's edge; the cells start 4pt in).
@@ -121,7 +129,7 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
         hover.set(-1);
         // Lifted (a tap or the end of a drag) opens the tab under the finger; an interrupted touch puts the lens back.
         const lifted = e.state === State.END || e.state === State.FAILED;
-        x.set(withSpring(i * cell, { damping: 16, stiffness: 180, mass: 0.9 }));
+        x.set(withSpring(i * cell, SLIDE));
         scheduleOnRN(pick, lifted ? i : -1);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,9 +179,11 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
               accessibilityState={{ selected: moreOn }}
               accessibilityLabel="More"
               onPress={() => go(MORE)}
-              className="flex-1 items-center justify-center p-1 active:scale-90"
+              className="flex-1 items-center justify-center active:scale-90"
             >
-              <View className={cn("h-full w-full items-center justify-center rounded-full", moreOn && lensClass)}>
+              {/* Chosen: the same inset oval as the pill's lens, with the glass showing round it */}
+              {moreOn ? <View pointerEvents="none" className={cn("absolute inset-[5px] rounded-full", lensClass, !dark && "border border-black/5")} /> : null}
+              <View className="items-center justify-center">
                 <Icon as={Ellipsis} size={22} strokeWidth={moreOn ? 2.6 : 2.2} className={tint(moreOn)} />
                 {!compact && <Text className={cn("mt-1 text-[11px] font-semibold leading-none tracking-tight", tint(moreOn))}>More</Text>}
               </View>
