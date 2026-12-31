@@ -1,6 +1,9 @@
 import * as React from "react";
 import { Keyboard, KeyboardAvoidingView, LayoutAnimation, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
 import { X } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { Text } from "./text";
@@ -82,16 +85,61 @@ export function Dialog({
   const close = () => {
     if (dismissable) onOpenChange(false);
   };
+
+  // Swipe down on the grab bar or the title to close the sheet (as in iOS and Android's own sheets).
+  const drag = useSharedValue(0);
+  const sheetH = useSharedValue(600);
+  React.useEffect(() => {
+    if (open) {
+      drag.set(0);
+      return;
+    }
+    // Put the sheet back once the modal has slid away, ready for next time.
+    const t = setTimeout(() => drag.set(0), 400);
+    return () => clearTimeout(t);
+  }, [open, drag]);
+  const swipe = React.useMemo(() => {
+    const dismiss = () => onOpenChange(false);
+    return Gesture.Pan()
+        .enabled(dismissable && !popup)
+        .activeOffsetY(6)
+        .failOffsetX([-24, 24])
+        .onUpdate((e) => {
+          // Down follows the finger; up gives a little, then stops.
+          drag.set(e.translationY > 0 ? e.translationY : Math.max(-16, e.translationY * 0.2));
+        })
+        .onEnd((e) => {
+          const h = sheetH.get();
+          if (e.translationY > Math.min(140, h * 0.3) || (e.velocityY > 900 && e.translationY > 0)) {
+            drag.set(
+              withTiming(h + 40, { duration: 200 }, (done) => {
+                if (done) scheduleOnRN(dismiss);
+              }),
+            );
+          } else drag.set(withSpring(0, { damping: 26, stiffness: 320 }));
+        });
+  }, [dismissable, popup, drag, sheetH, onOpenChange]);
+  const sheetMove = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }));
+  const backdropFade = useAnimatedStyle(() => ({ opacity: interpolate(drag.value, [0, sheetH.value], [1, 0], "clamp") }));
   return (
     <Modal visible={open} transparent animationType={popup ? "fade" : "slide"} statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+      {/* A modal is its own window: gestures inside it need their own root (Android). */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardAvoidingView enabled={!sheetIOS} behavior={Platform.OS === "ios" ? "padding" : "height"} className={cn("flex-1", popup && "items-center justify-center px-4")}>
-        <Pressable accessibilityLabel="Close" className={cn("bg-slate-950/50", popup ? "absolute inset-0" : "flex-1")} onPress={close} />
-        <View
+        <Animated.View style={backdropFade} className={popup ? "absolute inset-0" : "flex-1"}>
+          <Pressable accessibilityLabel="Close" className="flex-1 bg-slate-950/50" onPress={close} />
+        </Animated.View>
+        <Animated.View
+          onLayout={(e) => sheetH.set(e.nativeEvent.layout.height)}
           className={cn(
             "w-full overflow-hidden border border-border bg-card",
-            popup ? "max-h-[85%] max-w-md rounded-2xl" : cn("rounded-t-2xl", size === "full" ? "h-[94%]" : size === "lg" ? "max-h-[92%]" : "max-h-[88%]"),
+            popup ? "max-h-[85%] max-w-md rounded-2xl" : size === "full" ? "h-[94%]" : size === "lg" ? "max-h-[92%]" : "max-h-[88%]",
           )}
-          style={{
+          style={[
+            sheetMove,
+            // Rounded top corners on every sheet, set directly so nothing can flatten them.
+            popup ? null : { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderCurve: "continuous" },
+            {
             shadowColor: "#000",
             shadowOpacity: 0.25,
             shadowRadius: 24,
@@ -100,9 +148,18 @@ export function Dialog({
             // The keyboard's padding counts towards the sheet's height: let it grow up to the status bar, so the
             // fields keep their room instead of being squeezed into a sliver above the keyboard.
             ...(keyboard > 0 ? { maxHeight: screenH - insets.top - 8 } : null),
-          }}
+            },
+          ]}
         >
-          {popup ? <View className="h-2" /> : <View className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-muted" />}
+          <GestureDetector gesture={swipe}>
+          <View>
+          {popup ? (
+            <View className="h-2" />
+          ) : (
+            <View accessibilityHint="Swipe down to close" className="items-center pb-1 pt-2.5">
+              <View className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
+            </View>
+          )}
           {title || !hideClose ? (
             <View className="flex-row items-start gap-3 px-5 pb-3 pt-3">
               <View className="min-w-0 flex-1 gap-1">
@@ -116,6 +173,8 @@ export function Dialog({
               )}
             </View>
           ) : null}
+          </View>
+          </GestureDetector>
           {scroll ? (
             <ScrollView
               keyboardShouldPersistTaps="handled"
@@ -135,8 +194,9 @@ export function Dialog({
           ) : (
             <View style={{ height: popup ? 16 : keyboard > 0 ? 12 : Math.max(16, insets.bottom) }} />
           )}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
+      </GestureHandlerRootView>
       {/* A modal covers the app's own toasts, so they're shown in it too (same place, on top). */}
       <Toaster />
     </Modal>
