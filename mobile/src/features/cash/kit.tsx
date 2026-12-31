@@ -2,6 +2,7 @@ import * as React from "react";
 import { Pressable, TextInput, View, type TextInputProps } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { Icon, Input, Text } from "~/components/ui";
+import { MAX_FONT_SCALE } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 
 /* Small pieces shared by the Account and Budgets screens (the website's MoneyInput, pill chips, row menus). */
@@ -29,7 +30,7 @@ export const BigAmountInput = React.forwardRef<
   Omit<TextInputProps, "style" | "className"> & { symbol: string; color: string; symbolColor?: string; size?: number; weight?: "font-bold" | "font-semibold" }
 >(({ symbol, color, symbolColor, size = 36, weight = "font-bold", ...props }, ref) => (
   <View className="flex-row items-center justify-center gap-1">
-    <Text className="font-semibold" style={{ fontSize: Math.round(size * 0.66), lineHeight: undefined, color: symbolColor ?? color }} maxFontSizeMultiplier={1.2}>
+    <Text className="font-semibold" style={{ fontSize: Math.round(size * 0.66), lineHeight: undefined, color: symbolColor ?? color }} maxFontSizeMultiplier={Math.min(1.2, MAX_FONT_SCALE)}>
       {symbol}
     </Text>
     <TextInput
@@ -37,7 +38,7 @@ export const BigAmountInput = React.forwardRef<
       keyboardType="decimal-pad"
       inputMode="decimal"
       placeholder="0"
-      maxFontSizeMultiplier={1.2}
+      maxFontSizeMultiplier={Math.min(1.2, MAX_FONT_SCALE)}
       className={weight}
       style={{ fontSize: size, color, minWidth: 40, height: Math.round(size * 1.3), paddingVertical: 0, paddingHorizontal: 0, textAlign: "center", textAlignVertical: "center", includeFontPadding: false }}
       {...props}

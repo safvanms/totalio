@@ -1,8 +1,11 @@
 import * as React from "react";
-import { TextInput, View, type TextInputProps } from "react-native";
+import { Platform, TextInput, View, type TextInputProps } from "react-native";
 import { cn } from "~/lib/utils";
 import { useTheme } from "~/lib/theme";
-import { Text } from "./text";
+import { MAX_FONT_SCALE, Text } from "./text";
+
+/** Android pads text inside an input for accents, which pushed the text off-centre and clipped it in a 44px box. */
+const ANDROID_INPUT = Platform.OS === "android" ? { includeFontPadding: false, paddingVertical: 0, textAlignVertical: "center" as const } : null;
 
 /* Input / Textarea / Label / Field, styled like the website's primitives. */
 export const Input = React.forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { className?: string; invalid?: boolean }>(
@@ -15,6 +18,7 @@ export const Input = React.forwardRef<React.ComponentRef<typeof TextInput>, Text
         editable={editable}
         placeholderTextColor={colors.mutedForeground + "b3"}
         selectionColor={colors.primary}
+        maxFontSizeMultiplier={Platform.OS === "android" ? MAX_FONT_SCALE : undefined}
         onFocus={(e) => {
           setFocused(true);
           props.onFocus?.(e);
@@ -31,6 +35,7 @@ export const Input = React.forwardRef<React.ComponentRef<typeof TextInput>, Text
           className,
         )}
         {...props}
+        style={props.multiline ? [ANDROID_INPUT && { includeFontPadding: false }, props.style] : [ANDROID_INPUT, props.style]}
       />
     );
   },
