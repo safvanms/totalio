@@ -50,4 +50,6 @@ export const KEYS = {
   pushToken: "totalio.push-token",
   /** The last logo version seen, so the right logo shows at launch before the config loads */
   logoVersion: "totalio.logo-version",
+  /** When the background task last refreshed the saved data (ms) */
+  backgroundRefreshAt: "totalio.bg-refresh-at",
 } as const;

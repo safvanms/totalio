@@ -12,6 +12,11 @@ export const BILLING_KEY = ["billing"] as const;
 
 type BillingData = { billing: BillingStatus; payments: PaymentRow[] };
 
+/** Paid and not in its last days, or billing off: nothing to watch for. */
+export function billingSettled(b: Pick<BillingStatus, "state" | "endingSoon"> | undefined) {
+  return !!b && (b.state === "off" || (b.state === "paid" && !b.endingSoon));
+}
+
 /** Payments off (store builds): nothing can be bought here, so every pay/upgrade button hides itself. */
 const noPaying = (d: BillingData): BillingData => (PAYMENTS ? d : { ...d, billing: { ...d.billing, canPay: false, upgrade: null } });
 
@@ -20,7 +25,9 @@ export function useBilling() {
     queryKey: BILLING_KEY,
     queryFn: () => api<BillingData>("/api/billing"),
     select: noPaying,
-    refetchInterval: 10 * 60_000,
+    // A paid plan can't change by itself before it ends (a 402 from the server or a payment
+    // refreshes it at once, as does coming back to the app): no polling. Otherwise hourly.
+    refetchInterval: (q) => (billingSettled(q.state.data?.billing) ? false : 60 * 60_000),
   });
 }
 

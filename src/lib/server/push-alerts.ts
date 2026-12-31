@@ -4,7 +4,7 @@ import { sendPush, sendPushMany, type PushMessage } from "./push";
 import { expensePoints } from "./expenses";
 import { listBudgets } from "./budgets";
 import { getSettings } from "./settings";
-import { getBilling, billingEnabled } from "./billing";
+import { billingForMany, billingEnabled } from "./billing";
 import { isEncrypted } from "./vault-mode";
 import { monthEnd, monthLabel, monthOf, monthStart } from "@/lib/budget";
 import { budgetAlerts, savedIn, savingAlert } from "@/lib/alerts";
@@ -65,19 +65,21 @@ export async function paymentPush(userId: string, paidUntil: Date | null) {
  */
 export async function planReminders(): Promise<{ checked: number; sent: number }> {
   if (!billingEnabled()) return { checked: 0, sent: 0 };
+  // About 3 queries in all (people, their entry counts, their phones), not one or two per person.
   const users = await prisma.user.findMany({
     where: { isDemo: false, suspended: false, pushDevices: { some: {} } },
-    select: { id: true },
+    select: { id: true, createdAt: true, paidUntil: true, trialEndedAt: true, expensesAdded: true },
     take: 5000,
   });
-  let sent = 0;
+  const plans = await billingForMany(users);
+  const messages: { userId: string; msg: PushMessage }[] = [];
   for (const u of users) {
-    const s = await getBilling({ id: u.id, isDemo: false, viaAdmin: false }, { tier: false });
-    const text = endingMessage(s);
-    if (!text) continue;
-    sent += await sendPush(u.id, { kind: "plan", title: s.state === "paid" ? "Your plan ends soon" : "Your free plan ends soon", body: text, data: { url: "/settings" } });
+    const s = plans.get(u.id);
+    const text = s && endingMessage(s);
+    if (!s || !text) continue;
+    messages.push({ userId: u.id, msg: { kind: "plan", title: s.state === "paid" ? "Your plan ends soon" : "Your free plan ends soon", body: text, data: { url: "/settings" } } });
   }
-  return { checked: users.length, sent };
+  return { checked: users.length, sent: await sendPushMany(messages) };
 }
 
 /* ------------------------------------------------------------------ */

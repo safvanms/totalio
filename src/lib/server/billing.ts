@@ -185,18 +185,48 @@ export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaA
     // General users can move to Business at any time by paying the difference.
     if (status.tier === "general") status.upgrade = upgradeOffer();
   }
-  if (status.state === "locked" && !row.paidUntil && !row.trialEndedAt && !TRIAL_TEST_MODE) {
-    // Remember that the free plan ended, so deleting entries can't restart it.
-    // Best effort: this also runs while a page is built, which must never fail because of it (it is simply redone next time).
-    try {
-      await prisma.user.update({ where: { id: user.id }, data: { trialEndedAt: new Date(), expensesAdded: entries } });
-      await audit({ userId: user.id, actor: "system", action: "billing.free_ended", summary: `Free plan ended (${entries} entries over ${status.daysUsed} days)` });
-    } catch (e) {
-      console.warn("[billing] couldn't record the end of the free plan; will retry", e);
-    }
-  }
+  await recordFreeEnded(user.id, row, status, entries);
   // The admin looking inside an account is never blocked, but sees the real status.
   return status;
+}
+
+/** Remember that the free plan ended, so deleting entries can't restart it. */
+async function recordFreeEnded(userId: string, row: PlanRow, status: BillingStatus, entries: number) {
+  if (status.state !== "locked" || row.paidUntil || row.trialEndedAt || TRIAL_TEST_MODE) return;
+  // Best effort: this also runs while a page is built, which must never fail because of it (it is simply redone next time).
+  try {
+    await prisma.user.update({ where: { id: userId }, data: { trialEndedAt: new Date(), expensesAdded: entries } });
+    await audit({ userId, actor: "system", action: "billing.free_ended", summary: `Free plan ended (${entries} entries over ${status.daysUsed} days)` });
+  } catch (e) {
+    console.warn("[billing] couldn't record the end of the free plan; will retry", e);
+  }
+}
+
+/**
+ * getBilling(user, { tier: false }) for many accounts at once (the daily reminders): the same
+ * answers, but the entry counts come from one grouped query instead of a query or two per account.
+ */
+export async function billingForMany(rows: (PlanRow & { id: string })[]): Promise<Map<string, BillingStatus>> {
+  const p = price();
+  const out = new Map<string, BillingStatus>();
+  if (!billingEnabled()) {
+    for (const r of rows) out.set(r.id, OFF(p));
+    return out;
+  }
+  const toCount = rows.filter((r) => !r.trialEndedAt).map((r) => r.id);
+  const counts = new Map<string, number>();
+  for (let i = 0; i < toCount.length; i += 1000) {
+    const groups = await prisma.expense.groupBy({ by: ["userId"], where: { userId: { in: toCount.slice(i, i + 1000) } }, _count: { _all: true } });
+    for (const g of groups) if (g.userId) counts.set(g.userId, g._count._all);
+  }
+  const all = plans();
+  for (const r of rows) {
+    const entries = r.trialEndedAt ? r.expensesAdded : Math.max(r.expensesAdded, counts.get(r.id) ?? 0);
+    const status = computeBilling({ createdAt: r.createdAt, entries, paidUntil: r.paidUntil, trialEndedAt: r.trialEndedAt }, p, undefined, all);
+    await recordFreeEnded(r.id, r, status, entries);
+    out.set(r.id, status);
+  }
+  return out;
 }
 
 /** API paths a locked account can still use: sign-in/out, account, paying, and downloading its own data. */

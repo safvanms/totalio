@@ -6,7 +6,7 @@ import { setApiToken, getApiToken } from "./api";
 import { flushOutbox, pendingCount } from "./outbox";
 import { on } from "./events";
 import { queryClient } from "./query-client";
-import { KEYS, secure } from "./storage";
+import { kv, KEYS, secure } from "./storage";
 import { rescheduleEmiReminders } from "~/features/emis/emi-notifications";
 import { rescheduleMoneyReminders } from "~/features/reminders/money-reminders";
 
@@ -15,13 +15,22 @@ import { rescheduleMoneyReminders } from "~/features/reminders/money-reminders";
  *  - foreground: send queued writes when the connection comes back or the app
  *    is opened, then refresh what's on screen;
  *  - background (expo-background-task, at most every ~15 min, when the OS
- *    allows): send queued writes and refresh the saved data, so the app opens
- *    with current numbers.
+ *    allows): send queued writes (nothing is sent when the queue is empty), and
+ *    at most every 2 hours refresh the saved data, so the app opens with recent
+ *    numbers (opening the app reloads what's on screen anyway).
  */
 export const SYNC_TASK = "totalio-background-sync";
 
 /** Queries worth refreshing in the background (cheap, and what the first screens show). */
 const BACKGROUND_KEYS = [["categories"], ["settings"], ["billing"], ["cash"], ["budgets"], ["loans"], ["points"], ["emis"], ["parties"], ["savings"]];
+
+/** The saved data is refreshed in the background at most this often (each refresh is ~10 requests). */
+const REFRESH_EVERY_MS = 2 * 3_600_000;
+
+/** Whether the background refresh is due (also when the clock was changed backwards). */
+export function refreshDue(last: number, now = Date.now()) {
+  return !last || now - last >= REFRESH_EVERY_MS || now < last;
+}
 
 async function syncOnce(): Promise<boolean> {
   if (!getApiToken()) {
@@ -30,8 +39,12 @@ async function syncOnce(): Promise<boolean> {
     setApiToken(token);
   }
   const before = pendingCount();
-  await flushOutbox();
-  await Promise.all(BACKGROUND_KEYS.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "all" }).catch(() => {})));
+  const sent = await flushOutbox();
+  // Refresh when it's due, or when queued writes were just sent (the totals changed).
+  if (sent || refreshDue(Number(kv.get(KEYS.backgroundRefreshAt) ?? 0))) {
+    await Promise.all(BACKGROUND_KEYS.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "all" }).catch(() => {})));
+    kv.set(KEYS.backgroundRefreshAt, String(Date.now()));
+  }
   // Queued writes were sent: everything else is out of date too (the keys above were just reloaded, after the writes).
   if (before) await queryClient.invalidateQueries({ predicate: (q) => !BACKGROUND_KEYS.some(([k]) => q.queryKey[0] === k) });
   // Keep the EMI & bill, Savings, loan and Credit Book reminders rolling forward even when the app isn't opened.
