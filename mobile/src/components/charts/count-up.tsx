@@ -9,34 +9,54 @@ void AccessibilityInfo.isReduceMotionEnabled()
   .then((v) => (reduceMotion = v))
   .catch(() => {});
 
-/** The website's useCountUp: animates from 0 (mount) or the previous value (change) to `target`. */
-export function useCountUp(target: number, duration = 900): number {
-  const [value, setValue] = React.useState(() => (reduceMotion ? target : 0));
-  const from = React.useRef(value);
+/** A frame longer than this means the app was busy (a screen building): pause the count rather than jump. */
+const STALL_MS = 48;
+const FRAME_MS = 1000 / 60;
+
+/**
+ * The website's useCountUp: animates from 0 (mount) or the previous value (change) to `target`.
+ *
+ * Smoothness: the clock starts on the first frame actually drawn, and time the app spends busy
+ * (a long frame) is not counted, so the number never leaps ahead after a stall. It re-renders only
+ * when the shown value (rounded to `decimals`) changes.
+ */
+export function useCountUp(target: number, duration = 1000, decimals = 0): number {
+  const instant = reduceMotion || duration <= 0;
+  const [value, setValue] = React.useState(() => (instant ? target : 0));
   const current = React.useRef(value);
 
   React.useEffect(() => {
     if (!Number.isFinite(target)) return;
-    if (reduceMotion || duration <= 0) {
+    if (instant) {
       current.current = target;
-      setValue(target);
       return;
     }
-    from.current = current.current;
-    const start = Date.now();
+    const from = current.current;
+    if (from === target) return;
+    const factor = 10 ** decimals;
     let frame = 0;
-    const tick = () => {
-      const t = Math.min(1, (Date.now() - start) / duration);
-      const v = t >= 1 ? target : from.current + (target - from.current) * easeOutCubic(t);
+    let start = -1;
+    let prev = -1;
+    let shown = NaN;
+    const tick = (now: number) => {
+      if (start < 0) start = now;
+      else if (now - prev > STALL_MS) start += now - prev - FRAME_MS;
+      prev = now;
+      const t = Math.min(1, (now - start) / duration);
+      const v = t >= 1 ? target : from + (target - from) * easeOutCubic(t);
       current.current = v;
-      setValue(v);
+      const next = t >= 1 ? target : Math.round(v * factor) / factor;
+      if (next !== shown) {
+        shown = next;
+        setValue(next);
+      }
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [target, duration]);
+  }, [target, duration, decimals, instant]);
 
-  return value;
+  return instant ? target : value;
 }
 
 /** A number that counts up when it appears and when it changes. Pass Text classes for its look. */
@@ -57,9 +77,7 @@ export function CountUp({
   numberOfLines?: number;
   style?: React.ComponentProps<typeof Text>["style"];
 }) {
-  const v = useCountUp(value, duration);
-  const factor = 10 ** decimals;
-  const shown = v === value ? value : Math.round(v * factor) / factor;
+  const shown = useCountUp(value, duration, decimals);
   return (
     <Text accessibilityLabel={format(value)} numberOfLines={numberOfLines} className={className ? `tabular-nums ${className}` : "tabular-nums"} style={style}>
       {format(shown)}

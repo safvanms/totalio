@@ -78,8 +78,27 @@ function BudgetDialogBody() {
   const prorate = isValidDateKey(startDate) && amount > 0 ? prorateFor(amount, startDate) : null;
 
   const options = [
-    ...(allTaken ? [] : [{ value: "all", label: "All spending (overall budget)", left: <Icon as={PiggyBank} size={18} className="text-primary" /> }]),
-    ...choices.map((c) => ({ value: c.id, label: c.name, left: <CategoryIcon icon={c.icon} color={c.color} size="xs" /> })),
+    ...(allTaken
+      ? []
+      : [
+          {
+            value: "all",
+            label: "All spending (overall budget)",
+            left: <Icon as={PiggyBank} size={18} className="text-primary" />,
+            tile: (
+              <View className="h-12 w-12 items-center justify-center rounded-full border border-primary/20 bg-primary/10">
+                <Icon as={PiggyBank} size={20} className="text-primary" />
+              </View>
+            ),
+          },
+        ]),
+    ...choices.map((c) => ({
+      value: c.id,
+      label: c.name,
+      description: c.code,
+      left: <CategoryIcon icon={c.icon} color={c.color} size="xs" />,
+      tile: <CategoryIcon icon={c.icon} color={c.color} size="lg" className="rounded-full" />,
+    })),
   ];
 
   const onSubmit = form.handleSubmit(async (v) => {
@@ -110,7 +129,7 @@ function BudgetDialogBody() {
       }
     >
       <Field label={t.Category} error={e.categoryId} required>
-        <Select title={t.Category} value={categoryId} onChange={(v) => form.set("categoryId", v)} options={options} placeholder={`Choose a ${t.category}`} />
+        <Select grid title={`Choose a ${t.category}`} value={categoryId} onChange={(v) => form.set("categoryId", v)} options={options} placeholder={`Choose a ${t.category}`} />
       </Field>
 
       {/* What the history says, before choosing an amount */}

@@ -80,7 +80,9 @@ export function useGlideToTop() {
           if (from <= 1) return;
           y.set(from);
           y.set(
-            withTiming(0, { duration: Math.min(700, 360 + from / 12), easing: Easing.bezier(0.25, 0.1, 0.25, 1) }, () => {
+            // Ease in and out (the standard platform curve): starts gently, glides, settles softly at the top.
+            // Longer pages get a little more time so the middle never looks like a jump.
+            withTiming(0, { duration: Math.round(Math.min(850, 420 + Math.sqrt(from) * 6)), easing: Easing.bezier(0.4, 0, 0.2, 1) }, () => {
               y.set(-1);
             }),
           );
@@ -123,7 +125,10 @@ export function Screen({ children, className, contentClassName, refresh = true, 
   );
   const { colors } = useTheme();
   useIsFetching(); // keeps the spinner in step with background refreshes
+  // MotionScope sits outside the ScrollView: inside, it would become the ScrollView's only child, and
+  // stickyHeaderIndices={[0]} would then pin the whole page (nothing below could scroll into view).
   return (
+    <MotionScope>
     <ScrollView
       ref={setRef}
       className={cn("flex-1", className)}
@@ -142,7 +147,8 @@ export function Screen({ children, className, contentClassName, refresh = true, 
       refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
       {...props}
     >
-      <MotionScope>{children}</MotionScope>
+      {children}
     </ScrollView>
+    </MotionScope>
   );
 }

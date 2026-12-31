@@ -32,7 +32,7 @@ export function AppTopInset() {
 /**
  * The website's phone header: logo + wordmark (Business label) on the left,
  * the account avatar on the right; banners above it. Pages away from the tab
- * bar get a back button and their title instead of the logo.
+ * bar get a back button and their title instead of the logo, and no avatar.
  */
 export function AppHeader({ title, back }: { title?: string; back?: boolean }) {
   const insets = useSafeAreaInsets();
@@ -70,7 +70,8 @@ export function AppHeader({ title, back }: { title?: string; back?: boolean }) {
             <Icon as={online ? RefreshCw : CloudOff} size={16} className="text-muted-foreground" />
           </Pressable>
         ) : null}
-        <UserMenu />
+        {/* Pages opened from a tab (Budgets, Savings, Settings…) show only Back and their title, like a native app. */}
+        {back ? null : <UserMenu />}
       </View>
     </View>
   );

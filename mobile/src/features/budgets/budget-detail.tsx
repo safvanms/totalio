@@ -2,7 +2,6 @@ import * as React from "react";
 import { Pressable, View } from "react-native";
 import { Activity, BellRing, CalendarDays, ChartColumn, Gauge, History, Lightbulb, Pencil, Repeat, Trash2, TrendingDown, TrendingUp, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Dialog, Icon, Text, toast } from "~/components/ui";
-import { LinearGradient } from "expo-linear-gradient";
 import { ActionMenu } from "~/components/shared/action-menu";
 import { useTheme } from "~/lib/theme";
 import { useSaveBudget } from "~/hooks/use-data";
@@ -77,16 +76,6 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
     >
       {s ? (
         <>
-          {/* A soft wash of the budget's colour, fading out from the top right */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={[hue.a(0.28), hue.a(0.1), hue.a(0)]}
-            locations={[0, 0.45, 1]}
-            start={{ x: 1, y: 0 }}
-            end={{ x: 0.15, y: 1 }}
-            style={{ position: "absolute", left: -20, right: -20, top: -16, height: 320 }}
-          />
-
           {/* Icon | name, month · amount, status | ⋯ menu (edit, delete) */}
           <View className="flex-row items-start gap-4">
             <BudgetIconTile a={s} size={76} radius={22} iconSize={36} />

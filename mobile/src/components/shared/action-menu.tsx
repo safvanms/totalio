@@ -60,9 +60,39 @@ function Group({ actions, run }: { actions: MenuAction[]; run: (a: MenuAction) =
   );
 }
 
+/** Exactly two actions (Edit | Delete, Rename | Delete…): two cards side by side, icon above the name. */
+function Pair({ actions, run }: { actions: MenuAction[]; run: (a: MenuAction) => void }) {
+  return (
+    <View className="flex-row gap-3">
+      {actions.map((a) => (
+        <Pressable
+          key={a.label}
+          accessibilityRole="menuitem"
+          accessibilityState={{ disabled: !!a.disabled }}
+          disabled={a.disabled}
+          onPress={() => run(a)}
+          className={cn(
+            "flex-1 items-center justify-center gap-2.5 rounded-2xl border px-3 py-5",
+            a.destructive ? "border-destructive/25 bg-destructive/5 active:bg-destructive/10" : "border-border bg-card active:bg-accent",
+            a.disabled && "opacity-50",
+          )}
+        >
+          <View className={cn("h-11 w-11 items-center justify-center rounded-full", a.destructive ? "bg-destructive/10" : "bg-primary/10")}>
+            <Icon as={a.icon} size={20} strokeWidth={2.1} className={a.destructive ? "text-destructive" : "text-primary"} />
+          </View>
+          <Text numberOfLines={1} className={cn("text-[15px] font-semibold", a.destructive && "text-destructive")}>
+            {a.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /**
  * The phone's "⋯" menu: a bottom sheet with a header, the actions in a rounded
  * group (icon tiles), and destructive ones (Delete) in a group of their own.
+ * With exactly two actions they sit side by side instead.
  * The sheet closes before an action runs, so the action can open its own
  * sheet or alert (two Modals at once misbehave on iOS).
  */
@@ -75,8 +105,14 @@ export function ActionSheet({ open, onOpenChange, actions, ...header }: SheetHea
   const danger = actions.filter((a) => a.destructive);
   return (
     <Dialog open={open} onOpenChange={onOpenChange} size="sm" title={header.title ? <Header {...header} /> : undefined} bodyClassName="gap-3 pb-4 pt-1">
-      {normal.length ? <Group actions={normal} run={run} /> : null}
-      {danger.length ? <Group actions={danger} run={run} /> : null}
+      {actions.length === 2 ? (
+        <Pair actions={[...normal, ...danger]} run={run} />
+      ) : (
+        <>
+          {normal.length ? <Group actions={normal} run={run} /> : null}
+          {danger.length ? <Group actions={danger} run={run} /> : null}
+        </>
+      )}
     </Dialog>
   );
 }

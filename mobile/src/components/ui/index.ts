@@ -5,7 +5,7 @@ export { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 export { Input, Textarea, Label, Field } from "./input";
 export { Badge, Separator, Skeleton, Checkbox, Switch, Segmented } from "./misc";
 export { Dialog } from "./dialog";
-export { Select, type SelectOption } from "./select";
+export { gridHeight, OptionGrid, Select, type SelectOption } from "./select";
 export { toast, Toaster } from "./toast";
 export { confirm } from "./confirm";
 export { Glass, LIQUID_GLASS } from "./glass";

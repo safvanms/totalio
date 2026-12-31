@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ActivityIndicator, FlatList, Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Check, ChevronDown, Crown, FileSpreadsheet, FlaskConical, KeyRound, Landmark, ShieldCheck, Upload, XCircle } from "lucide-react-native";
 import { describeRange, retentionCutoffKey, todayKey } from "@/lib/dates";
@@ -7,7 +7,7 @@ import { sumMoney } from "@/lib/money";
 import { BANK_SUGGESTIONS } from "@/lib/sources";
 import { parseStatementTable, type StatementResult, type StatementRow } from "@/lib/statement-parse";
 import type { Category } from "@/lib/types";
-import { Button, Checkbox, Dialog, Field, Icon, Input, Text, toast, type ButtonProps } from "~/components/ui";
+import { Button, Checkbox, Dialog, Field, Icon, Input, OptionGrid, Text, toast, type ButtonProps } from "~/components/ui";
 import { CategoryIcon } from "~/components/shared/common";
 import { DateField } from "~/components/shared/date-field";
 import { usePaidAccess, usePlan } from "~/hooks/use-billing";
@@ -596,22 +596,10 @@ function CategoryPicker({
       scroll={false}
     >
       {categories.length > 8 && <Input value={q} onChangeText={setQ} placeholder="Search" autoCorrect={false} className="mb-2" />}
-      <FlatList
-        data={list}
-        keyExtractor={(c) => c.id}
-        keyboardShouldPersistTaps="handled"
-        renderItem={({ item: c }) => {
-          const on = c.id === value;
-          return (
-            <Pressable onPress={() => onChange(c.id)} className={cn("min-h-[52px] flex-row items-center gap-3 rounded-lg px-2 active:bg-accent", on && "bg-accent")}>
-              <CategoryIcon icon={c.icon} color={c.color} size="sm" />
-              <Text numberOfLines={1} className={cn("flex-1 text-[15px]", on && "font-medium text-primary")}>
-                {c.name}
-              </Text>
-              {on && <Icon as={Check} size={18} className="text-primary" />}
-            </Pressable>
-          );
-        }}
+      <OptionGrid
+        options={list.map((c) => ({ value: c.id, label: c.name, description: c.code, tile: <CategoryIcon icon={c.icon} color={c.color} size="lg" className="rounded-full" /> }))}
+        value={value}
+        onPick={onChange}
       />
     </Dialog>
   );

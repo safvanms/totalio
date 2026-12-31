@@ -74,7 +74,14 @@ export function CategorySelect({ categories, value, onChange, invalid, placehold
       onChange={onChange}
       invalid={invalid}
       className={className}
-      options={categories.map((c) => ({ value: c.id, label: c.name, description: c.code, left: <CategoryIcon icon={c.icon} color={c.color} size="xs" /> }))}
+      grid
+      options={categories.map((c) => ({
+        value: c.id,
+        label: c.name,
+        description: c.code,
+        left: <CategoryIcon icon={c.icon} color={c.color} size="xs" />,
+        tile: <CategoryIcon icon={c.icon} color={c.color} size="lg" className="rounded-full" />,
+      }))}
       renderValue={(o) => (
         <>
           {o.left}
