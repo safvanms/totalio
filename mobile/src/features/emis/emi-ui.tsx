@@ -20,6 +20,7 @@ import { dueDateOf, dueReminders, emiSummary, endMonthFor, endMonthForRemaining,
 import { emiInputSchema, type EmiInput } from "@/lib/validation";
 import type { MoneySource } from "@/lib/sources";
 import type { Emi, EmiKind } from "@/lib/types";
+import { Motion } from "~/components/ui/motion";
 
 /*
  * EMIs & monthly bills (every plan), as on the website (src/components/emis/emi-ui.tsx):
@@ -257,7 +258,7 @@ export function EmiSection({ className }: { className?: string }) {
           )}
           <View className="gap-2.5 p-4">
             {active.map(({ emi, s }) => (
-              <EmiRow key={emi.id} emi={emi} s={s} onPay={(m) => setPaying({ emi, month: m })} onMenu={() => setMenu({ emi, s })} />
+              <Motion key={emi.id}><EmiRow emi={emi} s={s} onPay={(m) => setPaying({ emi, month: m })} onMenu={() => setMenu({ emi, s })} /></Motion>
             ))}
             {!active.length && <Text className="py-4 text-center text-sm text-muted-foreground">All finished. Add a new EMI or bill when you have one.</Text>}
           </View>
@@ -271,7 +272,7 @@ export function EmiSection({ className }: { className?: string }) {
               {showDone && (
                 <View className="gap-2.5">
                   {done.map(({ emi, s }) => (
-                    <EmiRow key={emi.id} emi={emi} s={s} onPay={() => {}} onMenu={() => setMenu({ emi, s })} />
+                    <Motion key={emi.id}><EmiRow emi={emi} s={s} onPay={() => {}} onMenu={() => setMenu({ emi, s })} /></Motion>
                   ))}
                 </View>
               )}

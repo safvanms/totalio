@@ -1,11 +1,13 @@
 import * as React from "react";
-import { FlatList, Pressable, View } from "react-native";
-import { router, useScrollToTop } from "expo-router";
+import { Pressable, View } from "react-native";
+import Animated from "react-native-reanimated";
+import { IOS_MOTION, MOVE, Motion, MotionScope } from "~/components/ui/motion";
+import { router } from "expo-router";
 import { Calculator, Check, Download, FileSpreadsheet, FileText, Filter, Plus, Receipt, Search, SlidersHorizontal, Table2, Trash2, Upload, X, type LucideIcon } from "lucide-react-native";
 import { Badge, Button, Card, Checkbox, Dialog, Field, Icon, Input, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { CategoryIcon, EmptyState, ErrorState } from "~/components/shared/common";
 import { DateField } from "~/components/shared/date-field";
-import { AppRefreshControl, useCompactOnScroll } from "~/components/layout/screen";
+import { AppRefreshControl, useCompactOnScroll, useGlideToTop } from "~/components/layout/screen";
 import { fetchExpenseRows, useCategories, useDeleteExpenses, useExpenses, type ExpenseQuery } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
@@ -77,8 +79,7 @@ function ExportButton({ getTables, filename, heading, period, disabled }: { getT
 /** Every expense, searchable and filterable, with bulk delete and export (the website's /expenses/history). */
 export function ExpenseHistoryScreen() {
   const onScroll = useCompactOnScroll();
-  const list = React.useRef<FlatList<(typeof items)[number]>>(null);
-  useScrollToTop(list);
+  const { ref: glideRef, track, stop } = useGlideToTop();
   const { data: categories = [] } = useCategories();
   const normal = React.useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
   const grouped = React.useMemo(() => categories.filter((c) => c.type === "CALCULATED"), [categories]);
@@ -386,22 +387,28 @@ export function ExpenseHistoryScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <FlatList
-        ref={list}
+      <MotionScope>
+      <Animated.FlatList
+        ref={glideRef as never}
+        itemLayoutAnimation={IOS_MOTION ? MOVE : undefined}
         data={isLoading || error ? [] : items}
         keyExtractor={(e) => e.id}
         extraData={selected}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 160 }}
-        onScroll={onScroll}
+        onScroll={(e) => {
+          track(e);
+          onScroll(e);
+        }}
+        onScrollBeginDrag={stop}
         scrollEventThrottle={32}
         keyboardShouldPersistTaps="handled"
         refreshControl={<AppRefreshControl />}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         renderItem={({ item, index }) => (
-          <View className={cn("border-x border-border bg-card", index === 0 && "rounded-t-xl border-t", isFetching && "opacity-70")}>
+          <Motion className={cn("border-x border-border bg-card", index === 0 && "rounded-t-xl border-t", isFetching && "opacity-70")}>
             <ExpenseRow expense={item} category={byId.get(item.categoryId)} showCategory selected={selected.has(item.id)} onToggle={toggle} onActions={setActionsFor} first={index === 0} />
-          </View>
+          </Motion>
         )}
         ListFooterComponent={
           data && items.length > 0 ? (
@@ -412,6 +419,7 @@ export function ExpenseHistoryScreen() {
           ) : undefined
         }
       />
+      </MotionScope>
 
       <Dialog
         open={catOpen}

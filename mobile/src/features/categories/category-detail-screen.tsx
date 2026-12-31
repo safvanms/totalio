@@ -38,6 +38,7 @@ import { cn, formatPercent } from "~/lib/utils";
 import { useDialogs } from "~/stores/dialog-store";
 import { TokenChip } from "~/features/formula/token-chip";
 import { openCategoryDetail, openFormulaBuilder, useDeleteCategoryFlow } from "./category-actions";
+import { Motion } from "~/components/ui/motion";
 
 /** One category (the website's /categories/[id]): totals, entries or formula, history and breakdown. */
 export function CategoryDetailScreen() {
@@ -270,7 +271,7 @@ function NormalDetail({ category, points, range }: { category: Category; all: Ca
         ) : (
           <>
             {list.data.items.map((e, i) => (
-              <ExpenseRow key={e.id} expense={e} last={i === list.data!.items.length - 1} />
+              <Motion key={e.id}><ExpenseRow expense={e} last={i === list.data!.items.length - 1} /></Motion>
             ))}
             <View className="flex-row items-center justify-between border-t border-border bg-muted/30 px-4 py-3">
               <Text className="text-sm font-semibold">Total</Text>

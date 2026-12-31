@@ -19,6 +19,8 @@ import { BudgetIconTile, HealthGauge, StayOnTrack } from "./budget-visuals";
 import { BudgetDetailSheet, InsightRow } from "./budget-detail";
 import { EmiSection } from "~/features/emis/emi-ui";
 import { SavingsSection } from "~/features/savings/savings-section";
+import { Motion } from "~/components/ui/motion";
+import { Spotlight } from "~/components/ui/spotlight";
 
 type Filter = "all" | "attention" | BudgetStatus;
 type Sort = "attention" | "used" | "left" | "amount" | "name";
@@ -53,18 +55,27 @@ export function BudgetsScreen() {
     if (linked && handled === linked) router.setParams({ budget: undefined });
   }, [linked, handled]);
 
-  // Arriving from the menu's "EMIs & bills" or "Savings" (/budgets?section=emis|savings): scroll to that section.
+  // Arriving from the menu's "EMIs & bills" or "Savings" (/budgets?section=emis|savings): scroll to that section
+  // and briefly ring it, so it's clear which card you were brought to.
   const { section } = useLocalSearchParams<{ section?: string }>();
   const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const bodyY = React.useRef(0);
   /** Where each section sits in its parent, and whether that parent is the budgets column (offset by bodyY). */
   const sectionAt = React.useRef<Record<string, { y: number; nested: boolean }>>({});
+  const [spot, setSpot] = React.useState<{ name: string; n: number }>({ name: "", n: 0 });
+  const lastSpot = React.useRef({ name: "", at: 0 });
+  const pulse = (name: string) => (spot.name === name ? spot.n : 0);
   const scrollToSection = React.useCallback((name: string) => {
     const at = sectionAt.current[name];
     if (!at) return;
     const y = at.y + (at.nested ? bodyY.current : 0);
     scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
     router.setParams({ section: undefined });
+    // Layout can land twice right after arriving: ring once.
+    const now = Date.now();
+    if (lastSpot.current.name === name && now - lastSpot.current.at < 1000) return;
+    lastSpot.current = { name, at: now };
+    setTimeout(() => setSpot((s) => ({ name, n: s.n + 1 })), 0);
   }, []);
   React.useEffect(() => {
     if (section) scrollToSection(section);
@@ -122,14 +133,14 @@ export function BudgetsScreen() {
         </Card>
         {overview.suggestions.length > 0 && <SuggestionsCard overview={overview} className="mt-5" />}
         {isCurrent && (
-          <View className="mt-5" onLayout={(e) => onSectionLayout("savings", e.nativeEvent.layout.y, false)}>
+          <Spotlight pulse={pulse("savings")} className="mt-5" onLayout={(e) => onSectionLayout("savings", e.nativeEvent.layout.y, false)}>
             <SavingsSection />
-          </View>
+          </Spotlight>
         )}
         {isCurrent && (
-          <View className="mt-5" onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, false)}>
+          <Spotlight pulse={pulse("emis")} className="mt-5" onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, false)}>
             <EmiSection />
-          </View>
+          </Spotlight>
         )}
       </>
     );
@@ -143,15 +154,15 @@ export function BudgetsScreen() {
         {isCurrent && <TodayCard overview={overview} onOpen={setDetailId} />}
         {/* Savings: money set aside (never counted as spending) */}
         {isCurrent && (
-          <View onLayout={(e) => onSectionLayout("savings", e.nativeEvent.layout.y, true)}>
+          <Spotlight pulse={pulse("savings")} onLayout={(e) => onSectionLayout("savings", e.nativeEvent.layout.y, true)}>
             <SavingsSection />
-          </View>
+          </Spotlight>
         )}
         {/* EMIs & bills: fixed monthly payments, with reminders */}
         {isCurrent && (
-          <View onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, true)}>
+          <Spotlight pulse={pulse("emis")} onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, true)}>
             <EmiSection />
-          </View>
+          </Spotlight>
         )}
         {/* 2. Every budget */}
         <BudgetList items={overview.items} filter={filter} onFilter={setFilter} isCurrent={isCurrent} onOpen={setDetailId} onAdd={() => openBudget()} />
@@ -459,7 +470,7 @@ function BudgetList({
       {shown.length ? (
         <View className="gap-2.5">
           {shown.map((a) => (
-            <BudgetCard key={a.budget.id} a={a} onOpen={() => onOpen(a.budget.id)} />
+            <Motion key={a.budget.id}><BudgetCard a={a} onOpen={() => onOpen(a.budget.id)} /></Motion>
           ))}
         </View>
       ) : (

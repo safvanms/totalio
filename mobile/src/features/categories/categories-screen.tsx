@@ -16,6 +16,7 @@ import { useTerms } from "~/hooks/use-terms";
 import { cn, formatPercent, pluralize } from "~/lib/utils";
 import { useDialogs } from "~/stores/dialog-store";
 import { CategoryActions, openCategoryDetail } from "./category-actions";
+import { Motion } from "~/components/ui/motion";
 
 export type SortKey = "code" | "name" | "total" | "count" | "createdAt";
 export type TypeFilter = "all" | "NORMAL" | "CALCULATED";
@@ -190,7 +191,7 @@ export function CategoriesScreen() {
         ) : (
           <View className="gap-4">
             {rows.map((r) => (
-              <CategoryCard key={r.category.id} stat={r} byId={byId} all={all} dim={isFetching} />
+              <Motion key={r.category.id}><CategoryCard stat={r} byId={byId} all={all} dim={isFetching} /></Motion>
             ))}
           </View>
         )}

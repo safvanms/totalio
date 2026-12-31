@@ -14,6 +14,7 @@ import { sumMoney } from "@/lib/money";
 import { loanInputSchema } from "@/lib/validation";
 import type { LoanEntry, LoanType } from "@/lib/types";
 import { ActionSheet, FormAlert, MoneyInput, RadioTiles, cleanAmount, useOpenSession } from "./kit";
+import { Motion } from "~/components/ui/motion";
 
 /* Totals ---------------------------------------------------------------- */
 
@@ -184,8 +185,7 @@ export function LoansSection({ className }: { className?: string }) {
             const T = TYPE_TEXT[l.type];
             const overdue = !l.settled && !!l.dueDate && l.dueDate < today;
             return (
-              <Pressable
-                key={l.id}
+              <Motion key={l.id}><Pressable
                 onPress={() => setMenu(l)}
                 className={cn("flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80", l.settled && "opacity-75")}
               >
@@ -211,7 +211,7 @@ export function LoansSection({ className }: { className?: string }) {
                   {!l.settled && l.repaid > 0 ? <Text className="text-[12px] text-muted-foreground">left</Text> : null}
                 </View>
                 <Icon as={MoreHorizontal} size={18} className="-mr-1 text-muted-foreground" accessibilityLabel={`Actions for ${l.person}`} />
-              </Pressable>
+              </Pressable></Motion>
             );
           })}
         </View>

@@ -24,6 +24,7 @@ import { invoiceText, invoiceWhatsAppUrl, partyInvoice } from "@/lib/party-invoi
 import { formatMoneyFixed } from "@/lib/money";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
 import type { BusinessProfile, Party, PartyBook, PartyEntry, PartyEntryKind } from "@/lib/types";
+import { Motion } from "~/components/ui/motion";
 
 /*
  * Credit Book (Totalio Business), on the Account tab, as on the
@@ -272,8 +273,7 @@ export function MoneyBookSection({ className }: { className?: string }) {
               const b = partyBalance(p.entries);
               const w = words(p.book, b.balance);
               return (
-                <Pressable
-                  key={p.id}
+                <Motion key={p.id}><Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${p.name}, ${w.amount ? `${w.amount} ${w.words}` : w.words}`}
                   onPress={() => setOpenId(p.id)}
@@ -300,7 +300,7 @@ export function MoneyBookSection({ className }: { className?: string }) {
                       {w.words}
                     </Text>
                   </View>
-                </Pressable>
+                </Pressable></Motion>
               );
             })}
             {!list.length && <Text className="py-6 text-center text-sm text-muted-foreground">No one matches “{query}”.</Text>}
@@ -349,8 +349,7 @@ function HistoryList({
           const credit = e.kind === "CREDIT";
           const label = BOOK_WORDS[p.book].kinds[e.kind].label;
           return (
-            <Pressable
-              key={e.id}
+            <Motion key={e.id}><Pressable
               accessibilityRole="button"
               accessibilityLabel={`${p.name}, ${label}, ${money(e.amount)}, ${date(e.date)}`}
               onPress={() => onOpen(p.id)}
@@ -370,7 +369,7 @@ function HistoryList({
                 {credit ? "+" : "−"}
                 {money(e.amount)}
               </Text>
-            </Pressable>
+            </Pressable></Motion>
           );
         })}
       </View>
@@ -587,7 +586,7 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
             {entries.map((e, i) => {
               const credit = e.kind === "CREDIT";
               return (
-                <View key={e.id} className={cn("flex-row items-center gap-3 px-3.5 py-3", i > 0 && "border-t border-border")}>
+                <Motion key={e.id}><View className={cn("flex-row items-center gap-3 px-3.5 py-3", i > 0 && "border-t border-border")}>
                   <View className="min-w-0 flex-1">
                     <Text className="text-sm font-medium">{W.kinds[e.kind].label}</Text>
                     <Text numberOfLines={2} className="text-xs text-muted-foreground">
@@ -609,7 +608,7 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
                   >
                     <Icon as={Trash2} size={18} className="text-muted-foreground" />
                   </Pressable>
-                </View>
+                </View></Motion>
               );
             })}
           </View>

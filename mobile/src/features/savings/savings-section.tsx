@@ -17,6 +17,7 @@ import { monthLabel, monthOf } from "@/lib/budget";
 import { monthsUntil, oldSavingsCategory, progressLine, SAVING_LOOKS, savingProgress, savingRows, savingsSummary, type SavingDirection, type SavingProgress, savingMilestone, savingMilestoneText } from "@/lib/savings";
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
 import type { CashEntry, Category, Saving } from "@/lib/types";
+import { Motion } from "~/components/ui/motion";
 
 /*
  * Savings (every plan), as on the website (src/components/savings/savings-section.tsx):
@@ -111,7 +112,7 @@ export function SavingsSection({ className }: { className?: string }) {
           )}
           <View className="gap-2.5 p-4">
             {list.map(({ s, p }) => (
-              <SavingCard key={s.id} s={s} p={p} onOpen={() => setOpenId(s.id)} />
+              <Motion key={s.id}><SavingCard s={s} p={p} onOpen={() => setOpenId(s.id)} /></Motion>
             ))}
           </View>
         </>
@@ -265,7 +266,7 @@ function SavingSheet({ saving, cash, onClose, onEdit }: { saving: Saving | null;
             {history.map((r, i) => {
               const into = r.amount < 0;
               return (
-                <View key={r.id} className={cn("flex-row items-center gap-3 px-3 py-2.5", i > 0 && "border-t border-border")}>
+                <Motion key={r.id}><View className={cn("flex-row items-center gap-3 px-3 py-2.5", i > 0 && "border-t border-border")}>
                   <View className={cn("h-8 w-8 items-center justify-center rounded-lg", into ? "bg-success/10" : "bg-muted")}>
                     <Icon as={into ? ArrowDownLeft : ArrowUpRight} size={16} className={into ? "text-success" : "text-muted-foreground"} />
                   </View>
@@ -284,7 +285,7 @@ function SavingSheet({ saving, cash, onClose, onEdit }: { saving: Saving | null;
                   <Pressable accessibilityRole="button" accessibilityLabel="Delete this entry" hitSlop={8} onPress={() => void removeRow(r)} className="-mr-1 h-9 w-9 items-center justify-center rounded-lg active:bg-accent">
                     <Icon as={Trash2} size={16} className="text-muted-foreground" />
                   </Pressable>
-                </View>
+                </View></Motion>
               );
             })}
           </View>

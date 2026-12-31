@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Keyboard, KeyboardAvoidingView, LayoutAnimation, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { X } from "lucide-react-native";
@@ -88,18 +88,37 @@ export function Dialog({
   // Sheets close by swiping down (or tapping outside), so only pop-ups and sheets that can't be swiped away keep the X.
   const showClose = !hideClose && (popup || !dismissable);
 
-  // Swipe down on the grab bar or the title to close the sheet (as in iOS and Android's own sheets).
-  const drag = useSharedValue(0);
+  /*
+   * A sheet moves itself (the modal only appears and disappears), so the dim behind it covers the
+   * whole screen and stays put while the sheet slides: it rises on a no-bounce spring like iOS's own
+   * sheets, follows the finger when swiped down, and slides away on close. drag is how far below its
+   * resting place the sheet is; the dim holds until the sheet is 90% of the way out, then fades.
+   */
+  const drag = useSharedValue(screenH);
   const sheetH = useSharedValue(600);
+  // The modal stays up after open turns false, until the sheet has slid away.
+  const [closing, setClosing] = React.useState(false);
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setClosing(!open && !popup);
+  }
   React.useEffect(() => {
+    if (popup) return;
     if (open) {
-      drag.set(0);
+      drag.set(withSpring(0, { damping: 34, stiffness: 300, mass: 1 }));
       return;
     }
-    // Put the sheet back once the modal has slid away, ready for next time.
-    const t = setTimeout(() => drag.set(0), 400);
-    return () => clearTimeout(t);
-  }, [open, drag]);
+    const done = () => setClosing(false);
+    drag.set(
+      withTiming(Math.max(sheetH.get(), 200) + 40, { duration: 260, easing: Easing.out(Easing.cubic) }, (finished) => {
+        if (!finished) return;
+        drag.set(screenH);
+        scheduleOnRN(done);
+      }),
+    );
+  }, [open, popup, drag, sheetH, screenH]);
+  // Swipe down on the grab bar or the title to close the sheet (as in iOS and Android's own sheets).
   const swipe = React.useMemo(() => {
     const dismiss = () => onOpenChange(false);
     return Gesture.Pan()
@@ -112,23 +131,23 @@ export function Dialog({
         })
         .onEnd((e) => {
           const h = sheetH.get();
-          if (e.translationY > Math.min(140, h * 0.3) || (e.velocityY > 900 && e.translationY > 0)) {
-            drag.set(
-              withTiming(h + 40, { duration: 200 }, (done) => {
-                if (done) scheduleOnRN(dismiss);
-              }),
-            );
-          } else drag.set(withSpring(0, { damping: 26, stiffness: 320 }));
+          // Far enough, or flicked: close (the sheet slides on from where the finger let go).
+          if (e.translationY > Math.min(140, h * 0.3) || (e.velocityY > 900 && e.translationY > 0)) scheduleOnRN(dismiss);
+          else drag.set(withSpring(0, { damping: 30, stiffness: 340 }));
         });
   }, [dismissable, popup, drag, sheetH, onOpenChange]);
   const sheetMove = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }));
-  const backdropFade = useAnimatedStyle(() => ({ opacity: interpolate(drag.value, [0, sheetH.value], [1, 0], "clamp") }));
+  const backdropFade = useAnimatedStyle(() => {
+    const h = sheetH.value;
+    return { opacity: popup ? 1 : interpolate(drag.value, [0, h * 0.9, h], [1, 0.8, 0], "clamp") };
+  });
   return (
-    <Modal visible={open} transparent animationType={popup ? "fade" : "slide"} statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+    <Modal visible={open || closing} transparent animationType={popup ? "fade" : "none"} statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
       {/* A modal is its own window: gestures inside it need their own root (Android). */}
       <GestureHandlerRootView style={{ flex: 1 }}>
-      <KeyboardAvoidingView enabled={!sheetIOS} behavior={Platform.OS === "ios" ? "padding" : "height"} className={cn("flex-1", popup && "items-center justify-center px-4")}>
-        <Animated.View style={backdropFade} className={popup ? "absolute inset-0" : "flex-1"}>
+      <KeyboardAvoidingView enabled={!sheetIOS} behavior={Platform.OS === "ios" ? "padding" : "height"} className={cn("flex-1", popup ? "items-center justify-center px-4" : "justify-end")}>
+        {/* The dim covers the whole screen, behind the sheet as well, so dragging the sheet down never uncovers a bright strip. */}
+        <Animated.View style={backdropFade} className="absolute inset-0">
           <Pressable accessibilityLabel="Close" className="flex-1 bg-slate-950/50" onPress={close} />
         </Animated.View>
         <Animated.View

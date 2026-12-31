@@ -38,6 +38,7 @@ import {
   type TaxInvoice,
 } from "@/lib/tax-invoice";
 import type { BusinessProfile } from "@/lib/types";
+import { Motion } from "~/components/ui/motion";
 
 /* Tax invoices and bills (Totalio Business), the app's side of src/components/invoices/invoices-view.tsx. */
 
@@ -231,7 +232,7 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
         ) : (
           <>
           {shown.map((inv) => (
-            <View key={inv.id} className="flex-row items-center gap-2 rounded-2xl border border-border bg-card p-3">
+            <Motion key={inv.id}><View className="flex-row items-center gap-2 rounded-2xl border border-border bg-card p-3">
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Edit ${inv.number}`}
@@ -251,7 +252,7 @@ function InvoicesSection({ kind }: { kind: DocKind }) {
               <Button variant="ghost" size="icon" icon={Eye} accessibilityLabel={`Preview ${inv.number}`} onPress={() => setPreviewing(inv)} />
               <Button variant="ghost" size="icon" icon={Download} loading={share.busy === inv.id} accessibilityLabel={`Save ${inv.number} as PDF`} onPress={() => void share.run(inv)} />
               <Button variant="ghost" size="icon" icon={Trash2} textClassName="text-muted-foreground" accessibilityLabel={`Delete ${inv.number}`} onPress={() => void remove(inv)} />
-            </View>
+            </View></Motion>
           ))}
           {pages > 1 ? (
             <View className="flex-row items-center justify-between gap-2 pt-1">

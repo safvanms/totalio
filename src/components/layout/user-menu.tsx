@@ -19,6 +19,7 @@ import { useTerms } from "@/hooks/use-terms";
 import { forgetKey } from "@/lib/vault/key-store";
 import { useTap } from "./app-shell";
 import { useUserGuide } from "@/hooks/use-user-guide";
+import { focusSection } from "@/hooks/use-section-focus";
 
 export async function signOut(reason = "signedout") {
   await api("/api/auth/logout", { method: "POST" });
@@ -84,12 +85,12 @@ export function UserMenu() {
         )}
         {/* Computers only: on phones the More page lists these. */}
         <DropdownMenuItem asChild className="max-md:hidden">
-          <Link href="/budgets#emis" onClick={tap("/budgets")}>
+          <Link href="/budgets#emis" onClick={(e) => (tap("/budgets")(e), focusSection("emis"))}>
             <CalendarClock /> EMIs &amp; bills
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="max-md:hidden">
-          <Link href="/budgets#savings" onClick={tap("/budgets")}>
+          <Link href="/budgets#savings" onClick={(e) => (tap("/budgets")(e), focusSection("savings"))}>
             <Coins /> Savings
           </Link>
         </DropdownMenuItem>

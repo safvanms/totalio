@@ -10,6 +10,7 @@ import { cn } from "~/lib/utils";
 import { useDialogs } from "~/stores/dialog-store";
 import type { Category, Expense } from "@/lib/types";
 import { LoadingDots } from "./parts";
+import { Motion } from "~/components/ui/motion";
 
 /** "View details / Edit / Delete" for one row (the website's RowActions dropdown, as a sheet). */
 export function RowActionsSheet({ expense, onClose, onDelete }: { expense: Expense | null; onClose: () => void; onDelete: (e: Expense) => void }) {
@@ -133,7 +134,7 @@ export function ExpenseList({
   return (
     <View>
       {items.map((e, i) => (
-        <ExpenseRow key={e.id} expense={e} category={categoriesById.get(e.categoryId)} showCategory={showCategory} onActions={setActionsFor} first={i === 0} />
+        <Motion key={e.id}><ExpenseRow expense={e} category={categoriesById.get(e.categoryId)} showCategory={showCategory} onActions={setActionsFor} first={i === 0} /></Motion>
       ))}
       {footerTotal !== undefined && <TotalRow label={footerLabel} total={footerTotal} loading={footerLoading} />}
       <RowActionsSheet expense={actionsFor} onClose={() => setActionsFor(null)} onDelete={onDelete} />

@@ -20,6 +20,7 @@ import { LoansSection } from "./loans";
 import { SourceBalancesCard } from "./source-balances";
 import { useSourceStyle } from "./source-style";
 import { TransferDialog } from "./transfer-dialog";
+import { Motion } from "~/components/ui/motion";
 
 /**
  * A transfer is two rows (money out of one account, into another). The list shows it once, on the row
@@ -186,8 +187,7 @@ export function CashScreen() {
                       if (e.savingId) {
                         const into = e.amount < 0;
                         return (
-                          <Pressable
-                            key={e.id}
+                          <Motion key={e.id}><Pressable
                             onPress={() => setMenu(e)}
                             accessibilityHint="Opens actions"
                             className={cn("flex-row items-center gap-3 px-4 py-3 active:bg-muted/40", i > 0 && "border-t border-border", g.status === "ended" && "opacity-75")}
@@ -212,15 +212,14 @@ export function CashScreen() {
                               {money(Math.abs(e.amount))}
                             </Text>
                             <Icon as={MoreHorizontal} size={18} className="-mr-1 text-muted-foreground" accessibilityLabel={`Actions for ${e.title}`} />
-                          </Pressable>
+                          </Pressable></Motion>
                         );
                       }
                       if (e.transferId) {
                         const src = from ? sourceLabel(from) : e.amount < 0 ? sourceLabel(e) : "Another account";
                         const dst = from || e.amount > 0 ? sourceLabel(e) : "another account";
                         return (
-                          <Pressable
-                            key={e.id}
+                          <Motion key={e.id}><Pressable
                             onPress={() => setMenu(e)}
                             accessibilityHint="Opens actions"
                             className={cn("flex-row items-center gap-3 px-4 py-3 active:bg-muted/40", i > 0 && "border-t border-border", g.status === "ended" && "opacity-75")}
@@ -242,14 +241,13 @@ export function CashScreen() {
                             </View>
                             <Text className="text-sm font-semibold">{money(Math.abs(e.amount))}</Text>
                             <Icon as={MoreHorizontal} size={18} className="-mr-1 text-muted-foreground" accessibilityLabel="Actions for this transfer" />
-                          </Pressable>
+                          </Pressable></Motion>
                         );
                       }
                       const s = styleOf(e);
                       const days = daysInRange(e.startDate, e.endDate);
                       return (
-                        <Pressable
-                          key={e.id}
+                        <Motion key={e.id}><Pressable
                           onPress={() => setMenu(e)}
                           accessibilityHint="Opens actions"
                           className={cn("flex-row items-center gap-3 px-4 py-3 active:bg-muted/40", i > 0 && "border-t border-border", g.status === "ended" && "opacity-75")}
@@ -272,7 +270,7 @@ export function CashScreen() {
                           </View>
                           <Text className="text-sm font-semibold">{money(e.amount)}</Text>
                           <Icon as={MoreHorizontal} size={18} className="-mr-1 text-muted-foreground" accessibilityLabel={`Actions for ${e.title}`} />
-                        </Pressable>
+                        </Pressable></Motion>
                       );
                     })}
                   </View>

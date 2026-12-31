@@ -19,6 +19,7 @@ import { monthsUntil, oldSavingsCategory, progressLine, SAVING_LOOKS, savingProg
 import { sourceLabel, toOption, type MoneySource } from "@/lib/sources";
 import type { CashEntry, Category, Saving } from "@/lib/types";
 import { cn, pluralize } from "@/lib/utils";
+import { SECTION_RING_BASE, SECTION_RING_ON, useSectionFocus } from "@/hooks/use-section-focus";
 
 /**
  * Budgets page: money set aside. Putting money in takes it out of an account
@@ -45,12 +46,11 @@ export function SavingsSection({ className }: { className?: string }) {
   const open = (savings ?? []).find((s) => s.id === openId) ?? null;
   const hold = settings.dashboard.holdSavings;
 
-  useEffect(() => {
-    if (!isLoading && window.location.hash === "#savings") document.getElementById("savings")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [isLoading]);
+  // Opened from the menu's "Savings" link: bring this section into view and ring it for a moment.
+  const focused = useSectionFocus("savings", !isLoading);
 
   return (
-    <Card role="region" aria-label="Savings" id="savings" className={cn("min-w-0 scroll-mt-24 overflow-hidden", className)}>
+    <Card role="region" aria-label="Savings" id="savings" className={cn("min-w-0 scroll-mt-24 overflow-hidden", SECTION_RING_BASE, focused && SECTION_RING_ON, className)}>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 border-b">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">

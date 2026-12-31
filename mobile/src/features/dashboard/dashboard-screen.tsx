@@ -39,6 +39,7 @@ import { LoanSummaryCards } from "./loan-cards";
 import { EmiReminders } from "~/features/emis/emi-ui";
 import { greeting } from "@/lib/greeting";
 import { FadeIn, QuickActions, SpendingOverview } from "./overview";
+import { Motion } from "~/components/ui/motion";
 
 /* The website's src/components/dashboard/dashboard-view.tsx, laid out as on a phone. */
 
@@ -379,8 +380,7 @@ export function DashboardScreen() {
                     {recent.map((e, i) => {
                       const c = byId.get(e.categoryId);
                       return (
-                        <Pressable
-                          key={e.id}
+                        <Motion key={e.id}><Pressable
                           onPress={() => showExpense(e.id)}
                           accessibilityRole="button"
                           className={cn("flex-row items-center gap-3 rounded-lg px-1 py-2.5 active:bg-muted/50", i > 0 && "border-t border-border")}
@@ -395,7 +395,7 @@ export function DashboardScreen() {
                             </Text>
                           </View>
                           <Text className="text-sm font-semibold tabular-nums">{money(e.amount)}</Text>
-                        </Pressable>
+                        </Pressable></Motion>
                       );
                     })}
                   </View>
