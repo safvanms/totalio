@@ -11,15 +11,18 @@ export function LockOverlay() {
   const locked = useLock((s) => s.locked && s.prefs.enabled);
   const covered = useLock((s) => s.covered);
   const unlock = useLock((s) => s.unlock);
+  const failed = useLock((s) => s.failed);
   const signedIn = useAuth((s) => s.status === "signedIn" || s.status === "verify");
   const signOut = useAuth((s) => s.signOut);
   const tried = React.useRef(false);
   React.useEffect(() => {
-    if (locked && signedIn && !covered && !tried.current) {
+    // Ask by itself once per lock; after a cancel or a failure, wait for the Unlock button
+    // (otherwise closing the Face ID prompt would bring it straight back).
+    if (locked && signedIn && !covered && !failed && !tried.current) {
       tried.current = true;
       void unlock().finally(() => (tried.current = false));
     }
-  }, [locked, signedIn, covered, unlock]);
+  }, [locked, signedIn, covered, failed, unlock]);
   if (!signedIn || (!locked && !covered)) return null;
   return (
     <View className="absolute inset-0 z-50 items-center justify-center gap-6 bg-background px-8">

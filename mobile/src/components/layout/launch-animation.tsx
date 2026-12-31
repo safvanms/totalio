@@ -1,9 +1,13 @@
 import * as React from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import * as SplashScreen from "expo-splash-screen";
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
-import { Text } from "~/components/ui";
+import Animated, { Easing, FadeIn, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import { Fingerprint } from "lucide-react-native";
+import { Button, Text } from "~/components/ui";
+import { systemDarkAtLaunch } from "~/lib/theme-preference";
+import { useLock } from "~/stores/lock-store";
+import { useAuth } from "~/stores/auth-store";
 
 /** The native splash's look (app.config.ts → expo-splash-screen), so the hand-over is invisible. */
 const SPLASH_BG = { light: "#f8f9fc", dark: "#0b0d14" };
@@ -25,22 +29,41 @@ const ease = Easing.bezier(0.25, 0.1, 0.25, 1);
  * and finally the whole thing fades out with a slight zoom into the app.
  * Waits for `ready` (fonts + session) before revealing, so nothing half-loaded shows behind it.
  *
+ * App lock on: `hold` keeps it still on the splash look while Face ID / fingerprint is asked
+ * (the prompt is started by <LockOverlay> underneath), with Unlock / Sign out if that's cancelled.
+ * Only after a successful unlock does the intro play and the dashboard appear.
+ *
+ * Theme: the native splash follows the phone's light/dark, so the backdrop starts in that colour
+ * and fades into the theme chosen in Settings, rather than switching all at once.
+ *
  * Smoothness: building the app's screens is heavy work on both threads, so the intro settles within
  * INTRO_MS, only then is the app mounted behind the overlay (`onIntroDone`) while the logo holds still,
  * and the exit starts a few frames later, once those screens are on screen and the threads are free again.
  */
-export function LaunchAnimation({ ready, dark, onIntroDone, onDone }: { ready: boolean; dark: boolean; onIntroDone?: () => void; onDone: () => void }) {
+export function LaunchAnimation({ ready, dark, hold = false, onIntroDone, onDone }: { ready: boolean; dark: boolean; hold?: boolean; onIntroDone?: () => void; onDone: () => void }) {
   const [introDone, setIntroDone] = React.useState(false);
   const reduceMotion = useReducedMotion();
 
   const intro = useSharedValue(0);
   const exit = useSharedValue(0);
+  /** 0 = the native splash's colour (phone theme), 1 = the chosen theme's. */
+  const tone = useSharedValue(0);
 
-  // Start on the first frame the overlay is on screen (it looks exactly like the native splash).
+  // First frame on screen (it looks exactly like the native splash): hand over from the native one,
+  // and ease the backdrop into the chosen theme.
   React.useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const id = requestAnimationFrame(() => {
       void SplashScreen.hideAsync().catch(() => {});
+      tone.set(withTiming(1, { duration: reduceMotion ? 0 : 420, easing: ease }));
+    });
+    return () => cancelAnimationFrame(id);
+  }, [tone, reduceMotion]);
+
+  // The intro itself: as soon as nothing holds it (after unlocking, when the app lock is on).
+  React.useEffect(() => {
+    if (hold) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const id = requestAnimationFrame(() => {
       intro.set(withDelay(reduceMotion ? 0 : 120, withTiming(1, { duration: reduceMotion ? 200 : 480, easing: ease })));
       timer = setTimeout(() => setIntroDone(true), reduceMotion ? 300 : INTRO_MS);
     });
@@ -48,9 +71,7 @@ export function LaunchAnimation({ ready, dark, onIntroDone, onDone }: { ready: b
       cancelAnimationFrame(id);
       if (timer) clearTimeout(timer);
     };
-    // Runs once per launch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hold, intro, reduceMotion]);
 
   React.useEffect(() => {
     if (introDone) onIntroDone?.();
@@ -84,7 +105,10 @@ export function LaunchAnimation({ ready, dark, onIntroDone, onDone }: { ready: b
     return () => clearTimeout(t);
   }, []);
 
+  const from = systemDarkAtLaunch ? SPLASH_BG.dark : SPLASH_BG.light;
+  const to = dark ? SPLASH_BG.dark : SPLASH_BG.light;
   const overlayStyle = useAnimatedStyle(() => ({ opacity: 1 - exit.value }));
+  const bgStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(tone.value, [0, 1], [from, to]) }));
   const contentStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + exit.value * 0.12 }] }));
   const logoStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -LIFT * intro.value }] }));
   const nameStyle = useAnimatedStyle(() => ({
@@ -94,7 +118,7 @@ export function LaunchAnimation({ ready, dark, onIntroDone, onDone }: { ready: b
 
   return (
     <Animated.View pointerEvents={introDone && ready ? "none" : "auto"} style={[StyleSheet.absoluteFill, overlayStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: dark ? SPLASH_BG.dark : SPLASH_BG.light }]} />
+      <Animated.View style={[StyleSheet.absoluteFill, bgStyle]} />
       <Animated.View style={[styles.center, contentStyle]}>
         <Animated.View style={[styles.layer, logoStyle]}>
           <Image source={require("../../../assets/splash-icon.png")} style={{ width: LOGO, height: LOGO }} contentFit="contain" />
@@ -105,6 +129,26 @@ export function LaunchAnimation({ ready, dark, onIntroDone, onDone }: { ready: b
           </Text>
         </Animated.View>
       </Animated.View>
+      {hold ? <LaunchUnlock /> : null}
+    </Animated.View>
+  );
+}
+
+/** Under the logo while the app is locked at launch, once Face ID / fingerprint was cancelled or failed. */
+function LaunchUnlock() {
+  const failed = useLock((s) => s.failed);
+  const unlock = useLock((s) => s.unlock);
+  const signOut = useAuth((s) => s.signOut);
+  if (!failed) return null;
+  return (
+    <Animated.View entering={FadeIn.duration(220)} style={styles.unlock}>
+      <Text className="text-center text-sm text-muted-foreground">Totalio is locked. Unlock to see your money data.</Text>
+      <Button icon={Fingerprint} size="lg" onPress={() => void unlock()} className="w-full">
+        Unlock
+      </Button>
+      <Button variant="ghost" onPress={() => void signOut()}>
+        Sign out instead
+      </Button>
     </Animated.View>
   );
 }
@@ -112,4 +156,5 @@ export function LaunchAnimation({ ready, dark, onIntroDone, onDone }: { ready: b
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   layer: { position: "absolute" },
+  unlock: { position: "absolute", left: 32, right: 32, bottom: 72, alignItems: "center", gap: 12 },
 });

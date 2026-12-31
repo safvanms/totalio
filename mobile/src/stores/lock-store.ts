@@ -23,6 +23,8 @@ interface LockState {
   locked: boolean;
   /** App in the background/inactive (privacy cover shown) */
   covered: boolean;
+  /** The last unlock was cancelled or failed: wait for a tap on Unlock instead of asking again by itself. */
+  failed: boolean;
   setPrefs: (p: Partial<LockPrefs>) => void;
   unlock: () => Promise<boolean>;
 }
@@ -33,6 +35,7 @@ export const useLock = create<LockState>()((set, get) => {
     prefs,
     locked: prefs.enabled,
     covered: false,
+    failed: false,
     setPrefs: (p) => {
       const next = { ...get().prefs, ...p };
       kv.setJSON(PREFS_KEY, next);
@@ -40,7 +43,7 @@ export const useLock = create<LockState>()((set, get) => {
     },
     unlock: async () => {
       const r = await LocalAuthentication.authenticateAsync({ promptMessage: "Unlock Totalio", cancelLabel: "Cancel", disableDeviceFallback: false });
-      if (r.success) set({ locked: false });
+      set(r.success ? { locked: false, failed: false } : { failed: true });
       return r.success;
     },
   };
@@ -64,7 +67,8 @@ export function watchAppLock(): () => void {
     const { prefs, locked } = useLock.getState();
     if (state === "active") {
       const away = leftAt ? (Date.now() - leftAt) / 1000 : 0;
-      useLock.setState({ covered: false, locked: locked || (prefs.enabled && leftAt > 0 && away >= prefs.graceSeconds) });
+      const relock = !locked && prefs.enabled && leftAt > 0 && away >= prefs.graceSeconds;
+      useLock.setState(relock ? { covered: false, locked: true, failed: false } : { covered: false });
       leftAt = 0;
       return;
     }

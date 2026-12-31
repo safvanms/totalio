@@ -96,6 +96,9 @@ export default function RootLayout() {
   const [introDone, setIntroDone] = React.useState(false);
   const endIntro = React.useCallback(() => setIntroDone(true), []);
   const ready = fontsLoaded && status !== "loading";
+  // App lock on: unlock first (Face ID / fingerprint over the still splash), then the intro, then the app.
+  const locked = useLock((s) => s.locked && s.prefs.enabled);
+  const hold = locked && status !== "signedOut";
 
   React.useEffect(() => {
     void bootstrap();
@@ -178,7 +181,7 @@ export default function RootLayout() {
               <LockOverlay />
             </EmergencyGate>
             <Toaster />
-            {launching ? <LaunchAnimation ready={ready} dark={dark} onIntroDone={endIntro} onDone={endLaunch} /> : null}
+            {launching ? <LaunchAnimation ready={ready} dark={dark} hold={hold} onIntroDone={endIntro} onDone={endLaunch} /> : null}
           </View>
         </ThemeProvider>
       </PersistQueryClientProvider>

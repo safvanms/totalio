@@ -35,6 +35,7 @@ import { BudgetSnapshot } from "./budget-snapshot";
 import { SpendingHeatmap } from "./spending-heatmap";
 import { CashInHandCard, OverspentCard, useCashPosition } from "./cash-card";
 import { EarlierEntriesHint } from "./earlier-entries";
+import { WavingHand } from "~/components/shared/wave";
 import { LoanSummaryCards } from "./loan-cards";
 import { EmiReminders } from "~/features/emis/emi-ui";
 import { greeting } from "@/lib/greeting";
@@ -132,9 +133,10 @@ export function DashboardScreen() {
   const header = (
     <PageHeader
       title={
-        <Text accessibilityRole="header" className="text-2xl font-semibold tracking-tight">
-          {greeting(user.name)} 👋
-        </Text>
+        <View accessibilityRole="header" accessible accessibilityLabel={greeting(user.name)} className="flex-row flex-wrap items-center gap-x-2">
+          <Text className="text-2xl font-semibold tracking-tight">{greeting(user.name)}</Text>
+          <WavingHand size={22} />
+        </View>
       }
       description={`Here's where your money stands · ${rangeLabel}`}
     >
