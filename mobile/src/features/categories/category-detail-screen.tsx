@@ -119,7 +119,9 @@ export function CategoryDetailScreen() {
           </View>
           <ActionMenu
             label={`Actions for ${category.name}`}
-            title={<CategoryLabel category={category} />}
+            title={category.name}
+            subtitle={category.code}
+            leading={<CategoryIcon icon={category.icon} color={category.color} />}
             actions={[
               { icon: Pencil, label: `Edit ${t.category}`, onPress: () => openCategory({ category }) },
               {

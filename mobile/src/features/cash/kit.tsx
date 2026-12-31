@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Pressable, TextInput, View, type TextInputProps } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { Dialog, Icon, Input, Text } from "~/components/ui";
+import { Icon, Input, Text } from "~/components/ui";
 import { cn } from "~/lib/utils";
 
 /* Small pieces shared by the Account and Budgets screens (the website's MoneyInput, pill chips, row menus). */
@@ -92,35 +92,8 @@ export function RadioTiles<T extends string>({ value, onChange, options, label }
   );
 }
 
-export interface SheetAction {
-  label: string;
-  icon: LucideIcon;
-  onPress: () => void;
-  destructive?: boolean;
-}
-
-/** The website's "⋯" dropdown menu, as a bottom sheet of actions. */
-export function ActionSheet({ open, onOpenChange, title, actions }: { open: boolean; onOpenChange: (o: boolean) => void; title?: string; actions: SheetAction[] }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={title} size="sm" bodyClassName="gap-1 pb-2">
-      {actions.map((a) => (
-        <Pressable
-          key={a.label}
-          accessibilityRole="menuitem"
-          onPress={() => {
-            onOpenChange(false);
-            // Let the sheet close before the next one (or an alert) opens.
-            setTimeout(a.onPress, 320);
-          }}
-          className="h-12 flex-row items-center gap-3 rounded-lg px-2 active:bg-accent"
-        >
-          <Icon as={a.icon} size={18} className={a.destructive ? "text-destructive" : "text-muted-foreground"} />
-          <Text className={cn("text-[15px]", a.destructive && "text-destructive")}>{a.label}</Text>
-        </Pressable>
-      ))}
-    </Dialog>
-  );
-}
+/** The phone's "⋯" menu as a bottom sheet (shared with ledgers and budgets). */
+export { ActionSheet, SheetGlyph, type MenuAction as SheetAction } from "~/components/shared/action-menu";
 
 /** Root error box under a form (the website's role="alert" paragraph). */
 export function FormAlert({ message }: { message?: string | null }) {

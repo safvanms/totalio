@@ -1,8 +1,9 @@
 import * as React from "react";
 import { Pressable, View } from "react-native";
-import { CloudOff, Eye, MoreHorizontal, Pencil, Trash2, type LucideIcon } from "lucide-react-native";
-import { Checkbox, Dialog, Icon, Text } from "~/components/ui";
+import { CloudOff, Eye, MoreHorizontal, Pencil, ReceiptText, Trash2 } from "lucide-react-native";
+import { Checkbox, Icon, Text } from "~/components/ui";
 import { CategoryIcon } from "~/components/shared/common";
+import { ActionSheet, SheetGlyph } from "~/components/shared/action-menu";
 import { useFormat } from "~/hooks/use-settings";
 import { isLocalId } from "~/lib/outbox";
 import { cn } from "~/lib/utils";
@@ -13,30 +14,28 @@ import { LoadingDots } from "./parts";
 /** "View details / Edit / Delete" for one row (the website's RowActions dropdown, as a sheet). */
 export function RowActionsSheet({ expense, onClose, onDelete }: { expense: Expense | null; onClose: () => void; onDelete: (e: Expense) => void }) {
   const { openExpense, showExpense } = useDialogs();
-  const item = (icon: LucideIcon, label: string, run: () => void, destructive = false) => (
-    <Pressable
-      accessibilityRole="menuitem"
-      onPress={() => {
-        onClose();
-        run();
-      }}
-      className="h-12 flex-row items-center gap-3 rounded-lg px-2 active:bg-accent"
-    >
-      <Icon as={icon} size={18} className={destructive ? "text-destructive" : "text-muted-foreground"} />
-      <Text className={cn("text-[15px]", destructive && "text-destructive")}>{label}</Text>
-    </Pressable>
-  );
+  const { money } = useFormat();
+  // Keep the last row's title while the sheet slides away.
+  const [last, setLast] = React.useState(expense);
+  if (expense && expense !== last) setLast(expense);
+  const e = expense ?? last;
   return (
-    <Dialog open={!!expense} onOpenChange={(o) => !o && onClose()} size="sm" title={expense?.particular} bodyClassName="gap-0 pb-6">
-      {expense && (
-        <>
-          {item(Eye, "View details", () => showExpense(expense.id))}
-          {item(Pencil, "Edit", () => openExpense({ expense }))}
-          <View className="my-1 h-px bg-border" />
-          {item(Trash2, "Delete", () => onDelete(expense), true)}
-        </>
-      )}
-    </Dialog>
+    <ActionSheet
+      open={!!expense}
+      onOpenChange={(o) => !o && onClose()}
+      title={e?.particular}
+      subtitle={e ? money(e.amount) : undefined}
+      leading={<SheetGlyph icon={ReceiptText} />}
+      actions={
+        e
+          ? [
+              { icon: Eye, label: "View details", onPress: () => showExpense(e.id) },
+              { icon: Pencil, label: "Edit expense", onPress: () => openExpense({ expense: e }) },
+              { icon: Trash2, label: "Delete expense", destructive: true, onPress: () => onDelete(e) },
+            ]
+          : []
+      }
+    />
   );
 }
 

@@ -94,14 +94,9 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
             </View>
             <ActionMenu
               label={`Actions for the ${s.name} budget`}
-              title={
-                <View className="flex-row items-center gap-2.5">
-                  <BudgetIconTile a={s} size={36} radius={10} iconSize={18} />
-                  <Text numberOfLines={1} className="shrink text-base font-semibold">
-                    {s.name}
-                  </Text>
-                </View>
-              }
+              title={`${s.name} budget`}
+              subtitle={`${money(s.budget.amount)} / month`}
+              leading={<BudgetIconTile a={s} size={40} radius={12} iconSize={20} />}
               actions={[
                 { icon: Pencil, label: "Edit budget", onPress: () => onEdit(s) },
                 { icon: Trash2, label: "Delete budget", destructive: true, onPress: () => onDelete(s) },

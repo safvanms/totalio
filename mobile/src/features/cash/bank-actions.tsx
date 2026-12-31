@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Pressable, View } from "react-native";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react-native";
+import { Banknote, Landmark, MoreHorizontal, Pencil, Trash2 } from "lucide-react-native";
 import { Button, Dialog, Field, Icon, Input, Text, confirm, toast } from "~/components/ui";
 import { useChangeBank } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
@@ -8,7 +8,7 @@ import { errorMessage } from "~/lib/api";
 import { sourceKey, sourceLabel } from "@/lib/sources";
 import { bankChangeSchema } from "@/lib/validation";
 import type { SourceBalance } from "@/lib/cash";
-import { ActionSheet } from "./kit";
+import { ActionSheet, SheetGlyph } from "./kit";
 
 /**
  * The "⋯" on a bank's tile (the website's BankActions): rename it (fixes a
@@ -48,6 +48,8 @@ export function BankActions({ bank, others, light }: { bank: SourceBalance; othe
         open={menu}
         onOpenChange={setMenu}
         title={label}
+        subtitle={bank.bankName ? "Bank account" : undefined}
+        leading={<SheetGlyph icon={bank.bankName ? Landmark : Banknote} />}
         actions={[
           { label: "Rename", icon: Pencil, onPress: () => setRenaming(true) },
           { label: "Delete", icon: Trash2, destructive: true, onPress: remove },

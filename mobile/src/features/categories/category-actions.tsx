@@ -2,7 +2,7 @@ import { Alert } from "react-native";
 import { router } from "expo-router";
 import { Eye, Pencil, Plus, Sigma, Trash2 } from "lucide-react-native";
 import { confirm } from "~/components/ui/confirm";
-import { CategoryLabel } from "~/components/shared/common";
+import { CategoryIcon } from "~/components/shared/common";
 import { ActionMenu } from "~/components/shared/action-menu";
 import { useDeleteCategory } from "~/hooks/use-data";
 import { useTerms } from "~/hooks/use-terms";
@@ -63,14 +63,16 @@ export function CategoryActions({ category, all }: { category: Category; all: Ca
   return (
     <ActionMenu
       label={`Actions for ${category.name}`}
-      title={<CategoryLabel category={category} showCode />}
+      title={category.name}
+      subtitle={category.code}
+      leading={<CategoryIcon icon={category.icon} color={category.color} />}
       actions={[
         { icon: Eye, label: "View details", onPress: () => openCategoryDetail(category.id) },
         { icon: Pencil, label: `Edit ${t.category}`, onPress: () => openCategory({ category }) },
         category.type === "NORMAL"
           ? { icon: Plus, label: "Add expenses", onPress: () => openQuickAdd(category.id) }
           : { icon: Sigma, label: "Edit formula", onPress: () => openFormulaBuilder(category.id) },
-        { icon: Trash2, label: "Delete", destructive: true, separated: true, disabled: remove.pending, onPress: () => void remove.run(category, all) },
+        { icon: Trash2, label: "Delete", destructive: true, disabled: remove.pending, onPress: () => void remove.run(category, all) },
       ]}
     />
   );
