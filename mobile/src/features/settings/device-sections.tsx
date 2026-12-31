@@ -11,6 +11,8 @@ import { rescheduleEmiReminders } from "~/features/emis/emi-notifications";
 import { rescheduleMoneyReminders } from "~/features/reminders/money-reminders";
 import { useIsBusiness } from "~/hooks/use-terms";
 import { biometricSupport, useLock } from "~/stores/lock-store";
+import { getWidgetPrefs, setWidgetPrefs } from "~/widgets";
+import { widgetPrefsChanged } from "~/widgets/use-widget-sync";
 
 /* Phone-only settings (the website has no equivalent): notifications and the app lock. */
 
@@ -211,6 +213,23 @@ const GRACE = [
   { value: "3600", label: "After 1 hour" },
 ];
 
+/** Home-screen widgets show amounts by default; anyone can see the home screen, so they can be hidden. */
+function WidgetPrivacyRow() {
+  const [hidden, setHidden] = React.useState(() => getWidgetPrefs().hideAmounts);
+  return (
+    <ToggleRow
+      label="Hide amounts in widgets"
+      description="Home-screen widgets show •••• instead of your balance, savings and budget"
+      checked={hidden}
+      onChange={(v) => {
+        setHidden(v);
+        setWidgetPrefs({ hideAmounts: v });
+        widgetPrefsChanged();
+      }}
+    />
+  );
+}
+
 export function SecuritySection() {
   const prefs = useLock((s) => s.prefs);
   const setPrefs = useLock((s) => s.setPrefs);
@@ -265,6 +284,8 @@ export function SecuritySection() {
           checked={prefs.privacyScreen}
           onChange={(v) => setPrefs({ privacyScreen: v })}
         />
+        <Separator />
+        <WidgetPrivacyRow />
       </CardContent>
     </Card>
   );

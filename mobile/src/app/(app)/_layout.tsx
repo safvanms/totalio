@@ -18,6 +18,7 @@ import { VaultUnlockScreen } from "~/features/vault/unlock-screen";
 import { startVaultSession } from "~/lib/vault";
 import { useVaultStore } from "@/stores/vault-store";
 import { AppErrorBoundary } from "~/components/layout/crash-guard";
+import { WidgetSync } from "~/widgets/use-widget-sync";
 
 // A screen that throws while drawing: a "try again" screen inside the app (header, sign-in and data kept).
 export { AppErrorBoundary as ErrorBoundary };
@@ -101,6 +102,8 @@ export default function AppLayout() {
 
   return (
     <>
+      {/* Home-screen widgets: never while an admin is looking inside someone's account */}
+      {user && !user.viaAdmin ? <WidgetSync /> : null}
       <Stack screenOptions={{ header: ({ options }) => <AppHeader back title={options.title} /> }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="budgets" options={{ title: "Budgets" }} />

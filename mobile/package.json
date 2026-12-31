@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/geist": "^0.4.2",
+    "@expo/ui": "~58.2.1",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-community/netinfo": "12.0.1",
     "@react-native-google-signin/google-signin": "^17.0.0",
@@ -49,6 +50,7 @@
     "expo-text-extractor": "^2.0.0",
     "expo-updates": "~58.0.23",
     "expo-web-browser": "~58.1.0",
+    "expo-widgets": "~58.0.35",
     "lucide-react-native": "^1.91.0",
     "nativewind": "^4.2.7",
     "react": "19.3.0",

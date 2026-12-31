@@ -40,6 +40,7 @@ import { LaunchAnimation } from "~/components/layout/launch-animation";
 import { EmergencyGate } from "~/components/layout/emergency-screen";
 import { WelcomeLoader } from "~/components/layout/welcome-loader";
 import { endVaultSession } from "~/lib/vault";
+import { clearWidgets } from "~/widgets";
 import { AppErrorBoundary, installCrashGuard } from "~/components/layout/crash-guard";
 
 // A screen that throws while drawing shows a "try again" screen instead of closing the app.
@@ -70,6 +71,7 @@ onSessionReset(async () => {
   queryClient.clear();
   persister.removeClient();
   resetOutbox();
+  clearWidgets(); // the previous account's numbers leave the home screen
   useVaultStore.setState({ userId: null, mode: "off", meta: null, pending: 0, downgrade: false, key: null, restoring: false });
 });
 

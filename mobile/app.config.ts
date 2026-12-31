@@ -97,6 +97,37 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-speech-recognition", { microphonePermission: "Totalio listens when you add expenses by voice.", speechRecognitionPermission: "Totalio turns what you say into expense entries.", androidSpeechServicePackages: ["com.google.android.googlequicksearchbox"] }],
     ...(process.env.GOOGLE_IOS_URL_SCHEME ? [["@react-native-google-signin/google-signin", { iosUrlScheme: process.env.GOOGLE_IOS_URL_SCHEME }] as [string, object]] : []),
     "expo-updates",
+    // Home-screen widgets (src/widgets): names match createWidget in src/widgets/index.ts.
+    // iOS: a widget extension (${BUNDLE_ID}.ExpoWidgetsTarget) sharing the App Group group.${BUNDLE_ID}.
+    [
+      "expo-widgets",
+      {
+        enableAndroid: true,
+        widgets: [
+          {
+            name: "TotalioBalance",
+            displayName: "Total balance",
+            description: "Money in hand for this period.",
+            ios: { supportedFamilies: ["systemSmall", "systemMedium"] },
+            android: { minWidth: 110, minHeight: 110, targetCellWidth: 2, targetCellHeight: 2, resizeMode: "both" },
+          },
+          {
+            name: "TotalioSavings",
+            displayName: "Total savings",
+            description: "Everything in your Savings, and this month's goal.",
+            ios: { supportedFamilies: ["systemSmall", "systemMedium"] },
+            android: { minWidth: 110, minHeight: 110, targetCellWidth: 2, targetCellHeight: 2, resizeMode: "both" },
+          },
+          {
+            name: "TotalioBudget",
+            displayName: "Budget",
+            description: "What's left of this month's budget.",
+            ios: { supportedFamilies: ["systemSmall", "systemMedium"] },
+            android: { minWidth: 110, minHeight: 110, targetCellWidth: 2, targetCellHeight: 2, resizeMode: "both" },
+          },
+        ],
+      },
+    ],
   ],
   experiments: { typedRoutes: false },
   runtimeVersion: { policy: "appVersion" },
