@@ -3,7 +3,7 @@ import * as React from "react";
 import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
 import { queryClient } from "~/lib/query-client";
-import { EMI_CHANNEL, ensureChannels, getNotificationPrefs, permissionGranted } from "~/lib/notifications";
+import { EMI_CHANNEL, TONE, ensureChannels, getNotificationPrefs, permissionGranted } from "~/lib/notifications";
 import { useEmis, useSettingsQuery } from "~/hooks/use-data";
 import { formatMoney } from "@/lib/money";
 import type { Emi, Settings } from "@/lib/types";
@@ -58,7 +58,7 @@ async function run(given?: Emi[]) {
   for (const p of plan) {
     await Notifications.scheduleNotificationAsync({
       identifier: p.id,
-      content: { title: p.title, body: p.body, data: { url: p.url, emiId: p.emiId, month: p.month } },
+      content: { title: p.title, body: p.body, data: { url: p.url, emiId: p.emiId, month: p.month }, sound: TONE },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: EMI_CHANNEL },
     }).catch(() => {});
   }

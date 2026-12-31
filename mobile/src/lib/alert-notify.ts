@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "~/lib/api";
-import { getNotificationPrefs, permissionGranted } from "~/lib/notifications";
+import { TONE, channel, getNotificationPrefs, permissionGranted } from "~/lib/notifications";
 import { budgetAlerts, savedIn, savingAlert, type Alert } from "@/lib/alerts";
 import { formatDateKey, retentionCutoffKey } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -33,9 +33,9 @@ async function deliver(alerts: Alert[]) {
   if (mine.length && (await permissionGranted(false))) {
     for (const a of mine) {
       await Notifications.scheduleNotificationAsync({
-        content: { title: a.title, body: a.body, data: { url: a.url, kind: a.kind }, sound: "default" },
-        // Now; on Android in the alert's own channel ("budget" / "savings").
-        trigger: Platform.OS === "android" ? { channelId: a.kind } : null,
+        content: { title: a.title, body: a.body, data: { url: a.url, kind: a.kind }, sound: TONE },
+        // Now; on Android in the alert's own channel (budget / savings).
+        trigger: Platform.OS === "android" ? { channelId: channel(a.kind) } : null,
       });
     }
   }

@@ -14,10 +14,10 @@ import { kv, KEYS } from "./storage";
  *    summaries, Savings milestones and announcements from the Totalio team.
  *    The device token is registered with POST /api/devices after sign-in and
  *    removed on sign-out; the server only sends the kinds switched on here.
- *  - a local daily reminder to log expenses (scheduled on the phone, works offline);
+ *  - a local daily reminder to log expenses (scheduled on the phone, works offline), on at 9 pm unless turned off;
  *  - local EMI & bill reminders before each due date (features/emis/emi-notifications.ts);
  *  - local Savings, loan and Credit Book reminders (features/reminders/money-reminders.ts).
- * Tapping a notification opens data.url (e.g. "/budgets").
+ * Every one plays Totalio's own tone (TONE). Tapping a notification opens data.url (e.g. "/budgets").
  */
 
 /** Kinds the server sends (see src/lib/server/push.ts). "savings" also covers the Savings reminders planned on the phone. */
@@ -37,18 +37,29 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   summary: true,
   savings: true,
   news: true,
-  daily: null,
+  daily: { hour: 21, minute: 0 },
   emi: true,
   loans: true,
 };
 
+/**
+ * Totalio's tone, played by every notification (assets/sounds, bundled by app.config.ts).
+ * iOS reads it from the app bundle per notification; Android from the channel.
+ */
+export const TONE = "daily_reminder.wav";
+/**
+ * The Android channel of a kind. A channel's sound can't change once it's made, so the
+ * channels with the tone are new ones ("<kind>-tone"); the server sends to these once the
+ * app says it has them (tone: true when registering).
+ */
+export const channel = (kind: string) => `${kind}-tone`;
 /** Android channel for the EMI & bill reminders. */
-export const EMI_CHANNEL = "emis";
-/** Android channel for the loan and Credit Book reminders (Savings reminders use "savings"). */
-export const LOANS_CHANNEL = "loans";
-/** The daily reminder's own tone (iOS reads it from the app bundle, Android from its channel). */
-const DAILY_SOUND = "daily_reminder.wav";
+export const EMI_CHANNEL = channel("emis");
+/** Android channel for the loan and Credit Book reminders (Savings reminders use channel("savings")). */
+export const LOANS_CHANNEL = channel("loans");
 const DAILY_CHANNEL = "daily-reminder";
+/** The channels from before the tone. */
+const OLD_CHANNELS = ["budget", "plan", "account", "summary", "savings", "news", "emis", "loans", "reminders"];
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
@@ -57,19 +68,20 @@ Notifications.setNotificationHandler({
 /** Android channels (one per kind, so people can tune them in system settings). */
 export async function ensureChannels() {
   if (Platform.OS !== "android") return;
+  const { HIGH, DEFAULT } = Notifications.AndroidImportance;
+  const make = (id: string, name: string, importance: Notifications.AndroidImportance, lightColor?: string) =>
+    Notifications.setNotificationChannelAsync(id, { name, importance, sound: TONE, ...(lightColor ? { lightColor } : {}) });
   await Promise.all([
-    Notifications.setNotificationChannelAsync("budget", { name: "Budget alerts", importance: Notifications.AndroidImportance.HIGH, lightColor: "#4F46E5" }),
-    Notifications.setNotificationChannelAsync("plan", { name: "Plan & payments", importance: Notifications.AndroidImportance.DEFAULT }),
-    Notifications.setNotificationChannelAsync("account", { name: "Account", importance: Notifications.AndroidImportance.DEFAULT }),
-    // Its own tone (assets/sounds, bundled by app.config.ts); every other notification keeps the system sound.
-    // A channel's sound can't change once made, so this replaces the old "reminders" channel.
-    Notifications.deleteNotificationChannelAsync("reminders"),
-    Notifications.setNotificationChannelAsync(DAILY_CHANNEL, { name: "Daily reminder", importance: Notifications.AndroidImportance.DEFAULT, sound: DAILY_SOUND }),
-    Notifications.setNotificationChannelAsync(EMI_CHANNEL, { name: "EMI & bill reminders", importance: Notifications.AndroidImportance.HIGH, lightColor: "#F59E0B" }),
-    Notifications.setNotificationChannelAsync("summary", { name: "Weekly & monthly summary", importance: Notifications.AndroidImportance.DEFAULT }),
-    Notifications.setNotificationChannelAsync("savings", { name: "Savings goals", importance: Notifications.AndroidImportance.DEFAULT, lightColor: "#16A34A" }),
-    Notifications.setNotificationChannelAsync(LOANS_CHANNEL, { name: "Loans & Credit Book", importance: Notifications.AndroidImportance.HIGH, lightColor: "#4F46E5" }),
-    Notifications.setNotificationChannelAsync("news", { name: "Announcements", importance: Notifications.AndroidImportance.DEFAULT }),
+    ...OLD_CHANNELS.map((id) => Notifications.deleteNotificationChannelAsync(id).catch(() => {})),
+    make(channel("budget"), "Budget alerts", HIGH, "#4F46E5"),
+    make(channel("plan"), "Plan & payments", DEFAULT),
+    make(channel("account"), "Account", DEFAULT),
+    make(DAILY_CHANNEL, "Daily reminder", DEFAULT),
+    make(EMI_CHANNEL, "EMI & bill reminders", HIGH, "#F59E0B"),
+    make(channel("summary"), "Weekly & monthly summary", DEFAULT),
+    make(channel("savings"), "Savings goals", DEFAULT, "#16A34A"),
+    make(LOANS_CHANNEL, "Loans & Credit Book", HIGH, "#4F46E5"),
+    make(channel("news"), "Announcements", DEFAULT),
   ]);
 }
 
@@ -91,7 +103,7 @@ export async function registerForPush(ask = false): Promise<boolean> {
     if (!(await permissionGranted(ask))) return false;
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
     const { daily: _daily, emi: _emi, loans: _loans, ...prefs } = getNotificationPrefs();
-    await api("/api/devices", { method: "POST", json: { token, platform: Platform.OS === "ios" ? "ios" : "android", appVersion: APP_VERSION, prefs } });
+    await api("/api/devices", { method: "POST", json: { token, platform: Platform.OS === "ios" ? "ios" : "android", appVersion: APP_VERSION, prefs, tone: true } });
     kv.set(KEYS.pushToken, token);
     return true;
   } catch {
@@ -120,7 +132,7 @@ export async function scheduleDailyReminder(at: NotificationPrefs["daily"]) {
   await ensureChannels();
   await Notifications.scheduleNotificationAsync({
     identifier: DAILY_ID,
-    content: { title: "Log today's spending", body: "Add what you spent today so your totals stay right.", data: { url: "/expenses?add=1" }, sound: DAILY_SOUND },
+    content: { title: "Log today's spending", body: "Add what you spent today so your totals stay right.", data: { url: "/expenses?add=1" }, sound: TONE },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: at.hour, minute: at.minute, channelId: DAILY_CHANNEL },
   });
 }

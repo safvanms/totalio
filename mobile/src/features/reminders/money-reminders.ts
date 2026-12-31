@@ -5,7 +5,7 @@ import { useVaultStore } from "@/stores/vault-store";
 import { formatMoney } from "@/lib/money";
 import type { CashEntry, LoanEntry, Party, Saving, Settings } from "@/lib/types";
 import { queryClient } from "~/lib/query-client";
-import { LOANS_CHANNEL, ensureChannels, getNotificationPrefs, permissionGranted } from "~/lib/notifications";
+import { LOANS_CHANNEL, TONE, channel, ensureChannels, getNotificationPrefs, permissionGranted } from "~/lib/notifications";
 import { useCash, useLoans, useParties, useSavings, useSettingsQuery } from "~/hooks/use-data";
 import { useIsBusiness } from "~/hooks/use-terms";
 import { BOOK_PREFIX, LOAN_PREFIX, SAVING_PREFIX, planBookReminders, planLoanReminders, planSavingReminders, type MoneyReminder } from "./money-reminder-plan";
@@ -75,8 +75,8 @@ async function run() {
   for (const p of todo) {
     await Notifications.scheduleNotificationAsync({
       identifier: p.id,
-      content: { title: p.title, body: p.body, data: { url: p.url, kind: p.group } },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: p.group === "savings" ? "savings" : LOANS_CHANNEL },
+      content: { title: p.title, body: p.body, data: { url: p.url, kind: p.group }, sound: TONE },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: p.group === "savings" ? channel("savings") : LOANS_CHANNEL },
     }).catch(() => {});
   }
 }

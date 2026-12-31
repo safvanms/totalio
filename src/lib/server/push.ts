@@ -20,6 +20,13 @@ import type { SessionUser } from "./auth";
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const TOKEN_RE = /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/;
 const MAX_DEVICES_PER_USER = 10;
+/**
+ * Every Totalio notification plays the app's own tone (mobile/assets/sounds, bundled by app.config.ts).
+ * iOS takes the file name per message. Android takes the sound from the channel, and a channel's sound
+ * can't change once made, so newer apps make "<kind>-tone" channels and say so when they register.
+ * Older builds only have "<kind>", and a push to a channel the phone doesn't have is dropped.
+ */
+const TONE = "daily_reminder.wav";
 
 /**
  * Kinds of notification; each can be switched off per device in the app's settings
@@ -50,6 +57,8 @@ const registerSchema = z.object({
   platform: z.enum(["ios", "android"]),
   appVersion: z.string().max(40).optional(),
   prefs: prefsSchema.optional(),
+  /** The app has made the "<kind>-tone" Android channels (see TONE above). */
+  tone: z.boolean().optional(),
 });
 
 const readPrefs = (raw: string): PushPrefs => {
@@ -69,8 +78,8 @@ export async function registerDevice(user: SessionUser, input: unknown) {
   const row = await prisma.pushDevice.upsert({
     where: { token: d.token },
     // A phone that signs into another account stops getting the previous account's notifications.
-    update: { userId: user.id, platform: d.platform, appVersion: d.appVersion ?? null, prefs, lastSeenAt: new Date() },
-    create: { userId: user.id, token: d.token, platform: d.platform, appVersion: d.appVersion ?? null, prefs },
+    update: { userId: user.id, platform: d.platform, appVersion: d.appVersion ?? null, prefs, tone: d.tone ?? false, lastSeenAt: new Date() },
+    create: { userId: user.id, token: d.token, platform: d.platform, appVersion: d.appVersion ?? null, prefs, tone: d.tone ?? false },
   });
   // Keep the newest few devices per person.
   const old = await prisma.pushDevice.findMany({ where: { userId: user.id }, orderBy: { lastSeenAt: "desc" }, skip: MAX_DEVICES_PER_USER, select: { id: true } });
@@ -106,16 +115,16 @@ export async function sendPushMany(items: { userId: string; msg: PushMessage }[]
     if (!items.length) return 0;
     const byUser = new Map<string, PushMessage[]>();
     for (const it of items) byUser.set(it.userId, [...(byUser.get(it.userId) ?? []), it.msg]);
-    const rows: { token: string; userId: string; prefs: string }[] = [];
+    const rows: { token: string; userId: string; prefs: string; tone: boolean }[] = [];
     const ids = [...byUser.keys()];
     for (let i = 0; i < ids.length; i += 1000) {
-      rows.push(...(await prisma.pushDevice.findMany({ where: { userId: { in: ids.slice(i, i + 1000) } }, select: { token: true, userId: true, prefs: true } })));
+      rows.push(...(await prisma.pushDevice.findMany({ where: { userId: { in: ids.slice(i, i + 1000) } }, select: { token: true, userId: true, prefs: true, tone: true } })));
     }
-    const out: { token: string; msg: PushMessage }[] = [];
+    const out: { token: string; tone: boolean; msg: PushMessage }[] = [];
     for (const d of rows) {
       if (d.token === opts.except) continue;
       const prefs = readPrefs(d.prefs);
-      for (const msg of byUser.get(d.userId) ?? []) if (prefs[msg.kind]) out.push({ token: d.token, msg });
+      for (const msg of byUser.get(d.userId) ?? []) if (prefs[msg.kind]) out.push({ token: d.token, tone: d.tone, msg });
     }
     if (!out.length) return 0;
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
@@ -128,13 +137,13 @@ export async function sendPushMany(items: { userId: string; msg: PushMessage }[]
         method: "POST",
         headers,
         body: JSON.stringify(
-          batch.map(({ token, msg }) => ({
+          batch.map(({ token, tone, msg }) => ({
             to: token,
             title: msg.title,
             body: msg.body,
             data: { ...msg.data, kind: msg.kind },
-            sound: "default",
-            channelId: msg.kind, // Android notification channel (created by the app)
+            sound: TONE, // iOS
+            channelId: tone ? `${msg.kind}-tone` : msg.kind, // Android notification channel (made by the app)
             priority: "high",
           })),
         ),

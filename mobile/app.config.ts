@@ -86,7 +86,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-font",
     ["expo-secure-store", { configureAndroidBackup: true, faceIDPermission: "Totalio uses Face ID to keep your money data locked." }],
     ["expo-local-authentication", { faceIDPermission: "Totalio uses Face ID to keep your money data locked." }],
-    ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#4F46E5", defaultChannel: "account", sounds: ["./assets/sounds/daily_reminder.wav"] }],
+    ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#4F46E5", defaultChannel: "account-tone", sounds: ["./assets/sounds/daily_reminder.wav"] }],
     "expo-background-task",
     ["expo-image-picker", { cameraPermission: "Totalio uses the camera to photograph bills so it can fill in the expense for you.", photosPermission: "Totalio reads photos of bills you choose, to fill in the expense for you.", microphonePermission: false }],
     "expo-apple-authentication",

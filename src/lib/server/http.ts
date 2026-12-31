@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 
@@ -41,9 +41,26 @@ function assertSameOrigin(req: Request) {
   if (!host || originHost !== host) throw new HttpError(403, "Cross-site request blocked.");
 }
 
+let lastDueCheck = 0;
+/**
+ * The admin's scheduled app notifications go out after API requests: at most once a
+ * minute per server instance, after the response (Vercel's free cron runs only daily).
+ */
+function sendDuePushesSoon() {
+  const now = Date.now();
+  if (now - lastDueCheck < 60_000 || process.env.NODE_ENV === "test") return;
+  lastDueCheck = now;
+  try {
+    after(async () => (await import("./push-broadcast")).runDuePushes());
+  } catch {
+    /* outside a request */
+  }
+}
+
 /** Wraps a route handler with uniform error -> JSON translation. */
 export function route<C = unknown>(fn: Handler<C>): Handler<C> {
   return async (req, ctx) => {
+    sendDuePushesSoon();
     try {
       assertSameOrigin(req);
       // Emergency mode (admin › Site) closes the API; loaded only here so http.ts stays light.

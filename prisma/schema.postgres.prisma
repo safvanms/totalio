@@ -557,11 +557,33 @@ model PushDevice {
   /// JSON { budget, plan, account }: which kinds of notification this device wants (all on by default)
   prefs      String   @default("{}")
   appVersion String?
+  /// The app made the "<kind>-tone" Android channels (Totalio's own sound); older builds only have "<kind>"
+  tone       Boolean  @default(false)
   createdAt  DateTime @default(now())
   /// Last time the app checked in from this device
   lastSeenAt DateTime @default(now())
 
   @@index([userId])
+}
+
+/// An admin announcement for the phone apps, sent at sendAt (admin › Messages › App notification).
+/// status: pending → sending → sent | failed; cancelled when the admin cancels it before sendAt.
+model ScheduledPush {
+  id        String    @id @default(cuid())
+  audience  String
+  title     String
+  message   String
+  url       String
+  sendAt    DateTime
+  status    String    @default("pending")
+  people    Int?
+  sent      Int?
+  error     String?
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status, sendAt])
 }
 
 /// A monthly spending limit for one category, or for all spending (categoryId null).
