@@ -242,7 +242,8 @@ export function MoreScreen() {
       <View className="mt-10 items-center gap-2 pb-4">
         <BrandLogo size={56} />
         <BrandWordmark className="text-xl" />
-        <Text className="text-center text-xs text-muted-foreground">Personal and business expense tracker and money manager, Privacy by design.</Text>
+        <Text className="text-center text-xs text-muted-foreground">Personal and business expense tracker and money manager.</Text>
+        <Text className="-mt-1 text-center text-xs font-medium text-foreground/80">{t.business ? "Privacy by Design" : "Your Money Only Yours"}</Text>
         <View className="flex-row items-center gap-1">
           <Text className="text-xs text-muted-foreground">Developed with full of love</Text>
           <Icon as={Heart} size={14} className="text-rose-500" fill="#f43f5e" />

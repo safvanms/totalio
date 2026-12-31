@@ -217,7 +217,8 @@ export function MoreView() {
       <footer className="mt-10 flex flex-col items-center gap-2 pb-4 text-center">
         <BrandLogo className="h-14 w-14 rounded-2xl opacity-90" />
         <BrandWordmark className="text-xl" />
-        <p className="text-xs text-muted-foreground">Personal and business expense tracker and money manager, Privacy by design.</p>
+        <p className="text-xs text-muted-foreground">Personal and business expense tracker and money manager.</p>
+        <p className="-mt-1 text-xs font-medium text-foreground/80">{t.business ? "Privacy by Design" : "Your Money Only Yours"}</p>
         <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           Developed with full of love <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" aria-label="love" />
         </p>

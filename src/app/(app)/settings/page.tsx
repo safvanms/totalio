@@ -43,6 +43,7 @@ import { startDemo } from "@/components/layout/demo";
 import { errorMessage } from "@/lib/api-client";
 import { useCategories, useDataAction, useSaveSettings, useSettingsQuery } from "@/hooks/use-data";
 import { FALLBACK_SETTINGS } from "@/hooks/use-settings";
+import { useTerms } from "@/hooks/use-terms";
 import { DATE_FORMATS, formatDateKey, PRESET_LABELS, todayKey } from "@/lib/dates";
 import { CURRENCIES, formatMoney } from "@/lib/money";
 import { cn, pluralize } from "@/lib/utils";
@@ -603,6 +604,7 @@ export default function SettingsPage() {
 
 /** Settings footer: brand, policy links, then copyright and support on one line. */
 function SettingsFooter() {
+  const t = useTerms();
   return (
     <footer className="mt-10 border-t pt-6 text-xs text-muted-foreground">
       <div className="flex flex-col items-center gap-1.5 text-center">
@@ -610,7 +612,8 @@ function SettingsFooter() {
           <BrandLogo className="h-6 w-6 rounded-md" />
           <BrandWordmark />
         </span>
-        <p>Personal and business expense tracker and money manager, Privacy by design.</p>
+        <p>Personal and business expense tracker and money manager.</p>
+        <p className="font-medium text-foreground/80">{t.business ? "Privacy by Design" : "Your Money Only Yours"}</p>
       </div>
       <LegalLinks className="mt-4" />
       <div className="mt-5 flex flex-col items-center gap-1.5 border-t pt-4 text-center sm:flex-row sm:justify-between sm:text-left">

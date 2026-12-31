@@ -199,22 +199,16 @@ export function CategoriesScreen() {
 
       {/* "New": both kinds (the website's phone dropdown) */}
       <Dialog open={newMenu} onOpenChange={setNewMenu} size="sm" title={`New ${t.category}`}>
-        <View className="gap-1 pb-2">
-          <Pressable onPress={() => pick("NORMAL")} className="h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-accent">
-            <Icon as={Plus} size={18} className="text-muted-foreground" />
-            <Text className="text-[15px] font-medium">{t.Category}</Text>
-          </Pressable>
-          <Pressable
+        {/* Two choices side by side, each a card with an icon, a name and what it's for. */}
+        <View className="flex-row gap-3 pb-3">
+          <NewKind icon={Plus} title={t.Category} hint="Record spending in it" onPress={() => pick("NORMAL")} />
+          <NewKind
+            icon={Calculator}
+            title={t.Calculated}
+            hint={normalCount ? `Adds up ${t.categories} with a formula` : `Create a ${t.category} first`}
             disabled={!normalCount}
             onPress={() => pick("CALCULATED")}
-            className={cn("h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-accent", !normalCount && "opacity-50")}
-          >
-            <Icon as={Calculator} size={18} className="text-muted-foreground" />
-            <View className="flex-1">
-              <Text className="text-[15px] font-medium">{t.Calculated}</Text>
-              {!normalCount ? <Text className="text-xs text-muted-foreground">Create a {t.category} first</Text> : null}
-            </View>
-          </Pressable>
+          />
         </View>
       </Dialog>
 
@@ -335,3 +329,24 @@ const CategoryCard = React.memo(function CategoryCard({ stat, byId, all, dim }: 
     </Pressable>
   );
 });
+
+/** One choice in the "New" sheet: a tappable card with an icon tile, a name and a one-line hint. */
+function NewKind({ icon, title, hint, disabled, onPress }: { icon: React.ComponentProps<typeof Icon>["as"]; title: string; hint: string; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={cn("flex-1 items-center gap-2.5 rounded-2xl border border-border bg-card px-3 py-5 active:bg-accent", disabled && "opacity-50")}
+    >
+      <View className="h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+        <Icon as={icon} size={22} className="text-primary" />
+      </View>
+      <View className="items-center gap-0.5">
+        <Text className="text-[15px] font-semibold">{title}</Text>
+        <Text className="text-center text-xs text-muted-foreground">{hint}</Text>
+      </View>
+    </Pressable>
+  );
+}

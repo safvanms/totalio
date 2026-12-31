@@ -35,6 +35,7 @@ import { BrandLogo, BrandWordmark } from "~/components/shared/brand";
 import { useBilling } from "~/hooks/use-billing";
 import { useCategories, useDataAction, useSaveSettings, useSettingsQuery } from "~/hooks/use-data";
 import { FALLBACK_SETTINGS } from "~/hooks/use-settings";
+import { useTerms } from "~/hooks/use-terms";
 import { api, errorMessage } from "~/lib/api";
 import { API_URL, APP_VERSION, BUILD, PAYMENTS } from "~/lib/config";
 import { setThemePreference, useThemePreference, type ThemePreference } from "~/lib/theme-preference";
@@ -493,6 +494,7 @@ export function SettingsScreen() {
 
 /** Settings footer: brand, user guide, policy links, copyright, support and the app version. */
 function SettingsFooter() {
+  const t = useTerms();
   const { data: guide } = useQuery({ queryKey: ["user-guide"], queryFn: () => api<{ url: string } | null>("/api/user-guide/info"), staleTime: 3_600_000 });
   return (
     <View className="mt-10 border-t border-border pt-6">
@@ -501,7 +503,8 @@ function SettingsFooter() {
           <BrandLogo size={24} />
           <BrandWordmark />
         </View>
-        <Text className="text-center text-xs text-muted-foreground">Personal and business expense tracker and money manager, Privacy by design.</Text>
+        <Text className="text-center text-xs text-muted-foreground">Personal and business expense tracker and money manager.</Text>
+        <Text className="text-center text-xs font-medium text-foreground/80">{t.business ? "Privacy by Design" : "Your Money Only Yours"}</Text>
       </View>
       {guide?.url ? (
         <Button
