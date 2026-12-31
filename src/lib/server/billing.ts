@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "./db";
 import { HttpError, notFound } from "./http";
 import { audit } from "./audit";
-import type { SessionUser } from "./auth";
+import { planRowOf, type PlanRow, type SessionUser } from "./auth";
 import { accessPeriod, computeBilling, priceLabel, TRIAL_TEST_MODE, type BillingStatus, type PaymentRow } from "@/lib/billing";
 import { BUSINESS_PLAN_ID, DEFAULT_PLAN_ID, durationLabel, GENERAL_PLAN_ID, PLAN_DEFS, periodLabel, type PlanOffer, type PlanTier } from "@/lib/plans";
 
@@ -146,16 +146,39 @@ const OFF = (p: BillingStatus["price"]): BillingStatus => ({
   upgrade: null,
 });
 
+/** Each account's last real entry count (see entriesOf), per server instance. */
+const counted = new Map<string, { at: number; n: number }>();
+const RECOUNT_MS = 10 * 60_000;
+
+/**
+ * Entries that count toward the free plan: the counter, or the real number of entries when that
+ * is higher (accounts from before the counter existed, sample data). The real count is reused
+ * for 10 minutes instead of being run on every request; entries added meanwhile are in the
+ * counter anyway, and the counter always wins when it is higher.
+ */
+async function entriesOf(userId: string, row: PlanRow): Promise<number> {
+  if (row.trialEndedAt) return row.expensesAdded;
+  let c = counted.get(userId);
+  if (!c || Date.now() - c.at > RECOUNT_MS) {
+    c = { at: Date.now(), n: await prisma.expense.count({ where: { userId } }) };
+    if (counted.size > 10_000) counted.clear();
+    counted.set(userId, c);
+  }
+  return Math.max(row.expensesAdded, c.n);
+}
+
 export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaAdmin">, opts: { tier?: boolean } = {}): Promise<BillingStatus> {
   const p = price();
   if (!billingEnabled() || user.isDemo) return OFF(p);
-  const row = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: { createdAt: true, paidUntil: true, trialEndedAt: true, expensesAdded: true },
-  });
+  // The signed-in user's plan fields came with the session (no query); anyone else's are read.
+  const row =
+    planRowOf(user) ??
+    (await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { createdAt: true, paidUntil: true, trialEndedAt: true, expensesAdded: true },
+    }));
   if (!row) return OFF(p);
-  // Accounts from before this counter existed: count what they have.
-  const entries = row.trialEndedAt ? row.expensesAdded : Math.max(row.expensesAdded, await prisma.expense.count({ where: { userId: user.id } }));
+  const entries = await entriesOf(user.id, row);
   const status = computeBilling({ createdAt: row.createdAt, entries, paidUntil: row.paidUntil, trialEndedAt: row.trialEndedAt }, p, undefined, plans());
   if (status.state === "paid" && opts.tier !== false) {
     status.tier = await tierAt(user.id);

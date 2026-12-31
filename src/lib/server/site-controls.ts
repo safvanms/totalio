@@ -105,8 +105,9 @@ async function readEmergency(): Promise<Emergency> {
 let cached: { at: number; value: Emergency } | null = null;
 const CACHE_MS = 5_000;
 
-export async function getEmergency(): Promise<Emergency> {
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+/** Emergency mode, read at most every 5 s per server (`maxAgeMs` allows an older answer, for the pages' regular checks). */
+export async function getEmergency(maxAgeMs = CACHE_MS): Promise<Emergency> {
+  if (cached && Date.now() - cached.at < maxAgeMs) return cached.value;
   // If the database can't be read, keep the last answer (or off), never block the site by mistake.
   const value = await readEmergency().catch(() => cached?.value ?? OFF);
   cached = { at: Date.now(), value };

@@ -1,5 +1,6 @@
 import { json, route } from "@/lib/server/http";
-import { getCurrentUser } from "@/lib/server/auth";
+import { cookies, headers } from "next/headers";
+import { SESSION_COOKIE } from "@/lib/server/auth";
 import { nativeProviders } from "@/lib/server/oauth";
 import { emailAvailable } from "@/lib/server/email";
 import { getEmergency, getSignInPause, liveNotices, logoVersion } from "@/lib/server/site-controls";
@@ -17,9 +18,25 @@ export const dynamic = "force-dynamic";
  *  - logoVersion: changes when the festival logo starts, changes or ends
  *  - emergency: emergency mode (the app shows only its message while it's on)
  */
-export const GET = route(async () => {
-  const signedIn = !!(await getCurrentUser().catch(() => null));
+/** The site-wide part, the same for everyone: read at most every 30 s per server instead of on every check. */
+const CACHE_MS = 30_000;
+type Shared = { pause: Awaited<ReturnType<typeof getSignInPause>>; notices: Awaited<ReturnType<typeof liveNotices>>; logo: string; e: Awaited<ReturnType<typeof getEmergency>> };
+const cache = new Map<boolean, { at: number; value: Shared }>();
+
+async function shared(signedIn: boolean): Promise<Shared> {
+  const hit = cache.get(signedIn);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
   const [pause, notices, logo, e] = await Promise.all([getSignInPause(), liveNotices(signedIn), logoVersion(), getEmergency()]);
+  const value = { pause, notices, logo, e };
+  cache.set(signedIn, { at: Date.now(), value });
+  return value;
+}
+
+export const GET = route(async () => {
+  // Signed in = the request carries a session (the app's token or the website's cookie). Only
+  // which notices to show depends on it, so the session itself isn't looked up: no query.
+  const signedIn = /^Bearer\s+\S/i.test((await headers()).get("authorization") ?? "") || !!(await cookies()).get(SESSION_COOKIE)?.value;
+  const { pause, notices, logo, e } = await shared(signedIn);
   return json(
     {
       providers: nativeProviders(),

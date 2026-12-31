@@ -236,6 +236,35 @@ function useInvalidateAll() {
     ]);
 }
 
+/**
+ * After adding, editing or deleting expenses: reload only what those change, instead of every
+ * view (each reload is a request, and each request costs database work).
+ *  - The expense lists and charts are already updated on screen (patchPoints / removeExpenses):
+ *    they're only marked out of date, so they reload the next time they're opened.
+ *  - Category totals, the expense table and the cash position are reloaded.
+ *  - Budgets hold no spending (it's worked out on screen), so they aren't touched.
+ *  - The plan only counts entries on the free plan: reloaded only then.
+ *  - EMI payments and book entries can link to an existing expense: reloaded after edits and deletes.
+ */
+function useInvalidateAfterExpenses() {
+  const qc = useQueryClient();
+  return (kind: "create" | "update" | "delete") => {
+    const plan = qc.getQueryData<{ billing?: { state?: string } }>(["billing"])?.billing?.state;
+    const linked = kind === "create" ? "none" : "active";
+    return Promise.all([
+      staleVault(qc),
+      qc.invalidateQueries({ queryKey: ["categories"] }),
+      qc.invalidateQueries({ queryKey: ["points"], refetchType: "none" }),
+      qc.invalidateQueries({ queryKey: ["expenses"] }),
+      qc.invalidateQueries({ queryKey: ["expense"], refetchType: "none" }),
+      qc.invalidateQueries({ queryKey: ["billing"], refetchType: plan === "paid" || plan === "off" ? "none" : "active" }),
+      qc.invalidateQueries({ queryKey: ["emis"], refetchType: linked }),
+      qc.invalidateQueries({ queryKey: ["parties"], refetchType: linked }),
+      qc.invalidateQueries({ queryKey: ["cash"] }),
+    ]);
+  };
+}
+
 export function useCreateCategory() {
   const invalidate = useInvalidateAll();
   const qc = useQueryClient();
@@ -277,7 +306,7 @@ export function useDeleteCategory() {
 }
 
 export function useCreateExpenses() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAfterExpenses();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (rows: ExpenseInput[]) => {
@@ -291,13 +320,13 @@ export function useCreateExpenses() {
     onSuccess: (rows) => {
       patchPoints(qc, rows);
       toast.success(rows.length === 1 ? `Added "${rows[0].particular}"` : `Added ${rows.length} expenses`);
-      void invalidate(); // refresh in the background: the dialog closes right away
+      void invalidate("create"); // refresh in the background: the dialog closes right away
     },
   });
 }
 
 export function useUpdateExpense() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAfterExpenses();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: Partial<ExpenseInput> }) =>
@@ -305,13 +334,13 @@ export function useUpdateExpense() {
     onSuccess: (saved) => {
       patchPoints(qc, [saved]);
       toast.success("Expense updated");
-      void invalidate(); // refresh in the background: the dialog closes right away
+      void invalidate("update"); // refresh in the background: the dialog closes right away
     },
   });
 }
 
 export function useDeleteExpenses() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAfterExpenses();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => api<{ deleted: number }>("/api/expenses", { method: "DELETE", json: { ids } }),
@@ -319,7 +348,7 @@ export function useDeleteExpenses() {
     onMutate: (ids) => removeExpenses(qc, ids),
     onSuccess: ({ deleted }) => {
       toast.success(deleted === 1 ? "Expense deleted" : `${deleted} expenses deleted`);
-      void invalidate(); // refresh in the background: the dialog closes right away
+      void invalidate("delete"); // refresh in the background: the dialog closes right away
     },
     onError: (e, _ids, restore) => {
       restore?.();

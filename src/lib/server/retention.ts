@@ -9,8 +9,8 @@ import { dateKeyToUTC, formatDateKey, latestTodayKey, RETENTION_MONTHS, retentio
  * Expenses dated earlier, "Add money" periods that ended earlier, and audit
  * log rows written earlier are deleted for good.
  *
- * Runs at most every few hours per server instance, triggered by normal
- * signed-in requests (no scheduler needed on Vercel).
+ * Runs once a day from the daily cron (api/cron/reminders). maybePurgeOldData() is
+ * the throttled form, for callers that may run often.
  */
 const EVERY_MS = 6 * 3_600_000;
 let lastRun = 0;

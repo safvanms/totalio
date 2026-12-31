@@ -14,22 +14,21 @@ import { isEncrypted, needsEncryptedWrite, rowIdSchema, sealedSchema, sealedSumm
 
 /** What the audit log records about an expense (names, not ids). */
 type ExpenseSnap = { category: string; particular: string; amount: number; date: string; description: string | null; notes: string | null; source: string };
+/** The audit snapshot of a row whose category name is already known (no query). */
+function snapOf(r: DbExpense, category: string): ExpenseSnap {
+  return {
+    category,
+    particular: r.particular,
+    amount: r.amount,
+    date: utcToDateKey(r.expenseDate),
+    description: r.description,
+    notes: r.notes,
+    source: sourceLabel(r),
+  };
+}
 async function snapshots(userId: string, ids: string[]): Promise<Map<string, ExpenseSnap>> {
   const rows = await prisma.expense.findMany({ where: { id: { in: ids }, userId }, include: { category: { select: { name: true } } } });
-  return new Map(
-    rows.map((r) => [
-      r.id,
-      {
-        category: r.category.name,
-        particular: r.particular,
-        amount: r.amount,
-        date: utcToDateKey(r.expenseDate),
-        description: r.description,
-        notes: r.notes,
-        source: sourceLabel(r),
-      },
-    ]),
-  );
+  return new Map(rows.map((r) => [r.id, snapOf(r, r.category.name)]));
 }
 const line = (s: ExpenseSnap, cur: string) => `${quote(s.particular)} · ${fmtMoney(s.amount, cur)} · ${s.category} · ${fmtDay(s.date)}`;
 
@@ -140,8 +139,8 @@ export async function expensePoints(userId: string, from?: string | null, to?: s
   return rows.map((r) => ({ ...r, ...normalizeSource(r.sourceType, r.bankName), expenseDate: utcToDateKey(r.expenseDate) }));
 }
 
-/** The categories must exist, belong to this user, and be normal (not calculated). */
-async function assertNormalCategories(userId: string, ids: string[]) {
+/** The categories must exist, belong to this user, and be normal (not calculated). Returns their names by id. */
+async function assertNormalCategories(userId: string, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids)];
   const cats = await prisma.category.findMany({ where: { id: { in: unique }, userId }, select: { id: true, name: true, code: true, type: true } });
   if (cats.length !== unique.length) throw badRequest("The selected category does not exist.");
@@ -149,6 +148,7 @@ async function assertNormalCategories(userId: string, ids: string[]) {
   if (calc) {
     throw badRequest(`"${calc.name || calc.code}" is a calculated category. Its total comes from its formula, so expenses can't be added to it directly.`);
   }
+  return new Map(cats.map((c) => [c.id, c.name]));
 }
 
 export async function getExpense(userId: string, id: string): Promise<Expense> {
@@ -164,7 +164,7 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
     body && typeof body === "object" && "expenses" in body
       ? expenseBatchSchema.parse(body).expenses
       : [expenseInputSchema.parse(body)];
-  await assertNormalCategories(userId, list.map((e) => e.categoryId));
+  const names = await assertNormalCategories(userId, list.map((e) => e.categoryId));
   for (const e of list) {
     assertWithinRetention(e.expenseDate, "The expense date");
     assertNotFuture(e.expenseDate, "The expense date");
@@ -186,10 +186,10 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
     ),
   );
   await countEntries(userId, created.length);
-  const [snaps, cur] = await Promise.all([snapshots(userId, created.map((c) => c.id)), currencyOf(userId)]);
+  const cur = await currencyOf(userId);
   await audit(
     created.map((c): AuditEntry => {
-      const s = snaps.get(c.id)!;
+      const s = snapOf(c, names.get(c.categoryId) ?? ""); // the rows just saved and their category names: no re-read
       return { userId, action: "expense.create", entityId: c.id, summary: `Added expense ${line(s, cur)}`, details: { after: s } };
     }),
   );
@@ -199,13 +199,14 @@ export async function createExpenses(userId: string, body: unknown): Promise<Exp
 export async function updateExpense(userId: string, id: string, body: unknown): Promise<Expense> {
   if (await isEncrypted(userId)) return updateSealedExpense(userId, id, body);
   const data = expenseInputSchema.partial().parse(body);
-  await getExpense(userId, id); // ownership check (404 otherwise)
-  if (data.categoryId) await assertNormalCategories(userId, [data.categoryId]);
+  // The "before" snapshot is also the ownership check (404 otherwise).
+  const before = (await snapshots(userId, [id])).get(id);
+  if (!before) throw notFound("Expense");
+  const names = data.categoryId ? await assertNormalCategories(userId, [data.categoryId]) : null;
   if (data.expenseDate) {
     assertWithinRetention(data.expenseDate, "The expense date");
     assertNotFuture(data.expenseDate, "The expense date");
   }
-  const before = (await snapshots(userId, [id])).get(id)!;
   const updated = await prisma.expense.update({
     where: { id },
     data: {
@@ -219,7 +220,8 @@ export async function updateExpense(userId: string, id: string, body: unknown): 
       ...(data.sourceType !== undefined ? normalizeSource(data.sourceType, data.bankName) : {}),
     },
   });
-  const after = (await snapshots(userId, [id])).get(id)!;
+  // Built from the saved row (no re-read); the category name is the new one's, or unchanged.
+  const after = snapOf(updated, (names && names.get(updated.categoryId)) ?? before.category);
   const changes = diff(before, after);
   if (changes.length) {
     const cur = await currencyOf(userId);

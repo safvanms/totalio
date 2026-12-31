@@ -1,7 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { after } from "next/server";
 import { cache } from "react";
 import { prisma } from "./db";
 import { storedUserAgent } from "@/lib/client-device";
@@ -11,6 +10,17 @@ export const SESSION_COOKIE = "totalio_session";
 const SESSION_DAYS = 30;
 /** Sessions are extended when used and closer than this to expiry. */
 const RENEW_WITHIN_DAYS = 15;
+/** The plan fields of the signed-in user, loaded with the session (lib/server/billing reads them instead of querying again). */
+export interface PlanRow {
+  createdAt: Date;
+  paidUntil: Date | null;
+  trialEndedAt: Date | null;
+  expensesAdded: number;
+}
+const planRows = new WeakMap<object, PlanRow>();
+/** The plan fields loaded with this user's session, if this user object came from loadCurrentUser. */
+export const planRowOf = (user: object): PlanRow | undefined => planRows.get(user);
+
 /** "Open their account" sessions started from /admin are short and never renewed. */
 const ADMIN_VIEW_HOURS = 2;
 
@@ -130,6 +140,7 @@ export async function startSession(userId: string, opts: { viaAdmin?: boolean; m
         data: { lastLoginAt: new Date(), lastLoginIp: place.ip, lastLoginCountry: place.country, lastLoginRegion: place.region, lastLoginCity: place.city, lastLoginLat: place.lat, lastLoginLon: place.lon },
       }),
     ]);
+  await forgetCurrentUser();
   if (!opts.viaAdmin && (await isMobileClient())) return token;
   (await cookies()).set(SESSION_COOKIE, token, cookieOptions(expiresAt));
   return undefined;
@@ -140,6 +151,7 @@ export async function endSession() {
   const current = await requestToken();
   if (current) await prisma.session.deleteMany({ where: { tokenHash: sha256(current.token) } });
   if (!current?.bearer) (await cookies()).delete(SESSION_COOKIE);
+  await forgetCurrentUser();
 }
 
 /**
@@ -152,7 +164,8 @@ export async function loadCurrentUser(): Promise<SessionUser | null> {
   if (!current || !token || token.length > 100) return null;
   const session = await prisma.session.findUnique({
     where: { tokenHash: sha256(token) },
-    include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true, createdAt: true, emailPending: true, demoPromptSeenAt: true } } },
+    // The plan fields come along (same query), so the plan check on every request needs no query of its own.
+    include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true, createdAt: true, emailPending: true, demoPromptSeenAt: true, paidUntil: true, trialEndedAt: true, expensesAdded: true } } },
   });
   if (!session || session.user.suspended) return null;
   if (session.expiresAt.getTime() < Date.now()) {
@@ -171,8 +184,8 @@ export async function loadCurrentUser(): Promise<SessionUser | null> {
       }
     }
   }
-  const { id, email, name, isDemo, createdAt, emailPending, demoPromptSeenAt } = session.user;
-  return {
+  const { id, email, name, isDemo, createdAt, emailPending, demoPromptSeenAt, paidUntil, trialEndedAt, expensesAdded } = session.user;
+  const user: SessionUser = {
     id,
     email,
     name,
@@ -182,10 +195,44 @@ export async function loadCurrentUser(): Promise<SessionUser | null> {
     emailPending,
     demoPromptSeen: !!demoPromptSeenAt,
   };
+  // Kept beside the object, not on it: the user object is also sent to the browser and the app.
+  planRows.set(user, { createdAt, paidUntil, trialEndedAt, expensesAdded });
+  return user;
 }
 
-/** The signed-in user for this request, or null. Cached per request. */
-export const getCurrentUser = cache(loadCurrentUser);
+/*
+ * One lookup per request. React's cache() only works while a page renders; API routes call
+ * getCurrentUser() several times per request (the route, then the activity log), and each
+ * call was a database query. So the answer is also kept per request, keyed by the request's
+ * headers object. Starting or ending a session clears it (forgetCurrentUser), and a failed
+ * lookup isn't kept, so the next call tries again.
+ */
+const perRequest = new WeakMap<object, Promise<SessionUser | null>>();
+async function requestKey(): Promise<object | null> {
+  try {
+    return await headers();
+  } catch {
+    return null; // outside a request (scripts, tests)
+  }
+}
+/** Forget this request's remembered user (after its session started or ended). */
+async function forgetCurrentUser() {
+  const key = await requestKey();
+  if (key) perRequest.delete(key);
+}
+
+/** The signed-in user for this request, or null. Looked up once per request. */
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  const key = await requestKey();
+  if (!key) return loadCurrentUser();
+  let p = perRequest.get(key);
+  if (!p) {
+    p = loadCurrentUser();
+    perRequest.set(key, p);
+    p.catch(() => perRequest.delete(key));
+  }
+  return p;
+});
 
 /**
  * For public pages (home, sign-in, pricing, policies), where knowing the user is a nicety: the
@@ -223,14 +270,8 @@ export function authedRoute<C = unknown>(fn: (req: Request, ctx: C, user: Sessio
     if (user.emailPending && !user.viaAdmin && !new URL(req.url).pathname.startsWith("/api/auth/")) {
       throw new HttpError(403, "Please verify your email address first. We sent you a code.", { verify: "email" });
     }
-    // Deletes data older than 13 months (throttled; usually a no-op). It runs after the answer is sent,
-    // so the first request on a fresh server never waits for it.
-    const { maybePurgeOldData } = await import("./retention");
-    try {
-      after(() => maybePurgeOldData());
-    } catch {
-      void maybePurgeOldData(); // outside a request (tests)
-    }
+    // Data older than 13 months is deleted by the daily cron (api/cron/reminders), not here:
+    // checking for it after requests cost database queries on every new server instance.
     // Free plan over and not paid: only paying, account and data download work (402 otherwise).
     await (await import("./billing")).assertCanUse(user, req);
     // A save sent twice (the app retried it) is applied once; the repeat gets the first answer.

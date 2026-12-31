@@ -113,11 +113,22 @@ export async function cancelScheduledPush(id: string) {
 export async function runDuePushes() {
   try {
     const now = new Date();
-    await prisma.scheduledPush.updateMany({
-      where: { status: "sending", updatedAt: { lt: new Date(now.getTime() - STUCK_MS) } },
-      data: { status: "failed", error: "Sending stopped part way. Some people may have got it." },
+    const stuckBefore = new Date(now.getTime() - STUCK_MS);
+    // One query finds both what's due and what got stuck while sending; usually it finds nothing,
+    // and that is all this costs (it runs after API requests, so it must stay cheap).
+    const found = await prisma.scheduledPush.findMany({
+      where: { OR: [{ status: "pending", sendAt: { lte: now } }, { status: "sending", updatedAt: { lt: stuckBefore } }] },
+      orderBy: { sendAt: "asc" },
+      take: 20,
     });
-    const due = await prisma.scheduledPush.findMany({ where: { status: "pending", sendAt: { lte: now } }, orderBy: { sendAt: "asc" }, take: 5 });
+    const stuck = found.filter((r) => r.status === "sending").map((r) => r.id);
+    if (stuck.length) {
+      await prisma.scheduledPush.updateMany({
+        where: { id: { in: stuck }, status: "sending", updatedAt: { lt: stuckBefore } },
+        data: { status: "failed", error: "Sending stopped part way. Some people may have got it." },
+      });
+    }
+    const due = found.filter((r) => r.status === "pending").slice(0, 5);
     let done = 0;
     for (const row of due) {
       const { count } = await prisma.scheduledPush.updateMany({ where: { id: row.id, status: "pending" }, data: { status: "sending" } });
