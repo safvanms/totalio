@@ -112,7 +112,24 @@ describe("retry policy", () => {
 });
 
 describe("database hardening", async () => {
-  const { hardenUrl, isTransientDbError } = await vi.importActual<typeof import("./db")>("./db");
+  const { hardenUrl, pooledUrl, isTransientDbError } = await vi.importActual<typeof import("./db")>("./db");
+
+  it("moves the app from the Prisma Postgres direct address to the pooled one, same credentials", () => {
+    const u = new URL(pooledUrl("postgres://user1:secret@db.prisma.io:5432/postgres?sslmode=require"));
+    expect(u.hostname).toBe("pooled.db.prisma.io");
+    expect([u.username, u.password, u.port, u.pathname, u.searchParams.get("sslmode")]).toEqual(["user1", "secret", "5432", "/postgres", "require"]);
+    expect(pooledUrl("postgres://u:p@db.example.com/db")).toBe("postgres://u:p@db.example.com/db");
+    expect(pooledUrl("file:./dev.db")).toBe("file:./dev.db");
+    const h = new URL(hardenUrl(u.toString(), { connectionLimit: 5 }));
+    expect(h.searchParams.get("pgbouncer")).toBe("true");
+    expect(h.searchParams.get("connection_limit")).toBe("5");
+    expect(new URL(hardenUrl("postgres://u:p@db.example.com/db?connection_limit=9", { connectionLimit: 2 })).searchParams.get("connection_limit")).toBe("9");
+  });
+
+  it("retries when the database is out of connection slots", () => {
+    expect(isTransientDbError(new Error("too many connections for role \"prisma_migration\""), false)).toBe(true);
+    expect(isTransientDbError(new Error("remaining connection slots are reserved for roles with the SUPERUSER attribute"), false)).toBe(true);
+  });
 
   it("adds timeouts and pgbouncer=true to a pooled Postgres URL, keeping what it sets", () => {
     const u = new URL(hardenUrl("postgresql://u:p@ep-x-pooler.aws.neon.tech/db?sslmode=require&connect_timeout=30"));

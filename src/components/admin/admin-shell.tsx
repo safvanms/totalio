@@ -146,7 +146,7 @@ function useAdminNav() {
     { href: "/admin/insights", label: "Insights", icon: BarChart3, active: path.startsWith("/admin/insights") },
     { href: "/admin/messages", label: "Messages", icon: Megaphone, active: path.startsWith("/admin/messages") },
     { href: "/admin/emails", label: "Email users", short: "Email", icon: Mail, active: path.startsWith("/admin/emails") },
-    { href: "/admin/site", label: "Site", icon: SlidersHorizontal, active: path.startsWith("/admin/site") },
+    { href: "/admin/site", label: "Site", icon: SlidersHorizontal, active: path.startsWith("/admin/site") || path.startsWith("/admin/logs") },
   ];
 }
 

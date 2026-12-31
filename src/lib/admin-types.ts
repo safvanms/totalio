@@ -265,3 +265,22 @@ export interface AdminDeletedList {
   page: number;
   pageSize: number;
 }
+
+/* Complete logs (Admin → Site) ----------------------------------------------- */
+
+/** One activity-log row from any account, with whose account it was. */
+export interface AdminSiteLogEntry extends AdminAuditEntry {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  /** Their currency, for amounts in the details */
+  currency: string;
+}
+
+export interface AdminSiteLogPage {
+  items: AdminSiteLogEntry[];
+  nextCursor: string | null;
+  total: number;
+  /** The oldest moment the complete logs reach (the latest 3 months) */
+  oldest: string;
+}

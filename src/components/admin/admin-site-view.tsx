@@ -2,9 +2,10 @@
 
 /* eslint-disable @next/next/no-img-element -- previews of an uploaded image */
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BookOpen, CalendarClock, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, ShieldCheck, Siren, Smartphone, Trash2, Upload, Users } from "lucide-react";
+import { BookOpen, CalendarClock, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, ScrollText, ShieldCheck, Siren, Smartphone, Trash2, Upload, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Switch, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -32,7 +33,11 @@ export function AdminSiteView() {
   const { data, isLoading } = useQuery({ queryKey: KEY, queryFn: () => api<SiteData>("/api/admin/site") });
   return (
     <div className="space-y-6">
-      <PageHeader title="Site" description="Emergency mode for maintenance, pause sign-ins when you need to, show a festival logo in place of the Totalio logo, and share the user guide." />
+      <PageHeader
+        title="Site"
+        description="Emergency mode for maintenance, pause sign-ins when you need to, show a festival logo in place of the Totalio logo, and share the user guide."
+        actions={<CompleteLogsButton />}
+      />
       {isLoading || !data ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <Skeleton className="h-80 rounded-2xl" />
@@ -48,6 +53,31 @@ export function AdminSiteView() {
         </div>
       )}
     </div>
+  );
+}
+
+/** "Complete logs": asks first, then opens every account's activity log (for inspecting a problem). */
+function CompleteLogsButton() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+        <ScrollText /> Complete logs
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        destructive={false}
+        title="Open the complete logs?"
+        description="This shows every account's activity from the latest 3 months, with names, emails, IP addresses and devices. Use it to look into a problem. You can download up to 3 months from there."
+        confirmLabel="Open logs"
+        onConfirm={() => {
+          setOpen(false);
+          router.push("/admin/logs");
+        }}
+      />
+    </>
   );
 }
 

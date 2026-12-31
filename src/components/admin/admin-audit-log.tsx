@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import type { AdminAuditEntry, AdminAuditPage, AdminUserDetail } from "@/lib/admin-types";
 import { describeDevice } from "./admin-shared";
 
-const AREAS = [
+export const AREAS = [
   { value: "all", label: "All activity" },
   { value: "expense", label: "Expenses" },
   { value: "cash", label: "Money added" },
@@ -40,7 +40,7 @@ const AREAS = [
   { value: "system", label: "Automatic clean-up" },
 ] as const;
 
-const ACTORS = [
+export const ACTORS = [
   { value: "all", label: "Anyone" },
   { value: "user", label: "The user" },
   { value: "admin", label: "Admin" },
@@ -80,7 +80,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 const label = (f: string) => FIELD_LABELS[f] ?? f.replace(/^dashboard\./, "Dashboard · ").replace(/([a-z])([A-Z])/g, "$1 $2");
 
-function useDebounced<T>(value: T, ms = 300) {
+export function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
   useEffect(() => {
     const t = setTimeout(() => setV(value), ms);
@@ -234,7 +234,7 @@ export function AuditLogCard({ user }: { user: AdminUserDetail }) {
   );
 }
 
-function AuditRow({ entry: e, currency }: { entry: AdminAuditEntry; currency: string }) {
+export function AuditRow({ entry: e, currency, account }: { entry: AdminAuditEntry; currency: string; account?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const style = AREA_STYLE[e.area] ?? AREA_STYLE.system;
   const Icon = style.icon;
@@ -248,6 +248,7 @@ function AuditRow({ entry: e, currency }: { entry: AdminAuditEntry; currency: st
           <Icon className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
+          {account}
           <p className="break-words text-sm leading-snug">{e.summary}</p>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <time dateTime={e.createdAt} title={when.toString()} className="font-medium tabular-nums text-foreground/80">

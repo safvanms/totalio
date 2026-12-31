@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { DateRange as DayRange } from "react-day-picker";
-import { Activity, AlertTriangle, CalendarClock, CalendarRange, IndianRupee, LogIn, LogOut, MonitorSmartphone, Users, UserPlus, Crown } from "lucide-react";
+import { Activity, AlertTriangle, CalendarClock, CalendarRange, IndianRupee, LogIn, LogOut, MonitorSmartphone, RefreshCw, Users, UserPlus, Crown } from "lucide-react";
 import { Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -78,15 +78,37 @@ export function AdminInsightsView() {
     queryKey: ["admin", "insights", query],
     queryFn: () => api<Insights>(`/api/admin/insights?${query}`),
     placeholderData: keepPreviousData,
-    refetchInterval: 5 * 60_000,
   });
   const d = q.data;
+  const qc = useQueryClient();
+  // Refresh only the two user counts for the range on screen (2 small queries), not the whole page.
+  const recount = useMutation({
+    mutationFn: () => api<{ totalUsers: number; newUsers: number }>(`/api/admin/insights/users?${query}`),
+    onSuccess: ({ totalUsers, newUsers }) => {
+      qc.setQueryData<Insights>(["admin", "insights", query], (old) => (old ? { ...old, kpis: { ...old.kpis, totalUsers, newUsers } } : old));
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
 
   return (
     <div className="admin-viz">
       <style>{VIZ_CSS}</style>
       <PageHeader
         title="Insights"
+        inlineActions
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => recount.mutate()}
+            disabled={recount.isPending || !d}
+            title="Refresh total users and new users for this time range (counts users only)"
+            aria-label="Refresh user counts"
+          >
+            <RefreshCw className={cn("h-4 w-4", recount.isPending && "animate-spin")} />
+          </Button>
+        }
         description={d ? `How people use Totalio · ${d.from === d.to ? longDate(d.from) : `${longDate(d.from)} – ${longDate(d.to)}`} (India time)` : "How people use Totalio"}
       >
         <div className="flex min-w-0 flex-col items-stretch gap-2 sm:items-end">

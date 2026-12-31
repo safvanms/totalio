@@ -179,7 +179,7 @@ function topN<T>(map: Map<string, T>, n: number, by: (v: T) => number) {
  * The range: the last `days` days (today included, 1 = today only), or a custom
  * from–to pair of India-time dates ("yyyy-MM-dd"), both ends included.
  */
-export async function getInsights(range: { days?: number; from?: string | null; to?: string | null }): Promise<Insights> {
+export function insightRange(range: { days?: number; from?: string | null; to?: string | null }) {
   const now = new Date();
   const todayIst = dayKey(now);
   const todayMs = Date.parse(`${todayIst}T00:00:00.000Z`);
@@ -197,11 +197,25 @@ export async function getInsights(range: { days?: number; from?: string | null; 
     toMs = todayMs;
     fromMs = todayMs - (days - 1) * DAY_MS;
   }
-  const days = Math.round((toMs - fromMs) / DAY_MS) + 1;
   // IST midnight at the start of the first day, and at the end of the last day.
+  return { fromMs, toMs, since: new Date(fromMs - IST_MS), until: new Date(toMs + DAY_MS - IST_MS) };
+}
+
+/** Only the two user counts on the Insights page (for its refresh button): 2 queries, nothing else. */
+export async function countInsightUsers(range: { days?: number; from?: string | null; to?: string | null }) {
+  const { since, until } = insightRange(range);
+  const [totalUsers, newUsers] = await Promise.all([
+    prisma.user.count({ where: { isDemo: false } }),
+    prisma.user.count({ where: { isDemo: false, createdAt: { gte: since, lt: until } } }),
+  ]);
+  return { totalUsers, newUsers };
+}
+
+export async function getInsights(range: { days?: number; from?: string | null; to?: string | null }): Promise<Insights> {
+  const now = new Date();
+  const { fromMs, toMs, since, until } = insightRange(range);
+  const days = Math.round((toMs - fromMs) / DAY_MS) + 1;
   const fromIst = new Date(fromMs);
-  const since = new Date(fromMs - IST_MS);
-  const until = new Date(toMs + DAY_MS - IST_MS);
 
   const realUser = { isDemo: false };
   const [users, logs, sessions, payments] = await Promise.all([
