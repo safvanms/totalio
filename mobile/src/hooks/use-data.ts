@@ -264,6 +264,29 @@ function useInvalidateAll() {
       : Promise.resolve([]);
 }
 
+/**
+ * After adding, editing or deleting expenses: the same data as useInvalidateAll, but
+ * only what the save can have changed is reloaded now (as on the website):
+ *  - the charts' points and the open expense were already patched from the server's answer
+ *    (patchPoints / removeExpenses), so they're only marked stale;
+ *  - the plan only changes on the free plan (its entry count), so a paid or unlimited plan isn't reloaded.
+ */
+function useInvalidateAfterExpenses() {
+  const qc = useQueryClient();
+  return () => {
+    if (!isOnline()) return Promise.resolve([]);
+    const plan = qc.getQueryData<{ billing?: { state?: string } }>(["billing"])?.billing?.state;
+    return Promise.all([
+      qc.invalidateQueries({ queryKey: ["categories"] }),
+      qc.invalidateQueries({ queryKey: ["budgets"] }),
+      qc.invalidateQueries({ queryKey: ["points"], refetchType: "none" }),
+      qc.invalidateQueries({ queryKey: ["expenses"] }),
+      qc.invalidateQueries({ queryKey: ["expense"], refetchType: "none" }),
+      qc.invalidateQueries({ queryKey: ["billing"], refetchType: plan === "paid" || plan === "off" ? "none" : "active" }),
+    ]);
+  };
+}
+
 // Offline, or online but the save couldn't get through (it's queued and sent again shortly).
 const offlineNote = () => {
   const why = takeQueuedAfterFailure();
@@ -318,7 +341,7 @@ export function useDeleteCategory() {
 }
 
 export function useCreateExpenses() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAfterExpenses();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (rows: ExpenseInput[]) => {
@@ -350,7 +373,7 @@ export function useCreateExpenses() {
 }
 
 export function useUpdateExpense() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAfterExpenses();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: Partial<ExpenseInput> }) => {
@@ -372,7 +395,7 @@ export function useUpdateExpense() {
 }
 
 export function useDeleteExpenses() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAfterExpenses();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids: string[]) => {

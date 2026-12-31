@@ -32,7 +32,8 @@ async function syncOnce(): Promise<boolean> {
   const before = pendingCount();
   await flushOutbox();
   await Promise.all(BACKGROUND_KEYS.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "all" }).catch(() => {})));
-  if (before) await queryClient.invalidateQueries();
+  // Queued writes were sent: everything else is out of date too (the keys above were just reloaded, after the writes).
+  if (before) await queryClient.invalidateQueries({ predicate: (q) => !BACKGROUND_KEYS.some(([k]) => q.queryKey[0] === k) });
   // Keep the EMI & bill, Savings, loan and Credit Book reminders rolling forward even when the app isn't opened.
   await rescheduleEmiReminders();
   await rescheduleMoneyReminders();
@@ -70,15 +71,12 @@ export function startForegroundSync(): () => void {
   let wasOffline = false;
   const net = NetInfo.addEventListener((s) => {
     const online = s.isConnected !== false && s.isInternetReachable !== false;
-    if (online && wasOffline) void flushOutbox().then((n) => {
-      if (n) void queryClient.invalidateQueries();
-    });
+    // flushOutbox emits "synced" when it sent anything, which reloads (below): no second reload here.
+    if (online && wasOffline) void flushOutbox();
     wasOffline = !online;
   });
   const app = AppState.addEventListener("change", (st) => {
-    if (st === "active" && pendingCount()) void flushOutbox().then((n) => {
-      if (n) void queryClient.invalidateQueries();
-    });
+    if (st === "active" && pendingCount()) void flushOutbox();
   });
   const synced = on("synced", () => void queryClient.invalidateQueries());
   if (pendingCount()) void flushOutbox();
