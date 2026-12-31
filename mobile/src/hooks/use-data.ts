@@ -265,7 +265,11 @@ function useInvalidateAll() {
 }
 
 // Offline, or online but the save couldn't get through (it's queued and sent again shortly).
-const offlineNote = () => (takeQueuedAfterFailure() || !isOnline() ? "Saved on this phone. It will sync when you're back online." : undefined);
+const offlineNote = () => {
+  const why = takeQueuedAfterFailure();
+  if (why === "server") return "Saved on this phone. Totalio's server is busy, so it will sync in a moment.";
+  return why || !isOnline() ? "Saved on this phone. It will sync when you're back online." : undefined;
+};
 
 export function useCreateCategory() {
   const invalidate = useInvalidateAll();

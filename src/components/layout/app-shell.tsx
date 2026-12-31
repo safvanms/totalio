@@ -24,6 +24,7 @@ import { BusinessBadge } from "@/components/billing/business-badge";
 import { useTerms, type Terms } from "@/hooks/use-terms";
 import { VaultGate, VaultHeaderMark, useVaultReady } from "@/components/vault/vault-gate";
 import { NoticeBanners } from "@/components/shared/notice-banners";
+import { ServerStatusBanner } from "@/components/shared/server-status-banner";
 import type { PublicNotice } from "@/lib/notices";
 import { PageSkeleton, type PageSkeletonKind } from "@/components/shared/page-skeleton";
 import { WelcomeLoader } from "@/components/shared/welcome-loader";
@@ -491,6 +492,7 @@ export function AppShell({ children, notices = [] }: { children: React.ReactNode
         <DemoBanner />
         <PlanBanner />
         <NoticeBanners notices={notices} />
+        <ServerStatusBanner />
         <header className="sticky top-0 z-20 border-b bg-background/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-background/90">
           <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-2 px-4 sm:gap-3 sm:px-6 md:h-16 lg:px-8">
             <div className="md:hidden">

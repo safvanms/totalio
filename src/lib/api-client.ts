@@ -1,5 +1,17 @@
 import { EMERGENCY_STATUS } from "./notices";
 import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retryStatus, wait } from "./retry-policy";
+import { OFFLINE, SERVER_UNREACHABLE, failedMessage, isServerTrouble } from "./server-status";
+
+/** Name of the window event that says the server stopped (detail: "down") or started (detail: "up") answering. */
+export const SERVER_EVENT = "totalio:server";
+let serverDown = false;
+/** Tells the page (the "server busy" bar) when the server stops or starts answering. */
+function setServerDown(down: boolean) {
+  if (down === serverDown || typeof window === "undefined") return;
+  serverDown = down;
+  window.dispatchEvent(new CustomEvent(SERVER_EVENT, { detail: down ? "down" : "up" }));
+}
+export const isServerDown = () => serverDown;
 
 /** Typed fetch wrapper for the app's own API. Throws ApiRequestError with the server's message. */
 export class ApiRequestError extends Error {
@@ -35,7 +47,9 @@ export async function api<T>(url: string, init: RequestInit & { json?: unknown; 
         await wait(RETRY_DELAYS[attempt]);
         continue;
       }
-      throw new ApiRequestError(0, offline ? "You're offline. Check your connection and try again." : "Network error. Check your connection and try again.");
+      // Online but the request never got an answer: the problem is on our side, so say that.
+      if (!offline) setServerDown(true);
+      throw new ApiRequestError(0, offline ? OFFLINE : SERVER_UNREACHABLE);
     }
     if (more && retryStatus(res.status, write)) {
       await wait(RETRY_DELAYS[attempt]);
@@ -43,6 +57,7 @@ export async function api<T>(url: string, init: RequestInit & { json?: unknown; 
     }
     break;
   }
+  setServerDown(isServerTrouble(res.status));
   const text = await res.text();
   let data: unknown = null;
   try {
@@ -69,7 +84,7 @@ export async function api<T>(url: string, init: RequestInit & { json?: unknown; 
     }
     // Plan ended: let the app swap to the payment screen.
     if (res.status === 402 && typeof window !== "undefined") window.dispatchEvent(new Event("totalio:billing"));
-    const msg = (data as { error?: string } | null)?.error ?? `Request failed (${res.status})`;
+    const msg = failedMessage(res.status, (data as { error?: string } | null)?.error);
     throw new ApiRequestError(res.status, msg, (data as { details?: unknown } | null)?.details);
   }
   return data as T;

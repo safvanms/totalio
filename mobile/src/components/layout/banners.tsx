@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { AlertTriangle, CalendarClock, CloudOff, FlaskConical, Info, PartyPopper, RefreshCw, ShieldAlert, X } from "lucide-react-native";
+import { AlertTriangle, CalendarClock, CloudOff, FlaskConical, Info, PartyPopper, RefreshCw, ServerCrash, ShieldAlert, X } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { kv, KEYS } from "~/lib/storage";
 import { useAuth } from "~/stores/auth-store";
@@ -9,8 +9,11 @@ import { useOutbox, flushOutbox } from "~/lib/outbox";
 import { usePlan } from "~/hooks/use-billing";
 import { useMobileConfig } from "~/hooks/use-config";
 import { useOnline } from "~/hooks/use-online";
-import { errorMessage } from "~/lib/api";
-import { PAYMENTS } from "~/lib/config";
+import { errorMessage, isServerDown, markServerUp } from "~/lib/api";
+import { API_URL, PAYMENTS } from "~/lib/config";
+import { on } from "~/lib/events";
+import { queryClient } from "~/lib/query-client";
+import { SERVER_BANNER } from "@/lib/server-status";
 import { Icon, Text, toast } from "~/components/ui";
 import { endingMessage } from "@/lib/billing";
 import type { PublicNotice } from "@/lib/notices";
@@ -136,6 +139,49 @@ export function NoticeBanners({ variant = "bar", className }: { variant?: "bar" 
         );
       })}
     </View>
+  );
+}
+
+/**
+ * Totalio's server isn't answering (lib/api reports it). Says so plainly and checks
+ * /api/health every few seconds; once it answers, the bar goes, the data reloads and
+ * changes saved on the phone meanwhile are sent.
+ */
+export function ServerBanner() {
+  const online = useOnline();
+  const [down, setDown] = React.useState(isServerDown);
+  React.useEffect(() => {
+    const offDown = on("server-down", () => setDown(true));
+    const offUp = on("server-up", () => setDown(false));
+    return () => {
+      offDown();
+      offUp();
+    };
+  }, []);
+  React.useEffect(() => {
+    if (!down || !online) return;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/health`, { headers: { Accept: "application/json" } });
+        if (!res.ok || stopped) return;
+        markServerUp();
+        void queryClient.invalidateQueries();
+        void flushOutbox();
+      } catch {
+        /* still down: the next check */
+      }
+    }, 8_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [down, online]);
+  if (!down || !online) return null; // offline: the sync bar says so
+  return (
+    <Bar className="bg-amber-400" textClassName="text-amber-950" icon={ServerCrash}>
+      {SERVER_BANNER}
+    </Bar>
   );
 }
 

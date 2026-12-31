@@ -9,7 +9,7 @@ import { useOutbox, flushOutbox } from "~/lib/outbox";
 import { Icon, Text } from "~/components/ui";
 import { BrandLogo, BrandWordmark } from "~/components/shared/brand";
 import { UserMenu } from "./user-menu";
-import { AdminViewBanner, DemoBanner, NoticeBanners, PlanBanner, SyncBanner } from "./banners";
+import { AdminViewBanner, DemoBanner, NoticeBanners, PlanBanner, ServerBanner, SyncBanner } from "./banners";
 
 /**
  * The top of a tab page in the app. Unlike the website's phone view there is no header bar (no logo or
@@ -24,6 +24,7 @@ export function AppTopInset() {
       <DemoBanner />
       <PlanBanner />
       <NoticeBanners />
+      <ServerBanner />
       <SyncBanner />
     </View>
   );
@@ -45,6 +46,7 @@ export function AppHeader({ title, back }: { title?: string; back?: boolean }) {
       <DemoBanner />
       <PlanBanner />
       <NoticeBanners />
+      <ServerBanner />
       <SyncBanner />
       <View className="h-14 flex-row items-center gap-2 px-4">
         {back ? (

@@ -3,6 +3,8 @@ import { emit } from "./events";
 import { kv, KEYS } from "./storage";
 import { EMERGENCY_STATUS } from "@/lib/notices";
 import { RETRY_DELAYS, canRetryWrite, isWriteMethod, newIdempotencyKey, retryStatus, wait } from "@/lib/retry-policy";
+import { OFFLINE, SERVER_SLOW, SERVER_UNREACHABLE, failedMessage, isServerTrouble } from "@/lib/server-status";
+import { onlineManager } from "@tanstack/react-query";
 
 /*
  * Typed fetch for the Totalio API, the same contract as the website's
@@ -40,6 +42,17 @@ export function setApiToken(t: string | null) {
   token = t;
 }
 export const getApiToken = () => token;
+
+let serverDown = false;
+/** Emits "server-down" / "server-up" when the server stops or starts answering (the bar in banners.tsx). */
+function setServerDown(down: boolean) {
+  if (down === serverDown) return;
+  serverDown = down;
+  emit(down ? "server-down" : "server-up");
+}
+export const isServerDown = () => serverDown;
+/** The bar's own health check saw the server answer again. */
+export const markServerUp = () => setServerDown(false);
 export const getApiSession = () => session;
 
 /** Status of an answer dropped because the account changed while it was on its way (see `session`). */
@@ -117,7 +130,10 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
         await wait(RETRY_DELAYS[attempt]);
         continue;
       }
-      throw new ApiRequestError(0, "Network error. Check your connection and try again.", undefined, url);
+      // The phone is online but got no answer: the problem is on our side, so say that.
+      const online = onlineManager.isOnline();
+      if (online) setServerDown(true);
+      throw new ApiRequestError(0, !online ? OFFLINE : timeouts ? SERVER_SLOW : SERVER_UNREACHABLE, undefined, url);
     } finally {
       clearTimeout(timer);
       outer?.removeEventListener?.("abort", onAbort);
@@ -128,6 +144,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     }
     break;
   }
+  setServerDown(isServerTrouble(res.status));
   const text = await res.text();
   if (session !== mySession) throw changed();
   let data: unknown = null;
@@ -140,7 +157,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     if (res.status === 401 && !quiet401 && !path.startsWith("/api/auth/") && myToken) emit("session-expired");
     if (res.status === 402) emit("billing");
     if (res.status === EMERGENCY_STATUS) emit("emergency");
-    const msg = (data as { error?: string } | null)?.error ?? `Request failed (${res.status})`;
+    const msg = failedMessage(res.status, (data as { error?: string } | null)?.error);
     throw new ApiRequestError(res.status, msg, (data as { details?: unknown } | null)?.details, url);
   }
   return data as T;
@@ -164,3 +181,6 @@ export function errorMessage(e: unknown): string {
 
 /** True for "no connection" failures (the write can be queued and retried). */
 export const isOffline = (e: unknown) => e instanceof ApiRequestError && e.status === 0;
+
+/** True when the save never got through: no connection, or the server couldn't answer (it can be queued and sent later). */
+export const notDelivered = (e: unknown) => e instanceof ApiRequestError && e.message !== "Cancelled." && (e.status === 0 || isServerTrouble(e.status));

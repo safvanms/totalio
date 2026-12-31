@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import * as Crypto from "expo-crypto";
-import { api, ApiRequestError, getApiSession, SESSION_CHANGED } from "./api";
+import { api, ApiRequestError, getApiSession, notDelivered, SESSION_CHANGED } from "./api";
 import { useAuth } from "~/stores/auth-store";
 import { EMERGENCY_STATUS } from "@/lib/notices";
 import { emit } from "./events";
@@ -92,31 +92,32 @@ export async function sendOrQueue<T>(
   req: { method: OutboxItem["method"]; path: string; json?: unknown; label: string; localId?: string },
   offline: () => T,
 ): Promise<T> {
-  queuedAfterFailure = false;
+  queuedAfterFailure = null;
   const target = req.path.match(/\/(local_[a-z0-9]+)$/)?.[1];
   if (!isOnline() || target) {
     enqueue(req);
     return offline();
   }
-  // Online: send now (lib/api retries a dropped connection). If it still can't get through,
-  // keep it in the queue under the same key, so a try that did arrive is never applied twice.
+  // Online: send now (lib/api retries a dropped connection). If it still can't get through (no
+  // connection, or the server is busy or down), keep it in the queue under the same key, so a
+  // try that did arrive is never applied twice.
   const key = Crypto.randomUUID();
   try {
     return await api<T>(req.path, { method: req.method, json: req.json, idempotencyKey: key });
   } catch (e) {
-    if (!(e instanceof ApiRequestError && e.status === 0) || e.message === "Cancelled.") throw e;
+    if (!notDelivered(e)) throw e;
     enqueue(req, key);
-    queuedAfterFailure = true;
+    queuedAfterFailure = isOnline() ? "server" : "offline";
     setTimeout(() => void flushOutbox(), 5_000); // the connection usually comes back within seconds
     return offline();
   }
 }
 
-/** Set when the last sendOrQueue saved to the queue because the connection failed (read once by offlineNote). */
-let queuedAfterFailure = false;
-export function takeQueuedAfterFailure(): boolean {
+/** Why the last sendOrQueue saved to the queue instead of sending (read once by offlineNote). */
+let queuedAfterFailure: "offline" | "server" | null = null;
+export function takeQueuedAfterFailure(): "offline" | "server" | null {
   const v = queuedAfterFailure;
-  queuedAfterFailure = false;
+  queuedAfterFailure = null;
   return v;
 }
 

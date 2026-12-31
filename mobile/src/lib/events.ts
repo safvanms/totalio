@@ -2,7 +2,7 @@
 type Handler = () => void;
 const handlers = new Map<string, Set<Handler>>();
 
-export type AppEvent = "session-expired" | "billing" | "vault" | "synced" | "emergency";
+export type AppEvent = "session-expired" | "billing" | "vault" | "synced" | "emergency" | "server-down" | "server-up";
 
 export function on(event: AppEvent, fn: Handler): () => void {
   let set = handlers.get(event);

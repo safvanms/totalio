@@ -1,6 +1,8 @@
 import { NextResponse, after } from "next/server";
 import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
+import { isTransientDbError } from "./db-errors";
+import { SERVER_BUSY, SERVER_ERROR } from "@/lib/server-status";
 
 export class HttpError extends Error {
   status: number;
@@ -89,8 +91,14 @@ export function route<C = unknown>(fn: Handler<C>): Handler<C> {
         }
       }
       if (e instanceof SyntaxError) return NextResponse.json({ error: "Malformed JSON body" }, { status: 400 });
+      // The database is busy, waking up or briefly unreachable (db.ts already retried): say so
+      // plainly and ask to wait, instead of a vague error. The apps retry a 503 by themselves.
+      if (isTransientDbError(e, true)) {
+        console.error("[api] database unavailable:", (e as Error)?.message?.split("\n").pop()?.slice(0, 200));
+        return NextResponse.json({ error: SERVER_BUSY, details: { server: "busy" } }, { status: 503, headers: { "Retry-After": "5" } });
+      }
       console.error(e);
-      return NextResponse.json({ error: "Something went wrong on the server." }, { status: 500 });
+      return NextResponse.json({ error: SERVER_ERROR }, { status: 500 });
     }
   };
 }
