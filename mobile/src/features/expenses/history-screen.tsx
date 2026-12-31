@@ -1,6 +1,6 @@
 import * as React from "react";
 import { FlatList, Pressable, View } from "react-native";
-import { router } from "expo-router";
+import { router, useScrollToTop } from "expo-router";
 import { Calculator, Check, Download, FileSpreadsheet, FileText, Filter, Plus, Receipt, Search, SlidersHorizontal, Table2, Trash2, Upload, X, type LucideIcon } from "lucide-react-native";
 import { Badge, Button, Card, Checkbox, Dialog, Field, Icon, Input, Skeleton, Text, confirm, toast } from "~/components/ui";
 import { CategoryIcon, EmptyState, ErrorState } from "~/components/shared/common";
@@ -77,6 +77,8 @@ function ExportButton({ getTables, filename, heading, period, disabled }: { getT
 /** Every expense, searchable and filterable, with bulk delete and export (the website's /expenses/history). */
 export function ExpenseHistoryScreen() {
   const onScroll = useCompactOnScroll();
+  const list = React.useRef<FlatList<(typeof items)[number]>>(null);
+  useScrollToTop(list);
   const { data: categories = [] } = useCategories();
   const normal = React.useMemo(() => categories.filter((c) => c.type === "NORMAL"), [categories]);
   const grouped = React.useMemo(() => categories.filter((c) => c.type === "CALCULATED"), [categories]);
@@ -385,6 +387,7 @@ export function ExpenseHistoryScreen() {
   return (
     <View className="flex-1 bg-background">
       <FlatList
+        ref={list}
         data={isLoading || error ? [] : items}
         keyExtractor={(e) => e.id}
         extraData={selected}

@@ -19,6 +19,8 @@ const WORD_S = STAGGER * (NAME.length - 1) + LETTER;
 /** The intro plays for at least this long before the app is revealed. */
 const INTRO_MS = 900;
 const EXIT_MS = 420;
+/** After the app has mounted behind the overlay, a beat for its first layout before the exit. */
+const SETTLE_MS = 120;
 
 const easeOut = Easing.bezier(0.22, 1, 0.36, 1);
 const clamp01 = (v: number) => {
@@ -32,8 +34,13 @@ const clamp01 = (v: number) => {
  * brand-coloured ripples and a soft glow spread behind it, "Totalio" rises in letter by letter,
  * and finally the logo zooms through the screen as the backdrop dissolves into the app.
  * Waits for `ready` (fonts + session) before revealing, so nothing half-loaded shows behind it.
+ *
+ * Smoothness: building the app's screens is heavy work on both threads, and doing it while the logo
+ * moves made the intro stutter. So every intro motion settles within INTRO_MS, only then is the app
+ * mounted behind the overlay (`onIntroDone`) while the logo holds still, and the exit starts a few
+ * frames later, once those screens are on screen and the threads are free again.
  */
-export function LaunchAnimation({ ready, dark, onDone }: { ready: boolean; dark: boolean; onDone: () => void }) {
+export function LaunchAnimation({ ready, dark, onIntroDone, onDone }: { ready: boolean; dark: boolean; onIntroDone?: () => void; onDone: () => void }) {
   const [introDone, setIntroDone] = React.useState(false);
   const reduceMotion = useReducedMotion();
   const primary = PALETTES[dark ? "dark" : "light"].primary;
@@ -59,8 +66,8 @@ export function LaunchAnimation({ ready, dark, onDone }: { ready: boolean; dark:
       logoScale.set(withSequence(withTiming(0.86, { duration: 180, easing: Easing.inOut(Easing.quad) }), withSpring(1, { damping: 9, stiffness: 170, mass: 0.8 })));
       lift.set(withDelay(180, withSpring(1, { damping: 15, stiffness: 120 })));
       glow.set(withDelay(170, withTiming(1, { duration: 550, easing: easeOut })));
-      ring1.set(withDelay(180, withTiming(1, { duration: 800, easing: Easing.out(Easing.cubic) })));
-      ring2.set(withDelay(320, withTiming(1, { duration: 800, easing: Easing.out(Easing.cubic) })));
+      ring1.set(withDelay(180, withTiming(1, { duration: 640, easing: Easing.out(Easing.cubic) })));
+      ring2.set(withDelay(260, withTiming(1, { duration: 640, easing: Easing.out(Easing.cubic) })));
       word.set(withDelay(280, withTiming(1, { duration: WORD_S * 1000, easing: Easing.linear })));
       timer = setTimeout(() => setIntroDone(true), INTRO_MS);
     });
@@ -73,10 +80,29 @@ export function LaunchAnimation({ ready, dark, onDone }: { ready: boolean; dark:
   }, []);
 
   React.useEffect(() => {
+    if (introDone) onIntroDone?.();
+  }, [introDone, onIntroDone]);
+
+  React.useEffect(() => {
     if (!ready || !introDone) return;
-    exit.set(withTiming(1, { duration: EXIT_MS, easing: Easing.in(Easing.cubic) }));
-    const t = setTimeout(onDone, EXIT_MS + 20);
-    return () => clearTimeout(t);
+    // The app mounts in this same commit: let two frames go by (and a beat for its first layout)
+    // so the exit doesn't share frames with building the screens.
+    let raf = 0;
+    let start: ReturnType<typeof setTimeout> | undefined;
+    let done: ReturnType<typeof setTimeout> | undefined;
+    raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
+        start = setTimeout(() => {
+          exit.set(withTiming(1, { duration: EXIT_MS, easing: Easing.in(Easing.cubic) }));
+          done = setTimeout(onDone, EXIT_MS + 20);
+        }, SETTLE_MS);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (start) clearTimeout(start);
+      if (done) clearTimeout(done);
+    };
   }, [ready, introDone, exit, onDone]);
 
   // Never get stuck on the splash: if something keeps the app from loading, still hide the native one.

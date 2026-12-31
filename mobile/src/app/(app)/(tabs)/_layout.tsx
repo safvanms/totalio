@@ -2,7 +2,7 @@ import * as React from "react";
 import { View } from "react-native";
 import { Tabs } from "expo-router/js-tabs";
 import { useSegments } from "expo-router";
-import { AppHeader } from "~/components/layout/app-header";
+import { AppTopInset } from "~/components/layout/app-header";
 import { AddFab, GlassTabBar } from "~/components/layout/tab-bar";
 import { useDialogs } from "~/stores/dialog-store";
 import { useAddExpenses } from "~/hooks/use-add-expenses";
@@ -11,7 +11,7 @@ import { useTerms } from "~/hooks/use-terms";
 import { useUiStore } from "~/stores/ui-store";
 
 /**
- * The tabs, header and floating +, as on the website's phone layout: the bar shows Dashboard, Account,
+ * The tabs and floating +, as on the website's phone layout (but no header bar: see AppTopInset): the bar shows Dashboard, Account,
  * Expenses and Categories, and a separate More button; Reports is reached from More.
  */
 export default function TabsLayout() {
@@ -34,7 +34,7 @@ export default function TabsLayout() {
 
   return (
     <View className="flex-1 bg-background">
-      <Tabs tabBar={(props) => <GlassTabBar {...props} />} screenOptions={{ header: () => <AppHeader />, sceneStyle: { backgroundColor: "transparent" } }}>
+      <Tabs tabBar={(props) => <GlassTabBar {...props} />} screenOptions={{ header: () => <AppTopInset />, sceneStyle: { backgroundColor: "transparent" } }}>
         <Tabs.Screen name="dashboard" />
         <Tabs.Screen name="cash" />
         <Tabs.Screen name="expenses" />

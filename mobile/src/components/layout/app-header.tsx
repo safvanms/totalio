@@ -12,6 +12,24 @@ import { UserMenu } from "./user-menu";
 import { AdminViewBanner, DemoBanner, NoticeBanners, PlanBanner, SyncBanner } from "./banners";
 
 /**
+ * The top of a tab page in the app. Unlike the website's phone view there is no header bar (no logo or
+ * avatar: Settings, the guide and Sign out are under More): just room for the status bar, and the
+ * banners (admin view, demo, plan, notices, offline/sync) when there are any.
+ */
+export function AppTopInset() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View className="bg-background" style={{ paddingTop: insets.top }}>
+      <AdminViewBanner />
+      <DemoBanner />
+      <PlanBanner />
+      <NoticeBanners />
+      <SyncBanner />
+    </View>
+  );
+}
+
+/**
  * The website's phone header: logo + wordmark (Business label) on the left,
  * the account avatar on the right; banners above it. Pages away from the tab
  * bar get a back button and their title instead of the logo.

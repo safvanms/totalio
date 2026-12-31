@@ -195,6 +195,11 @@ export const newPasswordSchema = z
 export const nameSchema = z.string().trim().min(1, "Name is required").max(60, "Keep it under 60 characters");
 
 export const signupSchema = z.object({ name: nameSchema, email: emailSchema, password: newPasswordSchema });
+/** The Create account form (website and app): the password typed twice. Only signupSchema's fields are sent. */
+export const signupFormSchema = signupSchema
+  .extend({ confirm: z.string().min(1, "Type your password again") })
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Passwords don't match" });
+export type SignupFormInput = z.infer<typeof signupFormSchema>;
 export const loginSchema = z.object({ email: emailSchema, password: z.string().min(1, "Password is required").max(128) });
 export const changePasswordSchema = z.object({
   /** Empty when the account has no password yet (Google/Apple only). */

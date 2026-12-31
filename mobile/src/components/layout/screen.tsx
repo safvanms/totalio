@@ -1,6 +1,7 @@
 import * as React from "react";
 import { RefreshControl, ScrollView, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from "react-native";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { useScrollToTop } from "expo-router";
 import { cn } from "~/lib/utils";
 import { useTheme } from "~/lib/theme";
 import { useUiStore } from "~/stores/ui-store";
@@ -56,16 +57,27 @@ export function AppRefreshControl(props: Omit<React.ComponentProps<typeof Refres
 /**
  * A page body: padded like the website's <main> on phones (px-4 pt-5 pb-40, so
  * the floating tab bar and + button never cover the end), pull to refresh, and
- * the tab bar tucking away while scrolling.
+ * the tab bar tucking away while scrolling. Tapping the tab it is on again scrolls it back to the top,
+ * as in WhatsApp and other apps.
  */
 export function Screen({ children, className, contentClassName, refresh = true, tabs = true, ref, ...props }: ScrollViewProps & { ref?: React.Ref<React.ComponentRef<typeof ScrollView>>; className?: string; contentClassName?: string; refresh?: boolean; tabs?: boolean; children: React.ReactNode }) {
   const onScroll = useCompactOnScroll();
   const { refreshing, onRefresh } = useRefresh();
+  const own = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(own);
+  const setRef = React.useCallback(
+    (node: React.ComponentRef<typeof ScrollView> | null) => {
+      own.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) (ref as React.RefObject<typeof node>).current = node;
+    },
+    [ref],
+  );
   const { colors } = useTheme();
   useIsFetching(); // keeps the spinner in step with background refreshes
   return (
     <ScrollView
-      ref={ref}
+      ref={setRef}
       className={cn("flex-1", className)}
       contentContainerClassName={cn("px-4 pt-5", tabs ? "pb-40" : "pb-16", contentClassName)}
       keyboardShouldPersistTaps="handled"

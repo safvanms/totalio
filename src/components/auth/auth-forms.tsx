@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
 import { api, errorMessage } from "@/lib/api-client";
 import { queueSignUp } from "@/lib/tracking";
-import { forgotPasswordSchema, loginSchema, newPasswordSchema, signupSchema, type LoginInput, type SignupInput } from "@/lib/validation";
+import { forgotPasswordSchema, loginSchema, newPasswordSchema, signupFormSchema, type LoginInput, type SignupFormInput } from "@/lib/validation";
 import { z } from "zod";
 import { cn } from "@/lib/utils";
 import { armWelcomeLoader, LoaderScreen } from "@/components/shared/welcome-loader";
@@ -219,13 +219,13 @@ function strength(p: string): { score: 0 | 1 | 2 | 3; label: string } {
 }
 
 export function SignupForm({ allowed, providers = [] }: { allowed: boolean; providers?: SocialProvider[] }) {
-  const form = useForm<SignupInput>({ resolver: zodResolver(signupSchema), defaultValues: { name: "", email: "", password: "" } });
+  const form = useForm<SignupFormInput>({ resolver: zodResolver(signupFormSchema), defaultValues: { name: "", email: "", password: "", confirm: "" } });
   const err = form.formState.errors;
   const pw = form.watch("password");
   const st = strength(pw);
   const { redirecting, succeed } = useAuthSubmit();
   const busy = form.formState.isSubmitting || redirecting;
-  const onSubmit = form.handleSubmit(async (v) => {
+  const onSubmit = form.handleSubmit(async ({ confirm: _confirm, ...v }) => {
     try {
       const r = await api<{ pending?: boolean; email?: string }>("/api/auth/signup", { method: "POST", json: v });
       // The account is created once the emailed code is entered.
@@ -286,6 +286,9 @@ export function SignupForm({ allowed, providers = [] }: { allowed: boolean; prov
               <span className="w-16 text-right text-xs text-muted-foreground">{st.label}</span>
             </div>
           )}
+        </Field>
+        <Field label="Confirm password" htmlFor="confirm-password" error={err.confirm?.message}>
+          <PasswordInput id="confirm-password" className={AUTH_INPUT} placeholder="Type it again" autoComplete="new-password" invalid={!!err.confirm} {...form.register("confirm")} />
         </Field>
         <FormError message={err.root?.message} />
         <Button type="submit" size="lg" className={cn("w-full !mt-5", AUTH_BUTTON)} loading={busy}>

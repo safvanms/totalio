@@ -1,7 +1,7 @@
 import * as React from "react";
 import { TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { signupSchema } from "@/lib/validation";
+import { signupFormSchema } from "@/lib/validation";
 import { api, errorMessage } from "~/lib/api";
 import { Button, Field, Input, Text } from "~/components/ui";
 import { useZodForm } from "~/hooks/use-form";
@@ -15,15 +15,16 @@ import { SocialButtons } from "./social";
 export function SignupScreen() {
   const config = useMobileConfig();
   const signInWithToken = useAuth((s) => s.signInWithToken);
-  const form = useZodForm(signupSchema, { name: "", email: "", password: "" });
+  const form = useZodForm(signupFormSchema, { name: "", email: "", password: "", confirm: "" });
   const [opening, setOpening] = React.useState(false);
   const [socialError, setSocialError] = React.useState<string | null>(null);
   const email = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const password = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const confirm = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const busy = form.submitting || opening;
   const st = strength(form.values.password);
 
-  const onSubmit = form.handleSubmit(async (v) => {
+  const onSubmit = form.handleSubmit(async ({ confirm: _confirm, ...v }) => {
     try {
       const r = await api<{ pending?: boolean; email?: string; token?: string }>("/api/auth/signup", { method: "POST", json: v });
       setOpening(true);
@@ -79,7 +80,7 @@ export function SignupScreen() {
           />
         </Field>
         <Field label="Password" error={form.errors.password} hint={!form.errors.password ? "At least 8 characters, with a letter and a number." : undefined}>
-          <PasswordInput ref={password} {...form.field("password")} className={AUTH_INPUT} placeholder="Create a password" editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={onSubmit} />
+          <PasswordInput ref={password} {...form.field("password")} className={AUTH_INPUT} placeholder="Create a password" editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="next" onSubmitEditing={() => confirm.current?.focus()} />
           {form.values.password ? (
             <View className="flex-row items-center gap-2" accessibilityLiveRegion="polite">
               <View className="flex-1 flex-row gap-1">
@@ -90,6 +91,9 @@ export function SignupScreen() {
               <Text className="w-16 text-right text-xs text-muted-foreground">{st.label}</Text>
             </View>
           ) : null}
+        </Field>
+        <Field label="Confirm password" error={form.errors.confirm}>
+          <PasswordInput ref={confirm} {...form.field("confirm")} className={AUTH_INPUT} placeholder="Type it again" editable={!busy} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={onSubmit} />
         </Field>
         <FormError message={form.errors.root} />
         <Button size="lg" className={`mt-1 w-full ${AUTH_BUTTON}`} textClassName="text-base font-semibold" loading={busy} onPress={onSubmit}>

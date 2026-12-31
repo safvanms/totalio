@@ -92,6 +92,9 @@ export default function RootLayout() {
   const lastResponse = Notifications.useLastNotificationResponse();
   const [launching, setLaunching] = React.useState(true);
   const endLaunch = React.useCallback(() => setLaunching(false), []);
+  // The screens mount only once the opening animation has stopped moving (see LaunchAnimation).
+  const [introDone, setIntroDone] = React.useState(false);
+  const endIntro = React.useCallback(() => setIntroDone(true), []);
   const ready = fontsLoaded && status !== "loading";
 
   React.useEffect(() => {
@@ -115,9 +118,11 @@ export default function RootLayout() {
     if (ready && !launching) void SplashScreen.hideAsync().catch(() => {});
   }, [ready, launching]);
 
+  // A tapped notification opens its screen once the screens are mounted.
+  const mounted = ready && (introDone || !launching);
   React.useEffect(() => {
-    if (status === "signedIn" && lastResponse) openFromNotification(lastResponse);
-  }, [status, lastResponse]);
+    if (mounted && status === "signedIn" && lastResponse) openFromNotification(lastResponse);
+  }, [mounted, status, lastResponse]);
 
   // Signing in, out or confirming the email swaps the Stack.Protected groups; the
   // index route's <Redirect> can fire while that swap is still settling and get
@@ -156,7 +161,7 @@ export default function RootLayout() {
             <StatusBar style={dark ? "light" : "dark"} />
             {/* Emergency mode: only its message, no screens (so nothing to navigate to). */}
             <EmergencyGate>
-              {ready ? (
+              {mounted ? (
               <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
                 <Stack.Protected guard={status === "signedIn"}>
                   <Stack.Screen name="(app)" />
@@ -173,7 +178,7 @@ export default function RootLayout() {
               <LockOverlay />
             </EmergencyGate>
             <Toaster />
-            {launching ? <LaunchAnimation ready={ready} dark={dark} onDone={endLaunch} /> : null}
+            {launching ? <LaunchAnimation ready={ready} dark={dark} onIntroDone={endIntro} onDone={endLaunch} /> : null}
           </View>
         </ThemeProvider>
       </PersistQueryClientProvider>

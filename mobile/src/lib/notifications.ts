@@ -46,6 +46,9 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
 export const EMI_CHANNEL = "emis";
 /** Android channel for the loan and Credit Book reminders (Savings reminders use "savings"). */
 export const LOANS_CHANNEL = "loans";
+/** The daily reminder's own tone (iOS reads it from the app bundle, Android from its channel). */
+const DAILY_SOUND = "daily_reminder.wav";
+const DAILY_CHANNEL = "daily-reminder";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
@@ -58,7 +61,10 @@ export async function ensureChannels() {
     Notifications.setNotificationChannelAsync("budget", { name: "Budget alerts", importance: Notifications.AndroidImportance.HIGH, lightColor: "#4F46E5" }),
     Notifications.setNotificationChannelAsync("plan", { name: "Plan & payments", importance: Notifications.AndroidImportance.DEFAULT }),
     Notifications.setNotificationChannelAsync("account", { name: "Account", importance: Notifications.AndroidImportance.DEFAULT }),
-    Notifications.setNotificationChannelAsync("reminders", { name: "Daily reminder", importance: Notifications.AndroidImportance.DEFAULT }),
+    // Its own tone (assets/sounds, bundled by app.config.ts); every other notification keeps the system sound.
+    // A channel's sound can't change once made, so this replaces the old "reminders" channel.
+    Notifications.deleteNotificationChannelAsync("reminders"),
+    Notifications.setNotificationChannelAsync(DAILY_CHANNEL, { name: "Daily reminder", importance: Notifications.AndroidImportance.DEFAULT, sound: DAILY_SOUND }),
     Notifications.setNotificationChannelAsync(EMI_CHANNEL, { name: "EMI & bill reminders", importance: Notifications.AndroidImportance.HIGH, lightColor: "#F59E0B" }),
     Notifications.setNotificationChannelAsync("summary", { name: "Weekly & monthly summary", importance: Notifications.AndroidImportance.DEFAULT }),
     Notifications.setNotificationChannelAsync("savings", { name: "Savings goals", importance: Notifications.AndroidImportance.DEFAULT, lightColor: "#16A34A" }),
@@ -114,8 +120,8 @@ export async function scheduleDailyReminder(at: NotificationPrefs["daily"]) {
   await ensureChannels();
   await Notifications.scheduleNotificationAsync({
     identifier: DAILY_ID,
-    content: { title: "Log today's spending", body: "Add what you spent today so your totals stay right.", data: { url: "/expenses?add=1" } },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: at.hour, minute: at.minute, channelId: "reminders" },
+    content: { title: "Log today's spending", body: "Add what you spent today so your totals stay right.", data: { url: "/expenses?add=1" }, sound: DAILY_SOUND },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: at.hour, minute: at.minute, channelId: DAILY_CHANNEL },
   });
 }
 

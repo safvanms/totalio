@@ -3,7 +3,10 @@ import { Pressable, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import Animated, { Easing, interpolate, useAnimatedStyle, useDerivedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
+import { Gesture, GestureDetector, State } from "react-native-gesture-handler";
+import { GlassView } from "expo-glass-effect";
+import { scheduleOnRN } from "react-native-worklets";
 import { Banknote, Ellipsis, LayoutDashboard, Plus, Receipt, Shapes, type LucideIcon } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { useTheme } from "~/lib/theme";
@@ -16,6 +19,10 @@ import type { BottomTabBarProps } from "expo-router/js-tabs";
  * The website's phone navigation (components/layout/app-shell.tsx → BottomBar), in two parts: a floating
  * "liquid glass" pill with the four main tabs (a lens slides to the active one) and a round More button
  * on its own. On iOS 26+ both are the system Liquid Glass. Labels tuck away while scrolling down.
+ *
+ * Like WhatsApp's bar, the pill can be pressed and dragged: the lens swells into a magnifying glass bubble
+ * that follows the finger (a tick each time it crosses a tab, the icon under it grows), and letting go
+ * opens the tab it is over. A plain tap does the same in one go.
  */
 export const TABS: { name: string; label: string; icon: LucideIcon }[] = [
   { name: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -41,7 +48,23 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
   const active = TABS.findIndex((t) => t.name === current);
   const moreOn = active < 0;
 
-  const lens = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(Math.max(0, active) * cell, { damping: 16, stiffness: 180, mass: 0.9 }) }], width: cell }), [active, cell]);
+  // The lens: where it sits (x, from the pill's inner left edge) and how far it is pressed (0 → 1).
+  const x = useSharedValue(Math.max(0, active) * cell);
+  const pressed = useSharedValue(0);
+  const hover = useSharedValue(-1);
+  React.useEffect(() => {
+    if (active >= 0) x.set(withSpring(active * cell, { damping: 16, stiffness: 180, mass: 0.9 }));
+  }, [active, cell, x]);
+  // At rest: the soft fill on the current tab. Pressed: it hands over to the swelling glass bubble.
+  const lens = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: cell, opacity: (active >= 0 ? 1 : 0) * (1 - pressed.value) }), [active, cell]);
+  const bubble = useAnimatedStyle(
+    () => ({
+      width: cell,
+      opacity: pressed.value,
+      transform: [{ translateX: x.value }, { scaleX: 1 + 0.22 * pressed.value }, { scaleY: 1 + 0.42 * pressed.value }],
+    }),
+    [cell],
+  );
   // The pill and the More circle share one height (round), so they stay level when the bar folds.
   const pillBox = useAnimatedStyle(() => ({ width: withTiming(pill, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [pill, round]);
   const roundBox = useAnimatedStyle(() => ({ width: withTiming(round, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [round]);
@@ -49,50 +72,96 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
   const shadow = LIQUID_GLASS ? null : { shadowColor: "#0f172a", shadowOpacity: dark ? 0.85 : 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 14 }, elevation: 12 };
   const lensClass = dark ? "bg-white/10" : "bg-white/80";
 
-  const go = (name: string) => {
+  const go = (name: string, haptic = true) => {
     const route = state.routes.find((r) => r.name === name);
     if (!route) return;
-    void Haptics.selectionAsync().catch(() => {});
+    if (haptic) void Haptics.selectionAsync().catch(() => {});
     const e = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
     if (current !== name && !e.defaultPrevented) navigateToTab(route.key);
   };
   const tint = (on: boolean) => (on ? "text-primary" : "text-foreground/60");
+  const tick = () => void Haptics.selectionAsync().catch(() => {});
+  const pick = (i: number) => {
+    const t = TABS[i];
+    if (t) go(t.name, false);
+    else if (active >= 0) x.set(withSpring(active * cell));
+  };
+
+  // Press and drag across the pill (x is measured from the pill's edge; the cells start 4pt in).
+  const drag = React.useMemo(() => {
+    const max = (TABS.length - 1) * cell;
+    const at = (px: number) => {
+      "worklet";
+      return Math.min(max, Math.max(0, px - 4 - cell / 2));
+    };
+    const indexAt = (px: number) => {
+      "worklet";
+      return Math.round(at(px) / cell);
+    };
+    return Gesture.Pan()
+      .minDistance(0)
+      .shouldCancelWhenOutside(false)
+      .onBegin((e) => {
+        pressed.set(withSpring(1, { damping: 14, stiffness: 260 }));
+        x.set(withSpring(at(e.x), { damping: 18, stiffness: 260 }));
+        hover.set(indexAt(e.x));
+        scheduleOnRN(tick);
+      })
+      .onUpdate((e) => {
+        x.set(withSpring(at(e.x), { damping: 22, stiffness: 520, mass: 0.6 }));
+        const i = indexAt(e.x);
+        if (i !== hover.get()) {
+          hover.set(i);
+          scheduleOnRN(tick);
+        }
+      })
+      .onFinalize((e) => {
+        pressed.set(withSpring(0, { damping: 16, stiffness: 220 }));
+        const i = indexAt(e.x);
+        hover.set(-1);
+        // Lifted (a tap or the end of a drag) opens the tab under the finger; an interrupted touch puts the lens back.
+        const lifted = e.state === State.END || e.state === State.FAILED;
+        x.set(withSpring(i * cell, { damping: 16, stiffness: 180, mass: 0.9 }));
+        scheduleOnRN(pick, lifted ? i : -1);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cell, active, current]);
 
   return (
     <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
       <LinearGradient pointerEvents="none" colors={["transparent", dark ? "rgba(11,13,20,0.55)" : "rgba(248,249,252,0.7)"]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 96 }} />
       <View pointerEvents="box-none" className="flex-row items-center justify-center px-4" style={{ paddingBottom: Math.max(12, insets.bottom), gap }}>
-        <Animated.View style={[pillBox, { borderRadius: 999 }, shadow]}>
-          <Glass radius={999} blur interactive className="flex-1">
-            <View className="flex-1 flex-row p-1">
-              {active >= 0 && (
+        <GestureDetector gesture={drag}>
+          <Animated.View style={[pillBox, { borderRadius: 999 }, shadow]}>
+            <Glass radius={999} blur interactive className="flex-1">
+              <View className="flex-1 flex-row p-1">
                 <Animated.View pointerEvents="none" style={[lens, { position: "absolute", top: 4, bottom: 4, left: 4, borderRadius: 999 }]} className={lensClass} />
+                {TABS.map((t, i) => {
+                  const on = i === active;
+                  const label = t.name === "categories" ? terms.Categories : t.label;
+                  return (
+                    <TabCell key={t.name} index={i} cell={cell} x={x} pressed={pressed} label={label} selected={on} onActivate={() => go(t.name)}>
+                      <Icon as={t.icon} size={22} strokeWidth={on ? 2.25 : 1.9} className={tint(on)} />
+                      {!compact && (
+                        <Text numberOfLines={1} className={cn("mt-1 px-0.5 text-[11px] font-semibold leading-none tracking-tight", tint(on))}>
+                          {label}
+                        </Text>
+                      )}
+                    </TabCell>
+                  );
+                })}
+              </View>
+            </Glass>
+            {/* The pressed lens: a glass bubble that swells past the pill's edges, as in WhatsApp */}
+            <Animated.View pointerEvents="none" style={[bubble, { position: "absolute", top: 4, bottom: 4, left: 4, borderRadius: 999 }, BUBBLE_SHADOW]}>
+              {LIQUID_GLASS ? (
+                <GlassView glassEffectStyle="clear" colorScheme={dark ? "dark" : "light"} style={{ flex: 1, borderRadius: 999, overflow: "hidden" }} />
+              ) : (
+                <View className={cn("flex-1 rounded-full border", dark ? "border-white/25 bg-white/15" : "border-white bg-white/55")} />
               )}
-              {TABS.map((t, i) => {
-                const on = i === active;
-                const label = t.name === "categories" ? terms.Categories : t.label;
-                return (
-                  <Pressable
-                    key={t.name}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={label}
-                    onPress={() => go(t.name)}
-                    className="items-center justify-center rounded-full active:scale-90"
-                    style={{ width: cell }}
-                  >
-                    <Icon as={t.icon} size={22} strokeWidth={on ? 2.25 : 1.9} className={tint(on)} />
-                    {!compact && (
-                      <Text numberOfLines={1} className={cn("mt-1 px-0.5 text-[11px] font-semibold leading-none tracking-tight", tint(on))}>
-                        {label}
-                      </Text>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </Glass>
-        </Animated.View>
+            </Animated.View>
+          </Animated.View>
+        </GestureDetector>
 
         {/* More: its own round glass button */}
         <Animated.View style={[roundBox, { borderRadius: 999 }, shadow]}>
@@ -113,6 +182,33 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
         </Animated.View>
       </View>
     </View>
+  );
+}
+
+const BUBBLE_SHADOW = { shadowColor: "#0f172a", shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } };
+
+/**
+ * One tab in the pill. Touches are handled by the pill's drag gesture; this draws the icon and label,
+ * growing them as the pressed lens passes over (like a magnifier), and is the tab for screen readers.
+ */
+function TabCell({ index, cell, x, pressed, label, selected, onActivate, children }: { index: number; cell: number; x: SharedValue<number>; pressed: SharedValue<number>; label: string; selected: boolean; onActivate: () => void; children: React.ReactNode }) {
+  const grow = useAnimatedStyle(() => {
+    const near = Math.max(0, 1 - Math.abs(x.value - index * cell) / cell);
+    return { transform: [{ scale: 1 + 0.18 * near * pressed.value }] };
+  }, [index, cell]);
+  return (
+    <Animated.View
+      accessible
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+      accessibilityActions={[{ name: "activate" }]}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === "activate" && onActivate()}
+      className="items-center justify-center"
+      style={[{ width: cell }, grow]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 
