@@ -44,7 +44,7 @@ export function LoanSummaryCards({ className }: { className?: string }) {
     <View className={cn("flex-row gap-3", className)} accessibilityLabel="Borrowing and lending">
       {cards.map((c) => (
         <Pressable key={c.type} className="flex-1" onPress={() => router.push({ pathname: "/cash", params: { section: "loans" } })} accessibilityRole="button">
-          <Card className="flex-1 min-w-0 p-3.5">
+          <Card className="min-w-0 grow p-3.5">
             <View className="flex-row items-start justify-between gap-2">
               <Text className="min-w-0 flex-1 text-xs font-medium leading-snug text-muted-foreground">{c.label}</Text>
               <View className={cn("h-8 w-8 items-center justify-center rounded-lg", TONE[c.type].bg)}>

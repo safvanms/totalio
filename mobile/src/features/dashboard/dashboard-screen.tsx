@@ -125,7 +125,8 @@ export function DashboardScreen() {
   const cumulative = React.useMemo(() => timeSeries(points, range, autoTrend, weekStartsOn), [points, range, autoTrend, weekStartsOn]);
 
   const byId = React.useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const calculated = stats.filter((s) => s.category.type === "CALCULATED");
+  // Calculated categories with something to show (a total, or a formula error to fix); an empty one is left out.
+  const calculated = stats.filter((s) => s.category.type === "CALCULATED" && (s.total !== 0 || !!s.error));
   const recent = React.useMemo(() => [...points].sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : -1)).slice(0, 6), [points]);
   const vis = settings.dashboard.visibleCharts;
   const rangeLabel = describeRange(range, dateFormat);
@@ -214,8 +215,8 @@ export function DashboardScreen() {
             const formula = s.category.formula?.length ? formulaToString(s.category.formula, (id) => byId.get(id)?.name ?? "?", { pretty: true }) : "No formula yet";
             return (
               <Pressable key={s.category.id} className="min-w-0 flex-1" onPress={() => router.push(`/categories/${s.category.id}`)} accessibilityRole="button">
-                {/* flex-1, not h-full: a % height in an auto-height row blew the card up on iOS. */}
-                <Card className="min-w-0 flex-1 p-3.5">
+                {/* grow, not flex-1 or h-full: flex-1 squashed the card to its padding on iOS (its content spilled under the next card), and a % height blew it up. */}
+                <Card className="min-w-0 grow p-3.5">
                   <View className="flex-row items-start justify-between gap-2">
                     <Text numberOfLines={1} className="min-w-0 flex-1 text-xs font-medium leading-snug text-muted-foreground">
                       {s.category.name}
