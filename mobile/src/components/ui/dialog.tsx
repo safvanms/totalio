@@ -138,7 +138,7 @@ export function Dialog({
           style={[
             sheetMove,
             // Rounded top corners on every sheet, set directly so nothing can flatten them.
-            popup ? null : { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderCurve: "continuous" },
+            popup ? null : { borderTopLeftRadius: 32, borderTopRightRadius: 32, borderCurve: "continuous" },
             {
             shadowColor: "#000",
             shadowOpacity: 0.25,
