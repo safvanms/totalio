@@ -71,6 +71,9 @@ export async function listAudit(userId: string, params: Record<string, string | 
   return { items, nextCursor: more ? items[items.length - 1].id : null, total };
 }
 
+/** "yyyy-MM-dd HH:mm:ss" in India time (UTC+5:30), for the CSV downloads. */
+const istTime = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().replace("T", " ").slice(0, 19);
+
 const csvCell = (v: unknown) => {
   const s = v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -81,8 +84,8 @@ export async function auditCsv(userId: string, params: Record<string, string | u
   if (!(await prisma.user.findUnique({ where: { id: userId }, select: { id: true } }))) throw notFound("User");
   const q = querySchema.parse({ ...params, cursor: undefined, limit: 1 });
   const rows = await prisma.auditLog.findMany({ where: whereOf(userId, q), orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50_000 });
-  const head = ["Time (UTC)", "By", "Area", "Action", "What happened", "Details", "IP address", "Device"];
-  const lines = rows.map((r) => [r.createdAt.toISOString().replace("T", " ").slice(0, 19), r.actor, r.area, r.action, r.summary, r.details ?? "", r.ip ?? "", r.userAgent ?? ""].map(csvCell).join(","));
+  const head = ["Time (IST)", "By", "Area", "Action", "What happened", "Details", "IP address", "Device"];
+  const lines = rows.map((r) => [istTime(r.createdAt), r.actor, r.area, r.action, r.summary, r.details ?? "", r.ip ?? "", r.userAgent ?? ""].map(csvCell).join(","));
   return "﻿" + [head.join(","), ...lines].join("\r\n");
 }
 
@@ -156,7 +159,7 @@ const BATCH = 2_000;
 export function siteLogsCsvStream(params: Record<string, string | undefined>): ReadableStream<Uint8Array> {
   const { where } = siteLogWhere(params, { cursor: undefined, limit: 1 });
   const enc = new TextEncoder();
-  const head = ["Time (UTC)", "User", "Email", "User ID", "By", "Area", "Action", "What happened", "Details", "IP address", "Device"];
+  const head = ["Time (IST)", "User", "Email", "User ID", "By", "Area", "Action", "What happened", "Details", "IP address", "Device"];
   let cursor: string | null = null;
   let sent = 0;
   let started = false;
@@ -182,7 +185,7 @@ export function siteLogsCsvStream(params: Record<string, string | undefined>): R
           sent += rows.length;
           cursor = rows[rows.length - 1].id;
           const lines = rows.map((r) =>
-            [r.createdAt.toISOString().replace("T", " ").slice(0, 19), r.user.name, r.user.email, r.userId, r.actor, r.area, r.action, r.summary, r.details ?? "", r.ip ?? "", r.userAgent ?? ""]
+            [istTime(r.createdAt), r.user.name, r.user.email, r.userId, r.actor, r.area, r.action, r.summary, r.details ?? "", r.ip ?? "", r.userAgent ?? ""]
               .map(csvCell)
               .join(","),
           );

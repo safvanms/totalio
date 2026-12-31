@@ -262,7 +262,7 @@ function DownloadDialog({
           <DialogTitle className="flex items-center gap-2">
             <ScrollText className="h-4 w-4 text-muted-foreground" /> Download logs
           </DialogTitle>
-          <DialogDescription>A CSV file (opens in Excel or Google Sheets). Choose how much to include: up to the latest 3 months.</DialogDescription>
+          <DialogDescription>A CSV file (opens in Excel or Google Sheets), with times in India time (IST). Choose how much to include: up to the latest 3 months.</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4 pb-4">
           <div className="space-y-2">
