@@ -1,14 +1,13 @@
-import * as React from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Alert } from "react-native";
 import { router } from "expo-router";
-import { Eye, MoreHorizontal, Pencil, Plus, Sigma, Trash2, type LucideIcon } from "lucide-react-native";
-import { Dialog, Icon, Text } from "~/components/ui";
+import { Eye, Pencil, Plus, Sigma, Trash2 } from "lucide-react-native";
 import { confirm } from "~/components/ui/confirm";
 import { CategoryLabel } from "~/components/shared/common";
+import { ActionMenu } from "~/components/shared/action-menu";
 import { useDeleteCategory } from "~/hooks/use-data";
 import { useTerms } from "~/hooks/use-terms";
 import { useDialogs } from "~/stores/dialog-store";
-import { pluralize, cn } from "~/lib/utils";
+import { pluralize } from "~/lib/utils";
 import type { Category } from "@/lib/types";
 
 export const openCategoryDetail = (id: string) => router.push({ pathname: "/categories/[id]", params: { id } });
@@ -56,55 +55,23 @@ export function useDeleteCategoryFlow() {
   };
 }
 
-function ActionRow({ icon, label, onPress, destructive, disabled }: { icon: LucideIcon; label: string; onPress: () => void; destructive?: boolean; disabled?: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="menuitem"
-      disabled={disabled}
-      onPress={onPress}
-      className={cn("h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-accent", disabled && "opacity-50")}
-    >
-      <Icon as={icon} size={18} className={destructive ? "text-destructive" : "text-muted-foreground"} />
-      <Text className={cn("text-[15px] font-medium", destructive && "text-destructive")}>{label}</Text>
-    </Pressable>
-  );
-}
-
 /** "⋯" menu on a category card (View, Edit, Add expenses / Edit formula, Delete). */
 export function CategoryActions({ category, all }: { category: Category; all: Category[] }) {
-  const [open, setOpen] = React.useState(false);
   const { openCategory, openQuickAdd } = useDialogs();
   const t = useTerms();
   const remove = useDeleteCategoryFlow();
-  const after = (fn: () => void) => () => {
-    setOpen(false);
-    // Let the sheet close before the next one opens (two Modals at once misbehave on iOS).
-    setTimeout(fn, 250);
-  };
   return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Actions for ${category.name}`}
-        hitSlop={8}
-        onPress={() => setOpen(true)}
-        className="h-9 w-9 items-center justify-center rounded-lg active:bg-accent"
-      >
-        <Icon as={MoreHorizontal} size={18} className="text-muted-foreground" />
-      </Pressable>
-      <Dialog open={open} onOpenChange={setOpen} size="sm" title={<CategoryLabel category={category} showCode />}>
-        <View className="gap-0.5 pb-2">
-          <ActionRow icon={Eye} label="View details" onPress={after(() => openCategoryDetail(category.id))} />
-          <ActionRow icon={Pencil} label={`Edit ${t.category}`} onPress={after(() => openCategory({ category }))} />
-          {category.type === "NORMAL" ? (
-            <ActionRow icon={Plus} label="Add expenses" onPress={after(() => openQuickAdd(category.id))} />
-          ) : (
-            <ActionRow icon={Sigma} label="Edit formula" onPress={after(() => openFormulaBuilder(category.id))} />
-          )}
-          <View className="my-1 h-px bg-border" />
-          <ActionRow icon={Trash2} label="Delete" destructive disabled={remove.pending} onPress={after(() => void remove.run(category, all))} />
-        </View>
-      </Dialog>
-    </>
+    <ActionMenu
+      label={`Actions for ${category.name}`}
+      title={<CategoryLabel category={category} showCode />}
+      actions={[
+        { icon: Eye, label: "View details", onPress: () => openCategoryDetail(category.id) },
+        { icon: Pencil, label: `Edit ${t.category}`, onPress: () => openCategory({ category }) },
+        category.type === "NORMAL"
+          ? { icon: Plus, label: "Add expenses", onPress: () => openQuickAdd(category.id) }
+          : { icon: Sigma, label: "Edit formula", onPress: () => openFormulaBuilder(category.id) },
+        { icon: Trash2, label: "Delete", destructive: true, separated: true, disabled: remove.pending, onPress: () => void remove.run(category, all) },
+      ]}
+    />
   );
 }

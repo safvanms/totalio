@@ -2,6 +2,7 @@ import * as React from "react";
 import { Pressable, View } from "react-native";
 import { Activity, BellRing, CalendarDays, ChartColumn, Gauge, History, Lightbulb, Pencil, Repeat, Trash2, TrendingDown, TrendingUp, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Dialog, Icon, Text, toast } from "~/components/ui";
+import { ActionMenu } from "~/components/shared/action-menu";
 import { useTheme } from "~/lib/theme";
 import { useSaveBudget } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
@@ -79,26 +80,35 @@ export function BudgetDetailSheet({ a, onClose, onEdit, onDelete }: { a: BudgetA
           <View pointerEvents="none" className="absolute -right-24 -top-28 h-72 w-72 rounded-full" style={{ backgroundColor: hue.a(0.16) }} />
           <View pointerEvents="none" className="absolute -right-10 -top-14 h-44 w-44 rounded-full" style={{ backgroundColor: hue.a(0.12) }} />
 
-          {/* Icon, name, month · amount, status, edit, delete */}
-          <View>
-            <BudgetIconTile a={s} size={80} radius={24} iconSize={40} />
-            <Text accessibilityRole="header" numberOfLines={2} className="mt-4 text-2xl font-bold tracking-tight">
-              {s.name}
-            </Text>
-            <Text className="mt-1 text-base text-muted-foreground">
-              {monthLabel(s.month, true)} • {money(s.budget.amount)} / month
-            </Text>
-            <View className="mt-4 flex-row items-center gap-2">
-              <StatusChip status={s.status} className="shrink-0 self-center px-3 py-2" />
-              <Pressable onPress={() => onEdit(s)} accessibilityRole="button" className="h-9 shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3.5 active:bg-accent">
-                <Icon as={Pencil} size={15} className="text-foreground" />
-                <Text className="text-sm font-medium">Edit</Text>
-              </Pressable>
-              <Pressable onPress={() => onDelete(s)} accessibilityRole="button" className="h-9 shrink-0 flex-row items-center gap-1.5 rounded-full bg-destructive/10 px-3.5 active:bg-destructive/20">
-                <Icon as={Trash2} size={15} className="text-destructive" />
-                <Text className="text-sm font-medium text-destructive">Delete</Text>
-              </Pressable>
+          {/* Icon | name, month · amount, status | ⋯ menu (edit, delete) */}
+          <View className="flex-row items-start gap-4">
+            <BudgetIconTile a={s} size={76} radius={22} iconSize={36} />
+            <View className="min-w-0 flex-1">
+              <Text accessibilityRole="header" numberOfLines={2} className="text-xl font-bold tracking-tight">
+                {s.name}
+              </Text>
+              <Text className="mt-0.5 text-sm text-muted-foreground">
+                {monthLabel(s.month, true)} • {money(s.budget.amount)} / month
+              </Text>
+              <StatusChip status={s.status} className="mt-2 self-start" />
             </View>
+            <ActionMenu
+              label={`Actions for the ${s.name} budget`}
+              title={
+                <View className="flex-row items-center gap-2.5">
+                  <BudgetIconTile a={s} size={36} radius={10} iconSize={18} />
+                  <Text numberOfLines={1} className="shrink text-base font-semibold">
+                    {s.name}
+                  </Text>
+                </View>
+              }
+              actions={[
+                { icon: Pencil, label: "Edit budget", onPress: () => onEdit(s) },
+                { icon: Trash2, label: "Delete budget", destructive: true, onPress: () => onDelete(s) },
+              ]}
+              vertical
+              variant="round"
+            />
           </View>
 
           {/* Used ring | spent, left */}

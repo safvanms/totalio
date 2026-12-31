@@ -27,6 +27,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { HeroGradient } from "~/components/shared/hero-gradient";
 import { confirm } from "~/components/ui/confirm";
 import { CategoryIcon, CategoryLabel, EmptyState, ErrorState, StatCard } from "~/components/shared/common";
+import { ActionMenu } from "~/components/shared/action-menu";
 import { DateRangeFilter } from "~/components/shared/date-range-filter";
 import { Screen } from "~/components/layout/screen";
 import { useCategories, useDeleteExpenses, useExpensePoints, useExpenses, type ExpenseQuery } from "~/hooks/use-data";
@@ -116,22 +117,28 @@ export function CategoryDetailScreen() {
               {category.description ? ` · ${category.description}` : ""}
             </Text>
           </View>
+          <ActionMenu
+            label={`Actions for ${category.name}`}
+            title={<CategoryLabel category={category} />}
+            actions={[
+              { icon: Pencil, label: `Edit ${t.category}`, onPress: () => openCategory({ category }) },
+              {
+                icon: Trash2,
+                label: `Delete ${t.category}`,
+                destructive: true,
+                disabled: remove.pending,
+                onPress: async () => {
+                  if (!(await remove.run(category, all))) return;
+                  if (router.canGoBack()) router.back();
+                  else router.replace("/categories");
+                },
+              },
+            ]}
+            vertical
+            className="-mr-2"
+          />
         </View>
         <View className="flex-row flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            icon={Trash2}
-            loading={remove.pending}
-            onPress={async () => {
-              if (await remove.run(category, all)) router.canGoBack() ? router.back() : router.replace("/categories");
-            }}
-          >
-            Delete
-          </Button>
-          <Button variant="outline" size="sm" icon={Pencil} onPress={() => openCategory({ category })}>
-            Edit
-          </Button>
           {category.type === "NORMAL" ? (
             <Button size="sm" icon={Plus} onPress={() => openQuickAdd(category.id)}>
               {`Add to this ${t.category}`}

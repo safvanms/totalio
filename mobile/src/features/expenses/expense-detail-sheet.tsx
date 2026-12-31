@@ -1,22 +1,28 @@
 import * as React from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { CalendarDays, CloudOff, Pencil, Trash2 } from "lucide-react-native";
+import { Banknote, CalendarDays, Clock, CloudOff, FolderOpen, Landmark, MessageSquareText, NotebookText, Pencil, ReceiptText, Trash2, type LucideIcon } from "lucide-react-native";
 import { Button, Dialog, Icon, Separator, Skeleton, Text, confirm } from "~/components/ui";
-import { CategoryLabel } from "~/components/shared/common";
 import { useCategories, useDeleteExpenses, useExpense } from "~/hooks/use-data";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { isLocalId } from "~/lib/outbox";
 import { useDialogs } from "~/stores/dialog-store";
 import { sourceLabel } from "@/lib/sources";
-import { SourceIcon } from "./parts";
+import { useTheme } from "~/lib/theme";
+import { getCategoryIcon } from "@/lib/constants";
 
-function Item({ label, children }: { label: string; children: React.ReactNode }) {
+/** One detail: an icon in a soft tile, a small label, then the value. */
+function Item({ icon, label, children }: { icon: LucideIcon; label: string; children: React.ReactNode }) {
   return (
-    <View className="gap-1.5">
-      <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</Text>
-      {children}
+    <View className="flex-row items-start gap-3">
+      <View className="h-10 w-10 items-center justify-center rounded-xl bg-muted">
+        <Icon as={icon} size={18} className="text-muted-foreground" />
+      </View>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="text-[13px] text-muted-foreground">{label}</Text>
+        {children}
+      </View>
     </View>
   );
 }
@@ -31,6 +37,10 @@ export function ExpenseDetailSheet() {
   const t = useTerms();
   const category = categories.find((c) => c.id === expense?.categoryId);
   const close = () => showExpense(null);
+  const { colors } = useTheme();
+  const tint = category?.color ?? colors.primary;
+  const CategoryGlyph = (category ? getCategoryIcon(category.icon) : ReceiptText) as unknown as LucideIcon;
+  const SourceGlyph = expense?.sourceType === "BANK" ? Landmark : Banknote;
 
   const remove = async () => {
     if (!expense) return;
@@ -81,74 +91,72 @@ export function ExpenseDetailSheet() {
       ) : error || !expense ? (
         <Text className="text-sm text-muted-foreground">This expense could not be found. It may have been deleted.</Text>
       ) : (
-        <View className="gap-5">
-          <View>
-            <Text selectable className="text-lg font-semibold">
-              {expense.particular}
-            </Text>
-            <Text selectable className="mt-1 text-3xl font-semibold tracking-tight">
-              {money(expense.amount)}
-            </Text>
-            {isLocalId(expense.id) && (
-              <View className="mt-2 flex-row items-center gap-1.5 self-start rounded-full bg-warning/10 px-2.5 py-1">
-                <Icon as={CloudOff} size={12} className="text-warning" />
-                <Text className="text-xs text-warning">Waiting to sync</Text>
-              </View>
-            )}
+        <View className="gap-4">
+          <View className="flex-row items-center gap-4">
+            <Pressable
+              accessibilityRole={category ? "link" : undefined}
+              accessibilityLabel={category ? `Open ${category.name}` : undefined}
+              disabled={!category}
+              onPress={() => {
+                if (!category) return;
+                close();
+                router.push(`/categories/${category.id}`);
+              }}
+              className="h-16 w-16 items-center justify-center rounded-2xl active:opacity-70"
+              style={{ backgroundColor: `${tint}1f` }}
+            >
+              <CategoryGlyph color={tint} size={30} strokeWidth={1.8} />
+            </Pressable>
+            <View className="min-w-0 flex-1">
+              <Text selectable numberOfLines={2} className="text-base font-medium text-muted-foreground">
+                {expense.particular}
+              </Text>
+              <Text selectable numberOfLines={1} adjustsFontSizeToFit className="text-3xl font-bold tracking-tight">
+                {money(expense.amount)}
+              </Text>
+            </View>
           </View>
+          {isLocalId(expense.id) && (
+            <View className="flex-row items-center gap-1.5 self-start rounded-full bg-warning/10 px-2.5 py-1">
+              <Icon as={CloudOff} size={12} className="text-warning" />
+              <Text className="text-xs text-warning">Waiting to sync</Text>
+            </View>
+          )}
+          <Separator />
           <View className="gap-4">
-            <Item label={t.Category}>
-              {category ? (
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => {
-                    close();
-                    router.push(`/categories/${category.id}`);
-                  }}
-                  className="self-start rounded-lg active:opacity-70"
-                >
-                  <CategoryLabel category={category} showCode />
-                </Pressable>
-              ) : (
-                <Text className="text-sm">—</Text>
-              )}
-            </Item>
-            <Item label="Date">
-              <View className="flex-row items-center gap-2">
-                <Icon as={CalendarDays} size={16} className="text-muted-foreground" />
-                <Text className="text-sm">{date(expense.expenseDate)}</Text>
-              </View>
-            </Item>
-            <Item label="Paid from">
-              <View className="flex-row items-center gap-2">
-                <SourceIcon source={expense} className="text-muted-foreground" />
-                <Text className="text-sm">{sourceLabel(expense)}</Text>
-              </View>
-            </Item>
-            <Item label="Description">
-              {expense.description ? (
-                <Text selectable className="text-sm text-foreground/90">
-                  {expense.description}
+            {category ? (
+              <Item icon={FolderOpen} label={t.Category}>
+                <Text className="text-[15px] font-medium">
+                  {category.name}
+                  <Text className="font-mono text-[13px] text-muted-foreground"> · {category.code}</Text>
                 </Text>
-              ) : (
-                <Text className="text-sm text-muted-foreground">None</Text>
-              )}
+              </Item>
+            ) : null}
+            <Item icon={CalendarDays} label="Date">
+              <Text className="text-[15px] font-medium">{date(expense.expenseDate)}</Text>
             </Item>
-            <Item label="Notes">
-              {expense.notes ? (
-                <Text selectable className="text-sm text-foreground/90">
-                  {expense.notes}
-                </Text>
-              ) : (
-                <Text className="text-sm text-muted-foreground">None</Text>
-              )}
+            <Item icon={SourceGlyph} label="Paid from">
+              <Text className="text-[15px] font-medium">{sourceLabel(expense)}</Text>
+            </Item>
+            <Item icon={MessageSquareText} label="Description">
+              <Text selectable className="text-[15px] font-medium">
+                {expense.description || "None"}
+              </Text>
+            </Item>
+            <Item icon={NotebookText} label="Notes">
+              <Text selectable className="text-[15px] font-medium">
+                {expense.notes || "None"}
+              </Text>
             </Item>
           </View>
           <Separator />
-          <Text className="text-xs text-muted-foreground">
-            Created {new Date(expense.createdAt).toLocaleString()}
-            {expense.updatedAt !== expense.createdAt ? ` · Updated ${new Date(expense.updatedAt).toLocaleString()}` : ""}
-          </Text>
+          <View className="flex-row items-center gap-1.5">
+            <Icon as={Clock} size={14} className="text-muted-foreground" />
+            <Text className="flex-1 text-xs text-muted-foreground">
+              Created {new Date(expense.createdAt).toLocaleString()}
+              {expense.updatedAt !== expense.createdAt ? ` • Updated ${new Date(expense.updatedAt).toLocaleString()}` : ""}
+            </Text>
+          </View>
         </View>
       )}
     </Dialog>
