@@ -11,6 +11,7 @@ import { VaultProvider } from "@/components/vault/vault-gate";
 import { liveNotices } from "@/lib/server/site-controls";
 import { getEmergency } from "@/lib/server/site-controls";
 import { EmergencyScreen } from "@/components/shared/emergency-screen";
+import { within } from "@/lib/server/deadline";
 
 // Every page in this group needs a signed-in user; the check runs on the server.
 export const dynamic = "force-dynamic";
@@ -28,6 +29,8 @@ async function loadFrame(currentUser: typeof getCurrentUser) {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The most this page waits for the database before handing over to the browser's retry screen. */
+const BUDGET_MS = 14_000;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Emergency mode (admin › Site): only its message, nothing else on this page.
@@ -35,16 +38,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (emergency.on) return <EmergencyScreen title={emergency.title} message={emergency.message} />;
 
   // A brief database hiccup (it sleeps when idle) must not end on an error screen: wait a
-  // moment and try once more; if it still fails, the loader retries from the browser.
+  // moment and try once more; if it still fails, the browser keeps retrying. Never wait longer
+  // than BUDGET_MS: a hung connection would otherwise keep the loader up for a minute.
+  const started = Date.now();
   let frame: Awaited<ReturnType<typeof loadFrame>>;
   try {
-    frame = await loadFrame(getCurrentUser);
+    frame = await within(loadFrame(getCurrentUser), 9_000);
   } catch (e) {
     unstable_rethrow(e); // redirects
     console.warn("[app] loading the app frame failed, retrying", e);
-    await sleep(1200);
+    await sleep(1000);
+    const left = BUDGET_MS - (Date.now() - started);
     try {
-      frame = await loadFrame(loadCurrentUser); // not the per-request cache, which keeps the failure
+      if (left < 2_000) throw e;
+      frame = await within(loadFrame(loadCurrentUser), left); // not the per-request cache, which keeps the failure
     } catch (e2) {
       unstable_rethrow(e2);
       console.error("[app] loading the app frame failed twice; the browser will retry", e2);

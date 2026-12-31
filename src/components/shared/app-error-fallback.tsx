@@ -147,9 +147,10 @@ export function AppErrorFallback({ error, reset }: { error: Error & { digest?: s
       <div className="w-full max-w-sm text-center animate-fade-in">
         <img src="/brand/logo-128.png" alt="" width={64} height={64} className="mx-auto mb-6 h-16 w-16 drop-shadow-[0_6px_16px_rgba(124,50,249,0.35)]" />
         <h1 className="text-xl font-semibold tracking-tight">Totalio couldn&apos;t load</h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          {isNetwork(error) ? "Check your internet connection and try again." : "We tried a few times without luck. Please try again in a moment."} Your data is safe.
+        <p className="mt-2 text-balance text-sm leading-6 text-muted-foreground">
+          {isNetwork(error) ? "Check your internet connection and try again." : "We tried a few times without luck. Please try again in a moment."}
         </p>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">Your data is safe.</p>
         <button
           type="button"
           onClick={() => {

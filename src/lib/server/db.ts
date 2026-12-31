@@ -12,9 +12,11 @@ env.DIRECT_URL ||= env.DATABASE_URL_UNPOOLED || env.POSTGRES_URL_NON_POOLING || 
  *  - waking the database can take longer than the 5s connect timeout;
  *  - a transaction gets only 2s to start, easily missed while the database wakes;
  *  - the pooler (PgBouncer) needs `pgbouncer=true`, or prepared statements clash now and then;
- *  - a connection the pooler dropped while the function was frozen fails the next query.
- * So: longer timeouts, `pgbouncer=true` on pooled URLs, and a short retry for errors that
- * mean "the query never ran" (and, for reads, any dropped connection).
+ *  - a connection the pooler dropped while the function was frozen fails the next query, or worse,
+ *    hangs: with no socket timeout a dead connection can keep a page loading for a minute or more.
+ * So: longer connect timeouts, a socket timeout (a hung query fails and is retried on a fresh
+ * connection), `pgbouncer=true` on pooled URLs, and a short retry for errors that mean "the query
+ * never ran" (and, for reads, any dropped connection).
  */
 
 /** The pooled Postgres URL with safe defaults added (only where the URL doesn't set them). */
@@ -26,7 +28,8 @@ export function hardenUrl(url: string): string {
       if (!u.searchParams.has(k)) u.searchParams.set(k, v);
     };
     set("connect_timeout", "15");
-    set("pool_timeout", "20");
+    set("pool_timeout", "10");
+    set("socket_timeout", "30");
     if (/-pooler\.|pooler|pgbouncer/i.test(u.hostname) || u.port === "6543") set("pgbouncer", "true");
     return u.toString();
   } catch {
@@ -37,9 +40,9 @@ export function hardenUrl(url: string): string {
 const READS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy", "$queryRaw", "$queryRawUnsafe"]);
 
 /** Errors that mean the query never reached the database: safe to retry, even for writes. */
-const NOT_STARTED = /Can't reach database server|Timed out fetching a new connection|Unable to start a transaction in the given time|Connection refused|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|database system is (starting up|shutting down)|too many (connections|clients)|Tenant or user not found/i;
+const NOT_STARTED = /Can't reach database server|Timed out fetching a new connection|Unable to start a transaction in the given time|Connection refused|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|database system is (starting up|shutting down)|too many (connections|clients)|Tenant or user not found|Couldn't connect to compute node|compute node|Control plane request failed|endpoint is disabled/i;
 /** A connection that broke during the query: retried for reads only (a write may have been applied). */
-const DROPPED = /Server has closed the connection|Connection reset|ECONNRESET|EPIPE|terminating connection|connection (closed|terminated)|prepared statement .* (already exists|does not exist)|Error in PostgreSQL connection|socket hang up/i;
+const DROPPED = /Server has closed the connection|Connection reset|ECONNRESET|EPIPE|terminating connection|connection (closed|terminated)|prepared statement .* (already exists|does not exist)|Error in PostgreSQL connection|socket hang up|Timed out during query execution|Operation timed out|socket timeout/i;
 const NOT_STARTED_CODES = new Set(["P1001", "P1002", "P2024"]);
 const DROPPED_CODES = new Set(["P1008", "P1017"]);
 

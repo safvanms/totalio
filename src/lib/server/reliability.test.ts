@@ -118,7 +118,8 @@ describe("database hardening", async () => {
     const u = new URL(hardenUrl("postgresql://u:p@ep-x-pooler.aws.neon.tech/db?sslmode=require&connect_timeout=30"));
     expect(u.searchParams.get("sslmode")).toBe("require");
     expect(u.searchParams.get("connect_timeout")).toBe("30");
-    expect(u.searchParams.get("pool_timeout")).toBe("20");
+    expect(u.searchParams.get("pool_timeout")).toBe("10");
+    expect(u.searchParams.get("socket_timeout")).toBe("30");
     expect(u.searchParams.get("pgbouncer")).toBe("true");
     expect(new URL(hardenUrl("postgres://u:p@db.example.com/db")).searchParams.has("pgbouncer")).toBe(false);
     expect(hardenUrl("file:./dev.db")).toBe("file:./dev.db");
