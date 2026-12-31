@@ -26,14 +26,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(() => {
     const qc = new QueryClient({
       defaultOptions: {
-        // lib/api-client already retries dropped connections and brief outages; this is one more try for anything else.
-        queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: (n, e) => n < 1 && !(e instanceof ApiRequestError && (e.status === 0 || e.status >= 400)) },
+        // Each thing loads once and is shown from memory after that, also when you come back to a page,
+        // to keep database work down. Reloading the browser page starts fresh and fetches everything again;
+        // a save refreshes what it changed. lib/api-client already retries dropped connections and brief
+        // outages; retry is one more try for anything else.
+        queries: { staleTime: Infinity, gcTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: (n, e) => n < 1 && !(e instanceof ApiRequestError && (e.status === 0 || e.status >= 400)) },
         mutations: { retry: 0 },
       },
     });
-    // Admin pages load each thing once and show it from memory after that, also when you come back to a page.
-    // Reloading the browser page starts fresh and fetches everything again; an admin action still refreshes what it changed.
-    qc.setQueryDefaults(["admin"], { staleTime: Infinity, gcTime: Infinity, refetchOnReconnect: false });
     return qc;
   });
   return (

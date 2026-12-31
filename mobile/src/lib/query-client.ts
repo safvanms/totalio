@@ -10,7 +10,9 @@ import { useVaultStore } from "@/stores/vault-store";
 /*
  * React Query, as on the website, plus what a phone needs:
  *  - online/offline from NetInfo: queries pause offline and resume on reconnect;
- *  - refetch when the app comes back to the foreground;
+ *  - data is shown from the cache and not fetched again on its own: it refreshes when the app
+ *    starts (onAppStart), on pull to refresh, after offline saves go through, and when the app
+ *    comes back after 30 minutes or more away (lib/sync.ts). A save refreshes what it changed;
  *  - the cache is saved on the device (SQLite kv), so the app opens instantly
  *    and keeps working offline with the last data it saw (persistOptions below).
  */
@@ -35,7 +37,7 @@ export const queryClient = new QueryClient({
   }),
   defaultOptions: {
     queries: {
-      staleTime: 30_000,
+      staleTime: Infinity,
       gcTime: 7 * 24 * 3_600_000, // keep for the saved cache
       networkMode: "offlineFirst",
       // lib/api already retries dropped connections and brief outages several times.
@@ -69,3 +71,14 @@ export const persistOptions = {
 };
 
 export const isOnline = () => onlineManager.isOnline();
+
+/** After the saved cache is loaded at app start: show it at once, then fetch everything fresh (the "reload"). */
+export function onAppStart() {
+  // A fetch already running started after the cache loaded, so it is fresh: let it finish.
+  void queryClient.invalidateQueries(undefined, { cancelRefetch: false });
+}
+
+/** Mark everything out of date and fetch what is on screen now (pull to refresh, coming back after a while). */
+export function refreshEverything() {
+  return queryClient.invalidateQueries();
+}

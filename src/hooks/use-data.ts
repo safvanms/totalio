@@ -210,7 +210,7 @@ export function useExpense(id: string | null) {
 }
 
 export function useSettingsQuery() {
-  return hydrationSafe(useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>("/api/settings"), staleTime: 5 * 60_000 }));
+  return hydrationSafe(useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>("/api/settings") }));
 }
 
 /* Mutations ----------------------------------------------------------- */
@@ -633,7 +633,7 @@ export function useUnpayEmi() {
 
 /** Credit Book company details (shop name, biller, phone); null until saved. */
 export function useBusinessProfile(opts: { enabled?: boolean } = {}) {
-  return useQuery({ queryKey: keys.businessProfile, queryFn: () => api<BusinessProfile | null>("/api/business-profile"), enabled: opts.enabled ?? true, staleTime: 5 * 60_000 });
+  return useQuery({ queryKey: keys.businessProfile, queryFn: () => api<BusinessProfile | null>("/api/business-profile"), enabled: opts.enabled ?? true });
 }
 
 export function useSaveBusinessProfile() {

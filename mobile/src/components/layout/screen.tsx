@@ -30,14 +30,14 @@ export function useCompactOnScroll() {
   );
 }
 
-/** Pull to refresh: refetches every query on screen. */
+/** Pull to refresh: fetches everything again (what is on screen now, the rest when next opened). */
 export function useRefresh() {
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = React.useState(false);
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
     try {
-      await qc.refetchQueries({ type: "active" });
+      await qc.invalidateQueries();
     } finally {
       setRefreshing(false);
     }

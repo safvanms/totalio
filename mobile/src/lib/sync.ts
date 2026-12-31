@@ -5,7 +5,7 @@ import * as TaskManager from "expo-task-manager";
 import { setApiToken, getApiToken } from "./api";
 import { flushOutbox, pendingCount } from "./outbox";
 import { on } from "./events";
-import { queryClient } from "./query-client";
+import { queryClient, refreshEverything } from "./query-client";
 import { kv, KEYS, secure } from "./storage";
 import { rescheduleEmiReminders } from "~/features/emis/emi-notifications";
 import { rescheduleMoneyReminders } from "~/features/reminders/money-reminders";
@@ -79,9 +79,18 @@ export async function unregisterBackgroundSync() {
   if (await TaskManager.isTaskRegisteredAsync(SYNC_TASK).catch(() => false)) await BackgroundTask.unregisterTaskAsync(SYNC_TASK).catch(() => {});
 }
 
+/** Away this long, the app fetches everything again when it comes back (the data is otherwise kept). */
+export const AWAY_REFRESH_MS = 30 * 60_000;
+
+/** True when the app was in the background long enough to fetch everything again. */
+export function awayLongEnough(leftAt: number, now = Date.now()) {
+  return leftAt > 0 && (now - leftAt >= AWAY_REFRESH_MS || now < leftAt);
+}
+
 /** Foreground triggers; returns a cleanup. Call once while signed in. */
 export function startForegroundSync(): () => void {
   let wasOffline = false;
+  let leftAt = 0;
   const net = NetInfo.addEventListener((s) => {
     const online = s.isConnected !== false && s.isInternetReachable !== false;
     // flushOutbox emits "synced" when it sent anything, which reloads (below): no second reload here.
@@ -89,7 +98,16 @@ export function startForegroundSync(): () => void {
     wasOffline = !online;
   });
   const app = AppState.addEventListener("change", (st) => {
-    if (st === "active" && pendingCount()) void flushOutbox();
+    if (st === "background") {
+      leftAt = Date.now();
+      return;
+    }
+    if (st !== "active") return;
+    const stale = awayLongEnough(leftAt);
+    leftAt = 0;
+    // Saves waiting to go out first; "synced" then fetches everything (below).
+    if (pendingCount()) void flushOutbox();
+    else if (stale) void refreshEverything();
   });
   const synced = on("synced", () => void queryClient.invalidateQueries());
   if (pendingCount()) void flushOutbox();

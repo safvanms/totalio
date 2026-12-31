@@ -42,8 +42,14 @@ export function useBilling() {
     queryKey: BILLING_KEY,
     queryFn: () => api<{ billing: BillingStatus; payments: PaymentRow[] }>("/api/billing"),
     initialData: initial ? { billing: initial, payments: [] } : undefined,
-    initialDataUpdatedAt: 0, // still fetch the payment history once
-    refetchInterval: 10 * 60_000,
+    initialDataUpdatedAt: 0,
+    // The server-rendered status has no payment history: fetch it once, then keep it.
+    staleTime: (q) => (q.state.dataUpdatedAt === 0 ? 0 : Infinity),
+    // A plan that is settled (paid and not ending soon, or payments off) needs no checks; otherwise once an hour.
+    refetchInterval: (q) => {
+      const b = q.state.data?.billing;
+      return b && (b.state === "off" || (b.state === "paid" && !b.endingSoon)) ? false : 60 * 60_000;
+    },
   });
 }
 

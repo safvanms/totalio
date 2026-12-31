@@ -22,7 +22,7 @@ import {
   Geist_900Black,
 } from "@expo-google-fonts/geist";
 import { ThemeProvider, DarkTheme, DefaultTheme } from "expo-router";
-import { queryClient, persistOptions, persister } from "~/lib/query-client";
+import { onAppStart, queryClient, persistOptions, persister } from "~/lib/query-client";
 import { useAuth, onSignOut, onSessionReset } from "~/stores/auth-store";
 import { resetOutbox } from "~/lib/outbox";
 import { useVaultStore } from "@/stores/vault-store";
@@ -160,7 +160,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions} onSuccess={onAppStart}>
         <ThemeProvider value={navTheme}>
           <View className={dark ? "dark flex-1 bg-background" : "flex-1 bg-background"}>
             <StatusBar style={dark ? "light" : "dark"} />
