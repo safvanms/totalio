@@ -20,6 +20,7 @@ import {
 } from "~/components/charts";
 import { useCategories, useExpensePoints } from "~/hooks/use-data";
 import { useDateRange } from "~/hooks/use-date-range";
+import { periodWords } from "~/lib/period";
 import { useFormat, useSettings } from "~/hooks/use-settings";
 import { useAddExpenses } from "~/hooks/use-add-expenses";
 import { useTerms } from "~/hooks/use-terms";
@@ -89,6 +90,8 @@ export function DashboardScreen() {
   const settings = useSettings();
   const { money, date, dateFormat, weekStartsOn } = useFormat();
   const { state, range, setState } = useDateRange("dashboard");
+  // The range in words ("this month", "last month"…) for empty charts and lists.
+  const period = periodWords(state, range);
   const cats = useCategories();
   const pts = useExpensePoints(range);
   const { openCategory, showExpense } = useDialogs();
@@ -147,7 +150,7 @@ export function DashboardScreen() {
 
   if (cats.error || pts.error) {
     return (
-      <Screen>
+      <Screen period={period}>
         {header}
         <ErrorState
           error={cats.error ?? pts.error}
@@ -164,7 +167,7 @@ export function DashboardScreen() {
 
   if (!loading && categories.length === 0) {
     return (
-      <Screen>
+      <Screen period={period}>
         {header}
         <Card>
           <EmptyState
@@ -192,11 +195,11 @@ export function DashboardScreen() {
   }
 
   return (
-    <Screen>
+    <Screen period={period}>
       {header}
 
       {/* The first thing people see: the balance and shortcuts, then one calm spending summary */}
-      <View className="gap-3" accessibilityLabel="Summary">
+      <View className="gap-5" accessibilityLabel="Summary">
         <FadeIn>
           <CashInHandCard position={cashPos} loading={cash.loading} asOf={cash.asOf} series={cash.series} />
         </FadeIn>
@@ -206,11 +209,11 @@ export function DashboardScreen() {
       </View>
 
       {/* EMIs & bills due soon (✕ hides one until tomorrow) */}
-      <EmiReminders className="mt-4" />
+      <EmiReminders className="mt-5" />
 
       {/* One card per calculated category: its total for the period and the formula behind it. */}
       {settings.dashboard.showCalculatedOnDashboard && !loading && calculated.length > 0 && (
-        <Pairs className="mt-3">
+        <Pairs className="mt-5">
           {calculated.map((s) => {
             const formula = s.category.formula?.length ? formulaToString(s.category.formula, (id) => byId.get(id)?.name ?? "?", { pretty: true }) : "No formula yet";
             return (
@@ -243,18 +246,18 @@ export function DashboardScreen() {
       )}
 
       {/* Borrowing & lending: combined amounts still open */}
-      {!loading && <LoanSummaryCards className="mt-3" />}
+      {!loading && <LoanSummaryCards className="mt-5" />}
 
       {/* Budgets: this month's that need attention first (hidden until one exists) */}
-      {!loading && <BudgetSnapshot className="mt-4" />}
+      {!loading && <BudgetSnapshot className="mt-5" />}
 
-      {!loading && points.length === 0 && <EarlierEntriesHint range={range} onShow={setState} className="mt-4" />}
+      {!loading && points.length === 0 && <EarlierEntriesHint range={range} onShow={setState} className="mt-5" />}
       {!loading && points.length === 0 && (
-        <Card className="mt-4">
+        <Card className="mt-5">
           <EmptyState
             compact
             icon={Receipt}
-            title={brandNew ? "No expenses yet" : "No expenses in this period"}
+            title={brandNew ? "No expenses yet" : `No expenses ${period}`}
             description={
               brandNew
                 ? "Add your first expense to see your charts come alive. Not sure where to start? Take a quick demo with sample data; your own account isn't touched."
@@ -290,7 +293,7 @@ export function DashboardScreen() {
         </Card>
       )}
 
-      <View className="mt-4 gap-4">
+      <View className="mt-5 gap-5">
         {loading ? (
           <>
             <CardSkeleton className="h-[340px]" />
@@ -377,7 +380,7 @@ export function DashboardScreen() {
               </CardHeader>
               <CardContent>
                 {recent.length === 0 ? (
-                  <Text className="py-8 text-center text-sm text-muted-foreground">No expenses in this period.</Text>
+                  <Text className="py-8 text-center text-sm text-muted-foreground">{`No expenses ${period}.`}</Text>
                 ) : (
                   <View>
                     {recent.map((e, i) => {

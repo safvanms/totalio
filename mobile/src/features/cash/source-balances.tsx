@@ -27,7 +27,7 @@ export function SourceBalancesCard({ position, points, className, action }: { po
   const rows = React.useMemo(() => balancesBySource(position, points), [position, points]);
   if (position.state !== "active" || rows.length === 0) return null;
   return (
-    <View accessibilityLabel="Your accounts" className={cn("gap-3", className)}>
+    <View accessibilityLabel="Your accounts" className={cn("gap-4", className)}>
       <View className="flex-row items-center justify-between gap-3">
         <Text className="text-lg font-semibold tracking-tight">Your Accounts</Text>
         {action}

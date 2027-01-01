@@ -1,12 +1,14 @@
 import * as React from "react";
-import { RefreshControl, ScrollView, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from "react-native";
+import { RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from "react-native";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useScrollToTop } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MotionScope } from "~/components/ui/motion";
 import { Easing, cancelAnimation, scrollTo, useAnimatedReaction, useAnimatedRef, useSharedValue, withTiming } from "react-native-reanimated";
 import { cn } from "~/lib/utils";
 import { useTheme } from "~/lib/theme";
 import { useUiStore } from "~/stores/ui-store";
+import { PeriodProvider } from "~/lib/period";
 
 /**
  * Tucks the tab bar away while scrolling down and brings it back when scrolling
@@ -28,6 +30,16 @@ export function useCompactOnScroll() {
     },
     [set],
   );
+}
+
+/**
+ * The room a tab page leaves at its top: the status bar, plus any banner pinned under it. Tab pages run
+ * full screen (the header floats over them), so their content scrolls up under the status bar.
+ */
+export function useTabTopInset() {
+  const top = useSafeAreaInsets().top;
+  const banners = useUiStore((s) => s.topBanners);
+  return top + banners;
 }
 
 /** Pull to refresh: fetches everything again (what is on screen now, the rest when next opened). */
@@ -111,7 +123,7 @@ export function useGlideToTop() {
  * the tab bar tucking away while scrolling. Tapping the tab it is on again scrolls it back to the top,
  * as in WhatsApp and other apps.
  */
-export function Screen({ children, className, contentClassName, refresh = true, tabs = true, ref, onScroll: onScrollProp, onScrollBeginDrag, ...props }: ScrollViewProps & { ref?: React.Ref<React.ComponentRef<typeof ScrollView>>; className?: string; contentClassName?: string; refresh?: boolean; tabs?: boolean; children: React.ReactNode }) {
+export function Screen({ children, className, contentClassName, refresh = true, tabs = true, period, ref, onScroll: onScrollProp, onScrollBeginDrag, ...props }: ScrollViewProps & { ref?: React.Ref<React.ComponentRef<typeof ScrollView>>; className?: string; contentClassName?: string; refresh?: boolean; tabs?: boolean; /** The page's date range in words, for empty charts and lists (periodWords) */ period?: string; children: React.ReactNode }) {
   const onScroll = useCompactOnScroll();
   const { refreshing, onRefresh } = useRefresh();
   const glide = useGlideToTop();
@@ -124,10 +136,12 @@ export function Screen({ children, className, contentClassName, refresh = true, 
     [ref, glide],
   );
   const { colors } = useTheme();
+  const topInset = useTabTopInset();
   useIsFetching(); // keeps the spinner in step with background refreshes
   // MotionScope sits outside the ScrollView: inside, it would become the ScrollView's only child, and
   // stickyHeaderIndices={[0]} would then pin the whole page (nothing below could scroll into view).
   return (
+    <PeriodProvider words={period}>
     <MotionScope>
     <ScrollView
       ref={setRef}
@@ -144,11 +158,14 @@ export function Screen({ children, className, contentClassName, refresh = true, 
         onScrollBeginDrag?.(e);
       }}
       scrollEventThrottle={32}
-      refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
+      refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} progressViewOffset={tabs ? topInset : undefined} /> : undefined}
       {...props}
     >
+      {/* Tab pages: room for the status bar, inside the scroll so the page slides up under it. */}
+      {tabs && topInset > 0 ? <View style={{ height: topInset }} /> : null}
       {children}
     </ScrollView>
     </MotionScope>
+    </PeriodProvider>
   );
 }

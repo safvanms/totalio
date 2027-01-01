@@ -32,6 +32,7 @@ import { DateRangeFilter } from "~/components/shared/date-range-filter";
 import { Screen } from "~/components/layout/screen";
 import { useCategories, useDeleteExpenses, useExpensePoints, useExpenses, type ExpenseQuery } from "~/hooks/use-data";
 import { useDateRange } from "~/hooks/use-date-range";
+import { periodWords, usePeriodWords } from "~/lib/period";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { cn, formatPercent } from "~/lib/utils";
@@ -46,6 +47,8 @@ export function CategoryDetailScreen() {
   const id = typeof params.id === "string" ? params.id : "";
   const { data: categories, isLoading, error, refetch } = useCategories();
   const { state: rangeState, range, setState: setRange } = useDateRange("category");
+  // The range in words ("this month", "last month"…) for empty charts and lists.
+  const period = periodWords(rangeState, range);
   const { data: points = [], isLoading: pointsLoading, isFetching: pointsFetching } = useExpensePoints(range);
   const { openCategory, openQuickAdd } = useDialogs();
   const t = useTerms();
@@ -56,7 +59,7 @@ export function CategoryDetailScreen() {
 
   if (isLoading) {
     return (
-      <Screen tabs={false}>
+      <Screen period={period} tabs={false}>
         <View className="flex-row items-center gap-4">
           <Skeleton className="h-12 w-12 rounded-xl" />
           <View className="flex-1 gap-2">
@@ -70,14 +73,14 @@ export function CategoryDetailScreen() {
   }
   if (error) {
     return (
-      <Screen tabs={false}>
+      <Screen period={period} tabs={false}>
         <ErrorState error={error} onRetry={() => refetch()} />
       </Screen>
     );
   }
   if (!category) {
     return (
-      <Screen tabs={false}>
+      <Screen period={period} tabs={false}>
         <Stack.Screen options={{ title: t.Category }} />
         <Card>
           <EmptyState
@@ -97,7 +100,7 @@ export function CategoryDetailScreen() {
   const dependents = all.filter((c) => category.dependentIds.includes(c.id));
 
   return (
-    <Screen tabs={false}>
+    <Screen period={period} tabs={false}>
       <Stack.Screen options={{ title: category.name }} />
       <View className="mb-6 gap-4">
         <View className="flex-row items-start gap-4">
@@ -219,6 +222,7 @@ function DetailStatsSkeleton() {
 type SortState = { sort: NonNullable<ExpenseQuery["sort"]>; order: "asc" | "desc" };
 
 function NormalDetail({ category, points, range }: { category: Category; all: Category[]; points: ExpensePoint[]; range: DateRange }) {
+  const words = usePeriodWords();
   const { money, dateFormat } = useFormat();
   const { openQuickAdd } = useDialogs();
   const t = useTerms();
@@ -267,7 +271,7 @@ function NormalDetail({ category, points, range }: { category: Category; all: Ca
             <ErrorState error={list.error} onRetry={() => list.refetch()} />
           </View>
         ) : !list.data?.items.length ? (
-          <EmptyState compact icon={Receipt} title="No entries in this period" description="Add one below. Totals and formulas update immediately." />
+          <EmptyState compact icon={Receipt} title={`No entries ${words}`} description="Add one below. Totals and formulas update immediately." />
         ) : (
           <>
             {list.data.items.map((e, i) => (
@@ -465,6 +469,7 @@ function CalculatedDetail({ category, all, points, range }: { category: Category
 
 /** The website's CalculatedHistoryChart as a scrollable bar list: per-period or running total. */
 function HistoryBars({ categories, category, points, range }: { categories: Category[]; category: Category; points: ExpensePoint[]; range: DateRange }) {
+  const words = usePeriodWords();
   const { money, weekStartsOn } = useFormat();
   const bounds = effectiveBounds(range, points);
   const auto: Interval = bounds ? autoInterval(daysInRange(bounds.from, bounds.to)) : "month";
@@ -499,7 +504,7 @@ function HistoryBars({ categories, category, points, range }: { categories: Cate
         ]}
       />
       {!hasData ? (
-        <Text className="py-8 text-center text-sm text-muted-foreground">No expenses in this period yet.</Text>
+        <Text className="py-8 text-center text-sm text-muted-foreground">{`No expenses ${words}.`}</Text>
       ) : (
         <View className="gap-2">
           {rows.slice(-60).map((r) => (

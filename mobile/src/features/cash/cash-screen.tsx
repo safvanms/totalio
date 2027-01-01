@@ -151,9 +151,9 @@ export function CashScreen() {
         <>
           {/* Combined balance first, then each account, then the period */}
           <CashAmountCard position={position} loading={loading} />
-          {!loading && <SourceBalancesCard position={position} points={points} className="mt-3" action={<TransferButton onPress={() => setTransferOpen(true)} />} />}
-          <CashPeriodCard position={position} loading={loading} className="mt-3" />
-          <OverspentCard position={position} className="mt-3" />
+          {!loading && <SourceBalancesCard position={position} points={points} className="mt-6" action={<TransferButton onPress={() => setTransferOpen(true)} />} />}
+          <CashPeriodCard position={position} loading={loading} className="mt-5" />
+          <OverspentCard position={position} className="mt-5" />
 
           {loading ? (
             <View className="mt-5 gap-3">
@@ -175,7 +175,7 @@ export function CashScreen() {
               />
             </Card>
           ) : (
-            <View className="mt-5 gap-5">
+            <View className="mt-6 gap-5">
               {GROUPS.filter((g) => grouped[g.status].length).map((g) => (
                 <Card key={g.status} className="overflow-hidden">
                   <CardHeader>

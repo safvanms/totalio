@@ -21,6 +21,7 @@ import { EmiSection } from "~/features/emis/emi-ui";
 import { SavingsSection } from "~/features/savings/savings-section";
 import { Motion } from "~/components/ui/motion";
 import { Spotlight } from "~/components/ui/spotlight";
+import { useShadow } from "~/lib/theme";
 
 type Filter = "all" | "attention" | BudgetStatus;
 type Sort = "attention" | "used" | "left" | "amount" | "name";
@@ -131,14 +132,14 @@ export function BudgetsScreen() {
             }
           />
         </Card>
-        {overview.suggestions.length > 0 && <SuggestionsCard overview={overview} className="mt-5" />}
+        {overview.suggestions.length > 0 && <SuggestionsCard overview={overview} className="mt-6" />}
         {isCurrent && (
-          <Spotlight pulse={pulse("savings")} className="mt-5" onLayout={(e) => onSectionLayout("savings", e.nativeEvent.layout.y, false)}>
+          <Spotlight pulse={pulse("savings")} className="mt-6" onLayout={(e) => onSectionLayout("savings", e.nativeEvent.layout.y, false)}>
             <SavingsSection />
           </Spotlight>
         )}
         {isCurrent && (
-          <Spotlight pulse={pulse("emis")} className="mt-5" onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, false)}>
+          <Spotlight pulse={pulse("emis")} className="mt-6" onLayout={(e) => onEmiLayout(e.nativeEvent.layout.y, false)}>
             <EmiSection />
           </Spotlight>
         )}
@@ -146,7 +147,7 @@ export function BudgetsScreen() {
     );
   else
     body = (
-      <View className="gap-4" onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)}>
+      <View className="gap-6" onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)}>
         {/* 1. Where you stand */}
         <SummaryCard overview={overview} month={month} isCurrent={isCurrent} onOpenOverall={overview.overall ? () => setDetailId(overview.overall!.budget.id) : undefined} />
         <StatusPanel overview={overview} filter={filter} onFilter={setFilter} />
@@ -496,6 +497,7 @@ function BudgetList({
 /** One budget: its icon, name and monthly amount. Tap for the details (charts, advice, edit, delete). */
 function BudgetCard({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
   const { money } = useFormat();
+  const shadow = useShadow();
   return (
     <Pressable
       onPress={onOpen}
@@ -503,7 +505,7 @@ function BudgetCard({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
       accessibilityLabel={`${a.name}, ${money(a.budget.amount)} a month`}
       accessibilityHint="Opens charts, advice, edit and delete."
       className="min-w-0 flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80"
-      style={{ shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}
+      style={shadow.row}
     >
       <BudgetIconTile a={a} size={48} radius={12} iconSize={24} />
       <View className="min-w-0 flex-1">

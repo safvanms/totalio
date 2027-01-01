@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { CalendarDays, ChevronRight, PiggyBank, Plus } from "lucide-react-native";
 import { Button, Card, Icon, Text } from "~/components/ui";
 import { useFormat } from "~/hooks/use-settings";
-import { alpha, useTheme } from "~/lib/theme";
+import { alpha, useShadow, useTheme } from "~/lib/theme";
 import { cn } from "~/lib/utils";
 import { monthOf, type BudgetAnalysis } from "@/lib/budget";
 import { todayKey } from "@/lib/dates";
@@ -80,6 +80,7 @@ export function BudgetSnapshot({ className }: { className?: string }) {
 /** Icon, name, "₹X is remaining" and a chevron. Opens the budget on the Budgets screen. */
 function BudgetRow({ a }: { a: BudgetAnalysis }) {
   const { money } = useFormat();
+  const shadow = useShadow();
   const over = a.leftToday < 0;
   const amount = money(Math.abs(a.leftToday));
   return (
@@ -88,7 +89,7 @@ function BudgetRow({ a }: { a: BudgetAnalysis }) {
       accessibilityRole="button"
       accessibilityLabel={`${a.name}: ${amount} ${over ? "overspent today" : "is remaining today"}`}
       className="min-w-0 flex-row items-center gap-3 rounded-2xl border border-border bg-card p-2.5 active:opacity-80"
-      style={{ shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}
+      style={shadow.row}
     >
       <BudgetIconTile a={a} size={44} radius={12} iconSize={22} />
       <View className="min-w-0 flex-1">

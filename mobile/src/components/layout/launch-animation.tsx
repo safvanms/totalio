@@ -2,6 +2,7 @@ import * as React from "react";
 import { StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import * as SplashScreen from "expo-splash-screen";
+import { useIsRestoring } from "@tanstack/react-query";
 import Animated, { Easing, FadeIn, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { Fingerprint } from "lucide-react-native";
 import { Button, Text } from "~/components/ui";
@@ -17,8 +18,10 @@ const LIFT = 26;
 /** The intro plays for at least this long before the app is revealed. */
 const INTRO_MS = 650;
 const EXIT_MS = 320;
-/** After the app has mounted behind the overlay, a beat for its first layout before the exit. */
-const SETTLE_MS = 80;
+/** After the app has mounted behind the overlay, a beat for its first layout (and its cards' fade-in) before the exit. */
+const SETTLE_MS = 180;
+/** The longest the hand-over from the native splash waits for the logo to be drawn. */
+const LOGO_WAIT_MS = 600;
 
 /** The standard iOS ease. */
 const ease = Easing.bezier(0.25, 0.1, 0.25, 1);
@@ -36,12 +39,25 @@ const ease = Easing.bezier(0.25, 0.1, 0.25, 1);
  * Theme: the native splash follows the phone's light/dark, so the backdrop starts in that colour
  * and fades into the theme chosen in Settings, rather than switching all at once.
  *
+ * No flash: the native splash is only hidden once this overlay's logo has actually been drawn (an image
+ * still decoding showed a blank frame, then the logo popping in), and the app is only revealed once the
+ * saved data has been read back (otherwise it showed empty placeholders that then filled in).
+ *
  * Smoothness: building the app's screens is heavy work on both threads, so the intro settles within
  * INTRO_MS, only then is the app mounted behind the overlay (`onIntroDone`) while the logo holds still,
  * and the exit starts a few frames later, once those screens are on screen and the threads are free again.
  */
-export function LaunchAnimation({ ready, dark, hold = false, onIntroDone, onDone }: { ready: boolean; dark: boolean; hold?: boolean; onIntroDone?: () => void; onDone: () => void }) {
+export function LaunchAnimation({ ready: appReady, dark, hold = false, onIntroDone, onDone }: { ready: boolean; dark: boolean; hold?: boolean; onIntroDone?: () => void; onDone: () => void }) {
   const [introDone, setIntroDone] = React.useState(false);
+  // Saved data still being read back: keep the overlay up, so the first screen shows filled in.
+  const restoring = useIsRestoring();
+  const ready = appReady && !restoring;
+  // The logo is on screen (or we stopped waiting for it): only then does the native splash go.
+  const [logoShown, setLogoShown] = React.useState(false);
+  React.useEffect(() => {
+    const t = setTimeout(() => setLogoShown(true), LOGO_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
   const reduceMotion = useReducedMotion();
 
   const intro = useSharedValue(0);
@@ -52,16 +68,17 @@ export function LaunchAnimation({ ready, dark, hold = false, onIntroDone, onDone
   // First frame on screen (it looks exactly like the native splash): hand over from the native one,
   // and ease the backdrop into the chosen theme.
   React.useEffect(() => {
+    if (!logoShown) return;
     const id = requestAnimationFrame(() => {
       void SplashScreen.hideAsync().catch(() => {});
       tone.set(withTiming(1, { duration: reduceMotion ? 0 : 420, easing: ease }));
     });
     return () => cancelAnimationFrame(id);
-  }, [tone, reduceMotion]);
+  }, [logoShown, tone, reduceMotion]);
 
   // The intro itself: as soon as nothing holds it (after unlocking, when the app lock is on).
   React.useEffect(() => {
-    if (hold) return;
+    if (hold || !logoShown) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const id = requestAnimationFrame(() => {
       intro.set(withDelay(reduceMotion ? 0 : 120, withTiming(1, { duration: reduceMotion ? 200 : 480, easing: ease })));
@@ -71,7 +88,7 @@ export function LaunchAnimation({ ready, dark, hold = false, onIntroDone, onDone
       cancelAnimationFrame(id);
       if (timer) clearTimeout(timer);
     };
-  }, [hold, intro, reduceMotion]);
+  }, [hold, logoShown, intro, reduceMotion]);
 
   React.useEffect(() => {
     if (introDone) onIntroDone?.();
@@ -121,7 +138,7 @@ export function LaunchAnimation({ ready, dark, hold = false, onIntroDone, onDone
       <Animated.View style={[StyleSheet.absoluteFill, bgStyle]} />
       <Animated.View style={[styles.center, contentStyle]}>
         <Animated.View style={[styles.layer, logoStyle]}>
-          <Image source={require("../../../assets/splash-icon.png")} style={{ width: LOGO, height: LOGO }} contentFit="contain" />
+          <Image source={require("../../../assets/splash-icon.png")} style={{ width: LOGO, height: LOGO }} contentFit="contain" priority="high" transition={0} onDisplay={() => setLogoShown(true)} />
         </Animated.View>
         <Animated.View style={[styles.layer, nameStyle]}>
           <Text className="text-[30px] font-bold tracking-tight text-foreground">

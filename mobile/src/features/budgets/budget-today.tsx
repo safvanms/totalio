@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import { ChevronRight, Lightbulb } from "lucide-react-native";
 import { Card, Icon, Text } from "~/components/ui";
 import { useFormat } from "~/hooks/use-settings";
-import { useTheme } from "~/lib/theme";
+import { useShadow, useTheme } from "~/lib/theme";
 import { cn } from "~/lib/utils";
 import type { BudgetAnalysis, BudgetOverview } from "@/lib/budget";
 import { BudgetIconTile, useBudgetHue } from "./budget-visuals";
@@ -59,6 +59,7 @@ export function TodayCard({ overview, onOpen, className }: { overview: BudgetOve
 function TodayRow({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
   const { money } = useFormat();
   const { colors } = useTheme();
+  const shadow = useShadow();
   const h = useBudgetHue(a);
   const over = a.leftToday < 0;
   const used = a.todayAllowance > 0 ? Math.min(100, (a.spentToday / a.todayAllowance) * 100) : a.spentToday > 0 ? 100 : 0;
@@ -71,7 +72,7 @@ function TodayRow({ a, onOpen }: { a: BudgetAnalysis; onOpen: () => void }) {
       accessibilityLabel={`${a.name}, ${over ? `${money(-a.leftToday)} overspent today` : `${money(a.leftToday)} left today`}`}
       accessibilityHint="Opens this budget's details."
       className={cn("min-w-0 flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80", over && "border-destructive/30")}
-      style={{ shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}
+      style={shadow.row}
     >
       <BudgetIconTile a={a} size={44} radius={12} iconSize={22} />
       <View className="min-w-0 flex-1">

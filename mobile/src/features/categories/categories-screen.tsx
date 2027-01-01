@@ -11,6 +11,7 @@ import { DateRangeFilter } from "~/components/shared/date-range-filter";
 import { Screen } from "~/components/layout/screen";
 import { useCategories, useExpensePoints } from "~/hooks/use-data";
 import { useDateRange } from "~/hooks/use-date-range";
+import { periodWords } from "~/lib/period";
 import { useFormat, useSettings } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { cn, formatPercent, pluralize } from "~/lib/utils";
@@ -33,6 +34,8 @@ export const SORTS: { value: SortKey; label: string }[] = [
 export function CategoriesScreen() {
   const { data: categories, isLoading, error, refetch } = useCategories();
   const { state: rangeState, range, setState: setRange } = useDateRange("categories");
+  // The range in words ("this month", "last month"…) for empty charts and lists.
+  const period = periodWords(rangeState, range);
   const { data: points = [], isFetching } = useExpensePoints(range);
   const { dateFormat } = useFormat();
   const settings = useSettings();
@@ -184,7 +187,7 @@ export function CategoriesScreen() {
     <View className="flex-1">
       {/* A plain scroll view: a person has tens of categories, and FlashList v2 looped
           re-measuring this header (search box + tabs) without ever drawing. */}
-      <Screen>
+      <Screen period={period}>
         {header}
         {isLoading || error || rows.length === 0 ? (
           body

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { AlertTriangle, CalendarClock, CloudOff, FlaskConical, Info, PartyPopper, RefreshCw, ServerCrash, ShieldAlert, X } from "lucide-react-native";
+import { AlertTriangle, CalendarClock, FlaskConical, Info, PartyPopper, RefreshCw, ServerCrash, ShieldAlert, X } from "lucide-react-native";
 import { cn } from "~/lib/utils";
 import { kv, KEYS } from "~/lib/storage";
 import { useAuth } from "~/stores/auth-store";
@@ -185,7 +185,7 @@ export function ServerBanner() {
   );
 }
 
-/** Offline, and changes waiting to be sent. */
+/** Changes waiting to be sent, once back online. Nothing while offline: the app works from saved data and entries queue quietly. */
 export function SyncBanner() {
   const online = useOnline();
   const pending = useOutbox((s) => s.items.length);
@@ -198,20 +198,10 @@ export function SyncBanner() {
     toast.error(`Couldn't sync: ${f.label}`, { description: f.error });
     clear();
   }, [failures, clear]);
-  if (online && !pending) return null;
+  if (!online || !pending) return null;
   return (
-    <Bar
-      className={online ? "bg-primary" : "bg-slate-700"}
-      icon={online ? RefreshCw : CloudOff}
-      action={online && pending && !syncing ? { label: "Sync now", onPress: () => void flushOutbox() } : undefined}
-    >
-      {online
-        ? syncing
-          ? `Syncing ${pending} change${pending === 1 ? "" : "s"}…`
-          : `${pending} change${pending === 1 ? "" : "s"} waiting to sync`
-        : pending
-          ? `You're offline. ${pending} change${pending === 1 ? "" : "s"} will sync when you're back online.`
-          : "You're offline. Showing your saved data; new entries will sync later."}
+    <Bar className="bg-primary" icon={RefreshCw} action={!syncing ? { label: "Sync now", onPress: () => void flushOutbox() } : undefined}>
+      {syncing ? `Syncing ${pending} change${pending === 1 ? "" : "s"}…` : `${pending} change${pending === 1 ? "" : "s"} waiting to sync`}
     </Bar>
   );
 }

@@ -6,6 +6,7 @@ import { ChevronLeft, CloudOff, RefreshCw } from "lucide-react-native";
 import { useTerms } from "~/hooks/use-terms";
 import { useOnline } from "~/hooks/use-online";
 import { useOutbox, flushOutbox } from "~/lib/outbox";
+import { useUiStore } from "~/stores/ui-store";
 import { Icon, Text } from "~/components/ui";
 import { BrandLogo, BrandWordmark } from "~/components/shared/brand";
 import { UserMenu } from "./user-menu";
@@ -13,19 +14,27 @@ import { AdminViewBanner, DemoBanner, NoticeBanners, PlanBanner, ServerBanner, S
 
 /**
  * The top of a tab page in the app. Unlike the website's phone view there is no header bar (no logo or
- * avatar: Settings, the guide and Sign out are under More): just room for the status bar, and the
- * banners (admin view, demo, plan, notices, offline/sync) when there are any.
+ * avatar: Settings, the guide and Sign out are under More). It floats over the page (headerTransparent), so
+ * the page always runs full screen and scrolls under the status bar; the page leaves room at its top
+ * (useTabTopInset). With no banner it draws nothing. When a banner (admin view, demo, plan, notices,
+ * offline/sync) shows, it is pinned below the status bar on the page background, and the page starts under it.
  */
 export function AppTopInset() {
   const insets = useSafeAreaInsets();
+  const banners = useUiStore((s) => s.topBanners) > 0;
+  const setBanners = useUiStore((s) => s.setTopBanners);
+  React.useEffect(() => () => setBanners(0), [setBanners]);
   return (
-    <View className="bg-background" style={{ paddingTop: insets.top }}>
-      <AdminViewBanner />
-      <DemoBanner />
-      <PlanBanner />
-      <NoticeBanners />
-      <ServerBanner />
-      <SyncBanner />
+    <View className={banners ? "bg-background" : undefined} style={{ paddingTop: banners ? insets.top : 0 }}>
+      {/* Each banner renders nothing when it has nothing to say, so this is 0 tall without one. */}
+      <View onLayout={(e) => setBanners(e.nativeEvent.layout.height)}>
+        <AdminViewBanner />
+        <DemoBanner />
+        <PlanBanner />
+        <NoticeBanners />
+        <ServerBanner />
+        <SyncBanner />
+      </View>
     </View>
   );
 }

@@ -4,6 +4,7 @@ import { BarChart3 } from "lucide-react-native";
 import { Icon, Text } from "~/components/ui";
 import { useTheme } from "~/lib/theme";
 import { cn } from "~/lib/utils";
+import { usePeriodWords } from "~/lib/period";
 
 /* The website's chart-kit (src/components/charts/chart-kit.tsx): shared tokens and boxes. */
 
@@ -132,7 +133,10 @@ export function PointerCard({ label, rows }: { label?: string; rows: { name: str
   );
 }
 
-export function ChartEmpty({ message = "No expenses in this period", className }: { message?: string; className?: string }) {
+/** An empty chart. Without a message it says "No expenses" with the page's period ("…this month"): see PeriodProvider. */
+export function ChartEmpty({ message, className }: { message?: string; className?: string }) {
+  const period = usePeriodWords();
+  message ??= `No expenses ${period}`;
   return (
     <View className={cn("h-[240px] items-center justify-center gap-2 rounded-lg border border-dashed border-border", className)}>
       <Icon as={BarChart3} size={24} className="text-muted-foreground/60" />

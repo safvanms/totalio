@@ -8,6 +8,7 @@ import { DateRangeFilter } from "~/components/shared/date-range-filter";
 import { Screen } from "~/components/layout/screen";
 import { useCategories, useDeleteExpenses, useExpensePoints, useExpenses } from "~/hooks/use-data";
 import { useDateRange } from "~/hooks/use-date-range";
+import { periodWords } from "~/lib/period";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { cn, formatPercent, pluralize } from "~/lib/utils";
@@ -23,6 +24,8 @@ import { CategorySelect, EarlierEntriesHint, ExpensesNav, LoadingDots, Paginatio
 export function ExpensesScreen() {
   const { data: categories, isLoading, error, refetch } = useCategories();
   const { state: rangeState, range, setState: setRange } = useDateRange("expenses");
+  // The range in words ("this month", "last month"…) for empty charts and lists.
+  const period = periodWords(rangeState, range);
   const pointsQ = useExpensePoints(range);
   const points = React.useMemo(() => pointsQ.data ?? [], [pointsQ.data]);
   const totalsLoading = pointsQ.isPlaceholderData || pointsQ.isLoading;
@@ -69,7 +72,7 @@ export function ExpensesScreen() {
 
   if (isLoading) {
     return (
-      <Screen>
+      <Screen period={period}>
         {header}
         <View className="gap-4">
           <Card className="overflow-hidden">
@@ -107,7 +110,7 @@ export function ExpensesScreen() {
   }
   if (error) {
     return (
-      <Screen>
+      <Screen period={period}>
         {header}
         <ErrorState error={error} onRetry={() => refetch()} />
       </Screen>
@@ -116,7 +119,7 @@ export function ExpensesScreen() {
 
   if (!normal.length) {
     return (
-      <Screen>
+      <Screen period={period}>
         {header}
         <Card>
           <EmptyState
@@ -133,7 +136,7 @@ export function ExpensesScreen() {
   const selTotal = selected ? totals.get(selected.id) ?? 0 : 0;
 
   return (
-    <Screen>
+    <Screen period={period}>
       {header}
       {!totalsLoading && points.length === 0 && <EarlierEntriesHint range={range} onShow={setRange} className="mb-4" />}
       <View className="gap-4">
@@ -199,7 +202,7 @@ export function ExpensesScreen() {
                 <ErrorState error={list.error} onRetry={() => list.refetch()} />
               </View>
             ) : !list.data?.items.length ? (
-              <EmptyState compact icon={Receipt} title="No expenses in this period" description="Add the first one below, or change the date range." />
+              <EmptyState compact icon={Receipt} title={`No expenses ${period}`} description="Add the first one below, or change the date range." />
             ) : (
               <View className={cn(list.isFetching && "opacity-70")}>
                 <ExpenseList

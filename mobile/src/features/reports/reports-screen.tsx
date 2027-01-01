@@ -9,6 +9,7 @@ import { Screen } from "~/components/layout/screen";
 import { CompareBarChart, CumulativeAreaChart, PeriodBarChart, TrendLineChart } from "~/components/charts";
 import { useCategories, useExpensePoints } from "~/hooks/use-data";
 import { useDateRange } from "~/hooks/use-date-range";
+import { periodWords } from "~/lib/period";
 import { useFormat } from "~/hooks/use-settings";
 import { useTerms } from "~/hooks/use-terms";
 import { cn } from "~/lib/utils";
@@ -139,6 +140,8 @@ export function ReportsScreen() {
   // Tab labels in the plan's wording (Business: Ledgers, Groups).
   const tabs = TABS.map((x) => (x.value === "categories" ? { ...x, label: terms.Categories } : x.value === "calculated" ? { ...x, label: terms.business ? "Groups" : x.label } : x));
   const { state, range, setState } = useDateRange("reports");
+  // The range in words ("this month", "last month"…) for empty charts and lists.
+  const period = periodWords(state, range);
   const [tab, setTab] = React.useState<Tab>("overview");
   const [overInterval, setOverInterval] = React.useState<Interval | null>(null);
   const [bOverride, setBOverride] = React.useState<RangeState | null>(null);
@@ -345,7 +348,7 @@ export function ReportsScreen() {
 
   if (cats.error || pts.error) {
     return (
-      <Screen>
+      <Screen period={period}>
         {header}
         <ErrorState
           error={cats.error ?? pts.error}
@@ -360,7 +363,7 @@ export function ReportsScreen() {
 
   if (cats.isLoading || pts.isLoading) {
     return (
-      <Screen>
+      <Screen period={period}>
         {header}
         <View className="gap-4">
           <CardSkeleton />
@@ -373,7 +376,7 @@ export function ReportsScreen() {
 
   if (!categories.length) {
     return (
-      <Screen>
+      <Screen period={period}>
         {header}
         <Card>
           <EmptyState
@@ -390,12 +393,12 @@ export function ReportsScreen() {
   const noData = points.length === 0;
   const noDataCard = (
     <Card>
-      <EmptyState compact icon={BarChart3} title="No expenses in this period" description="Choose a different date range to see this report." />
+      <EmptyState compact icon={BarChart3} title={`No expenses ${period}`} description="Choose a different date range to see this report." />
     </Card>
   );
 
   return (
-    <Screen>
+    <Screen period={period}>
       {header}
       <TabsBar tabs={tabs} value={tab} onChange={setTab} />
 

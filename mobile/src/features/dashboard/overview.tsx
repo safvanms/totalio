@@ -49,7 +49,7 @@ export function QuickActions({ className }: { className?: string }) {
       {actions.map((a, i) => (
         <FadeIn key={a.label} delay={60 + i * 40} style={{ flex: 1, minWidth: 0 }}>
           <Pressable onPress={a.onPress} accessibilityRole="button" accessibilityLabel={a.label} className="active:scale-95 active:opacity-80">
-            <Card className="items-center gap-1.5 rounded-[20px] px-1 py-3" style={{ shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 }}>
+            <Card className="items-center gap-1.5 rounded-[20px] px-1 py-3">
               <View className={cn("h-11 w-11 items-center justify-center rounded-full", a.bg)} style={{ shadowColor: "#0f172a", shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } }}>
                 <Icon as={a.icon} size={20} className={a.fg} />
               </View>

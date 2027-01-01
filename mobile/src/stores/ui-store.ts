@@ -15,6 +15,9 @@ interface UiState {
   /** Tab bar tucked away while scrolling down (as on the website's phone layout) */
   compactBar: boolean;
   setCompactBar: (v: boolean) => void;
+  /** Height of the banners (plan, offline, notice…) pinned above the tab pages; 0 when none shows */
+  topBanners: number;
+  setTopBanners: (h: number) => void;
 }
 
 export const useUiStore = create<UiState>()((set) => ({
@@ -23,4 +26,6 @@ export const useUiStore = create<UiState>()((set) => ({
   resetRanges: () => set({ ranges: {} }),
   compactBar: false,
   setCompactBar: (v) => set((s) => (s.compactBar === v ? s : { compactBar: v })),
+  topBanners: 0,
+  setTopBanners: (h) => set((s) => (Math.abs(s.topBanners - h) < 0.5 ? s : { topBanners: h })),
 }));

@@ -76,7 +76,8 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
   // The pill and the More circle share one height (round), so they stay level when the bar folds.
   const pillBox = useAnimatedStyle(() => ({ width: withTiming(pill, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [pill, round]);
   const roundBox = useAnimatedStyle(() => ({ width: withTiming(round, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [round]);
-  const lensClass = dark ? "bg-white/10" : "bg-white/80";
+  // Light mode: a soft brand tint with a faint edge (white on the light glass barely showed which tab is open).
+  const lensClass = dark ? "bg-white/10" : "border border-primary/15 bg-primary/10";
 
   const go = (name: string, haptic = true) => {
     const route = state.routes.find((r) => r.name === name);
@@ -179,7 +180,7 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
               className="flex-1 items-center justify-center active:scale-90"
             >
               {/* Chosen: the same inset oval as the pill's lens, with the glass showing round it */}
-              {moreOn ? <View pointerEvents="none" className={cn("absolute inset-[5px] rounded-full", lensClass, !dark && "border border-black/5")} /> : null}
+              {moreOn ? <View pointerEvents="none" className={cn("absolute inset-[5px] rounded-full", lensClass)} /> : null}
               <View className="items-center justify-center">
                 <Icon as={Ellipsis} size={22} strokeWidth={moreOn ? 2.6 : 2.2} className={tint(moreOn)} />
                 {!compact && <Text className={cn("mt-1 text-[11px] font-semibold leading-none tracking-tight", tint(moreOn))}>More</Text>}

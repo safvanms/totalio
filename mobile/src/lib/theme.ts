@@ -39,3 +39,26 @@ export function useTheme() {
   const dark = colorScheme === "dark";
   return { dark, colors: dark ? PALETTES.dark : PALETTES.light };
 }
+
+/*
+ * One shadow for every block (cards, rows, tiles), so the app looks even: a crisp 1px contact
+ * shadow plus a soft, wide drop. boxShadow draws the same on iOS and Android and is not cut off
+ * by overflow: hidden (the old shadow* props were, so most cards showed none on iOS).
+ */
+const SHADOWS = {
+  light: {
+    card: "0px 1px 2px rgba(15, 23, 42, 0.05), 0px 8px 20px -8px rgba(15, 23, 42, 0.14)",
+    row: "0px 1px 2px rgba(15, 23, 42, 0.05), 0px 4px 12px -6px rgba(15, 23, 42, 0.12)",
+  },
+  dark: {
+    card: "0px 1px 2px rgba(0, 0, 0, 0.35), 0px 8px 20px -8px rgba(0, 0, 0, 0.6)",
+    row: "0px 1px 2px rgba(0, 0, 0, 0.3), 0px 4px 12px -6px rgba(0, 0, 0, 0.5)",
+  },
+};
+
+/** The standard block shadows as styles: card for cards and sections, row for list rows and small tiles. */
+export function useShadow() {
+  const { dark } = useTheme();
+  const s = dark ? SHADOWS.dark : SHADOWS.light;
+  return { card: { boxShadow: s.card }, row: { boxShadow: s.row } };
+}

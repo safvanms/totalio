@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { Tabs } from "expo-router/js-tabs";
 import { useSegments } from "expo-router";
 import { AppTopInset } from "~/components/layout/app-header";
+import { CornerGlow } from "~/components/layout/corner-glow";
 import { AddFab, GlassTabBar } from "~/components/layout/tab-bar";
 import { useDialogs } from "~/stores/dialog-store";
 import { useAddExpenses } from "~/hooks/use-add-expenses";
@@ -34,7 +35,9 @@ export default function TabsLayout() {
 
   return (
     <View className="flex-1 bg-background">
-      <Tabs tabBar={(props) => <GlassTabBar {...props} />} screenOptions={{ header: () => <AppTopInset />, sceneStyle: { backgroundColor: "transparent" } }}>
+      {/* Soft colour in the two top corners, behind every tab page */}
+      <CornerGlow />
+      <Tabs tabBar={(props) => <GlassTabBar {...props} />} screenOptions={{ header: () => <AppTopInset />, headerTransparent: true, sceneStyle: { backgroundColor: "transparent" } }}>
         <Tabs.Screen name="dashboard" />
         <Tabs.Screen name="cash" />
         <Tabs.Screen name="expenses" />

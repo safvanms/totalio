@@ -1,16 +1,18 @@
 import * as React from "react";
 import { View, type ViewProps } from "react-native";
 import { cn } from "~/lib/utils";
+import { useShadow } from "~/lib/theme";
 import { Text } from "./text";
 
 type P = ViewProps & { className?: string };
 
-/** Card, as on the website: rounded-xl, border, card background, soft elevation. */
+/** Card, as on the website: rounded-xl, border, card background, and the standard block shadow. */
 export function Card({ className, style, ...props }: P) {
+  const shadow = useShadow();
   return (
     <View
       className={cn("rounded-xl border border-border bg-card", className)}
-      style={[{ shadowColor: "#0f172a", shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 2 }, style]}
+      style={[shadow.card, style]}
       {...props}
     />
   );

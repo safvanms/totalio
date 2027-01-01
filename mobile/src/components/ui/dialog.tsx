@@ -59,6 +59,7 @@ export function Dialog({
   dismissable = true,
   bodyClassName,
   popup = false,
+  tapToClose = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -67,7 +68,7 @@ export function Dialog({
   footer?: React.ReactNode;
   children?: React.ReactNode;
   hideClose?: boolean;
-  /** "full" takes the whole height (long forms, lists) */
+  /** "full" takes the most a sheet may (70% of the screen: long forms, lists); the others fit their content up to that */
   size?: "sm" | "md" | "lg" | "full";
   /** Wrap the body in a ScrollView (turn off when the body has its own list) */
   scroll?: boolean;
@@ -76,6 +77,9 @@ export function Dialog({
   bodyClassName?: string;
   /** A centred pop-up (short forms) instead of a sheet from the bottom */
   popup?: boolean;
+  /** Tapping the dim outside or the grab bar closes it. Off for forms people fill in (a stray tap would lose
+   * what they typed): then only swiping the sheet down (or Android's back) closes it. */
+  tapToClose?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
@@ -148,13 +152,14 @@ export function Dialog({
       <KeyboardAvoidingView enabled={!sheetIOS} behavior={Platform.OS === "ios" ? "padding" : "height"} className={cn("flex-1", popup ? "items-center justify-center px-4" : "justify-end")}>
         {/* The dim covers the whole screen, behind the sheet as well, so dragging the sheet down never uncovers a bright strip. */}
         <Animated.View style={backdropFade} className="absolute inset-0">
-          <Pressable accessibilityLabel="Close" className="flex-1 bg-slate-950/50" onPress={close} />
+          <Pressable accessible={tapToClose} accessibilityLabel="Close" className="flex-1 bg-slate-950/50" onPress={tapToClose ? close : undefined} />
         </Animated.View>
         <Animated.View
           onLayout={(e) => sheetH.set(e.nativeEvent.layout.height)}
           className={cn(
             "w-full overflow-hidden border border-border bg-card",
-            popup ? "max-h-[85%] max-w-md rounded-2xl" : size === "full" ? "h-[94%]" : size === "lg" ? "max-h-[92%]" : "max-h-[88%]",
+            // Sheets never rise past 70% of the screen: "full" is exactly that tall, the rest fit their content up to it.
+            popup ? "max-h-[85%] max-w-md rounded-2xl" : size === "full" ? "h-[70%]" : "max-h-[70%]",
           )}
           style={[
             sheetMove,
@@ -167,7 +172,8 @@ export function Dialog({
             elevation: 24,
             paddingBottom: keyboard,
             // The keyboard's padding counts towards the sheet's height: let it grow up to the status bar, so the
-            // fields keep their room instead of being squeezed into a sliver above the keyboard.
+            // fields keep their room instead of being squeezed into a sliver above the keyboard. The part above
+            // the keyboard still stays under 70% of the screen.
             ...(keyboard > 0 ? { maxHeight: screenH - insets.top - 8 } : null),
             },
           ]}
@@ -183,7 +189,10 @@ export function Dialog({
               accessibilityRole="button"
               accessibilityLabel="Close"
               accessibilityHint="Or swipe down to close"
-              onPress={close}
+              onPress={tapToClose ? close : undefined}
+              // Screen readers can always close it from here, even when a tap on the bar doesn't.
+              accessibilityActions={[{ name: "activate" }]}
+              onAccessibilityAction={(e) => e.nativeEvent.actionName === "activate" && close()}
               className="items-center pb-1 pt-2.5"
             >
               <View className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />

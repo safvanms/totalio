@@ -331,20 +331,20 @@ export function QuickAddDialog() {
     <Dialog
       open={quickAdd.open}
       onOpenChange={(o) => !o && closeQuickAdd()}
-      size="full"
+      // Sized to the form (no blank space under it), growing as items are added, then scrolling.
+      size="lg"
+      // No Cancel button and no closing on a stray tap: swipe the sheet down to close it.
+      tapToClose={false}
       title={title}
       bodyClassName="pb-4"
       footer={
         <>
-          <Button variant="outline" onPress={closeQuickAdd}>
-            Cancel
-          </Button>
           {split ? (
-            <Button icon={Split} onPress={save} loading={create.isPending} disabled={!splitCheck?.ready}>
+            <Button icon={Split} className="flex-1" onPress={save} loading={create.isPending} disabled={!splitCheck?.ready}>
               Add split expense
             </Button>
           ) : (
-            <Button onPress={save} loading={create.isPending}>
+            <Button className="flex-1" onPress={save} loading={create.isPending}>
               {`Save ${filled.length > 0 ? filled.length : ""} ${filled.length === 1 ? "expense" : "expenses"}`.replace(/\s+/g, " ")}
             </Button>
           )}
