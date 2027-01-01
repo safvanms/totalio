@@ -9,7 +9,7 @@ import { Feature, FeatureList } from "@/components/billing/feature-list";
 import { optionalUser } from "@/lib/server/auth";
 import { billingEnabled, getBilling, plans as getPlans } from "@/lib/server/billing";
 import { FREE_DAYS, FREE_ENTRIES, type BillingStatus } from "@/lib/billing";
-import { BUSINESS_FEATURES, BUSINESS_PLAN_ID, CORE_FEATURES, durationLabel, GENERAL_PLAN_ID, type PlanOffer } from "@/lib/plans";
+import { BUSINESS_FEATURES, CORE_FEATURES, durationLabel, type PlanOffer } from "@/lib/plans";
 import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -25,14 +25,15 @@ const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
 
 export default async function PricingPage() {
-  const offers = getPlans();
   const hasFree = FREE_DAYS > 0 || FREE_ENTRIES > 0;
-  const cards = offers.length + (hasFree ? 1 : 0);
   const user = await optionalUser();
   // The signed-in person's plan (null when signed out, or when payments aren't set up / demo).
   // If it can't be read right now (database waking up), show the plans rather than a 500 error.
   const plan: BillingStatus | null = user && billingEnabled() ? await getBilling(user).catch(() => null) : null;
   const usable = plan && plan.state !== "off" ? plan : null;
+  // Their own prices when signed in (the later prices once they've paid before), else the first-subscription prices.
+  const offers = usable?.plans.length ? usable.plans : getPlans();
+  const cards = offers.length + (hasFree ? 1 : 0);
 
   if (usable?.state === "paid") return <Subscribed plan={usable} />;
 
@@ -124,8 +125,8 @@ export default async function PricingPage() {
       <div className="mt-16 grid gap-4 text-sm leading-6 text-muted-foreground sm:mt-20 lg:grid-cols-3 xl:-mx-16 2xl:-mx-24">
         <InfoCard icon={CalendarClock} title="How it works">
           Payments are processed securely by Razorpay (UPI, cards, net banking and wallets). Your plan starts immediately and lasts for the period shown (the yearly
-          plan: {SITE.planDays} days from the payment date). It never renews automatically; you can renew in the last 3 days, and the new period starts when the
-          current one ends.
+          plan: {SITE.planDays} days from the payment date). It never renews automatically; once it ends, you can renew from
+          this page.
         </InfoCard>
         <InfoCard icon={TrendingUp} title="Upgrading to Business">
           On the General plan you can upgrade to Totalio Business at any time by paying only the difference. Business then runs for 12 months from the day you
@@ -275,7 +276,6 @@ function PlanCard({
 function Subscribed({ plan }: { plan: BillingStatus }) {
   const business = plan.tier === "business";
   const features = business ? BUSINESS_FEATURES : CORE_FEATURES;
-  const renewOffer = getPlans().find((o) => o.id === (business ? BUSINESS_PLAN_ID : GENERAL_PLAN_ID));
   const total = 365;
   const used = Math.min(total, Math.max(0, total - plan.paidDaysLeft));
   return (
@@ -329,17 +329,15 @@ function Subscribed({ plan }: { plan: BillingStatus }) {
             ))}
           </ul>
 
-          {plan.endingSoon && plan.canPay ? (
+          {/* No plans or prices while subscribed: they appear here once the plan has ended. */}
+          {plan.endingSoon ? (
             <div className="mt-6 rounded-lg border border-warning/40 bg-warning/5 p-4">
               <p className="text-sm font-medium">Your plan ends soon</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Renew now; the new year starts when the current one ends, so you lose nothing.</p>
-              <div className="mt-3">
-                <PricingPayButton plan={plan} planId={renewOffer?.id} label={`Renew for ${renewOffer?.label ?? plan.price.label}`} />
-              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground">Once it ends, you can renew right here. Everything you&apos;ve added stays safe.</p>
             </div>
           ) : (
             <p className="mt-6 rounded-lg bg-muted/50 px-3 py-2.5 text-center text-xs text-muted-foreground">
-              No auto-renewal. We&apos;ll remind you in the app 3 days before your plan ends.
+              No auto-renewal. We&apos;ll remind you in the app 3 days before your plan ends, and you can renew once it ends.
             </p>
           )}
 

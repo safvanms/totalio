@@ -12,9 +12,14 @@ import { BUSINESS_PLAN_ID, DEFAULT_PLAN_ID, durationLabel, GENERAL_PLAN_ID, PLAN
  *   RAZORPAY_KEY_ID          rzp_live_… (or rzp_test_… while testing)
  *   RAZORPAY_KEY_SECRET      its secret (server only)
  *   RAZORPAY_WEBHOOK_SECRET  optional: secret of a webhook pointing at /api/billing/webhook
- *   BILLING_PRICE_INR        yearly plan price in rupees (default 199)
- *   PLAN_<ID>_INR            price override for any other plan in src/lib/plans.ts
- *   BUSINESS_PLAN_ENABLED    "1" puts Totalio Business (₹499) on sale. Admin can grant it either way.
+ *   BILLING_PRICE_INR        General first-subscription price in rupees (default 199)
+ *   PLAN_<ID>_INR            first-subscription price of any other plan (Business default 499)
+ *   PLAN_<ID>_RENEWAL_INR    price of every later payment (defaults: PLAN_YEARLY_RENEWAL_INR 499,
+ *                            PLAN_BUSINESS_RENEWAL_INR 999)
+ *   BUSINESS_PLAN_ENABLED    "1" puts Totalio Business on sale. Admin can grant it either way.
+ *
+ * A person who has never paid online sees and pays the first-subscription prices; once they
+ * have paid, they see and pay the later prices (renewals, and coming back after a plan ended).
  *
  * Flow: the server creates an order → Razorpay Checkout takes the payment in
  * the browser → the server verifies the signature, confirms the payment with
@@ -38,8 +43,9 @@ function apiBase() {
   return (env("RAZORPAY_API_URL") || "https://api.razorpay.com").replace(/\/+$/, "");
 }
 
-function rupeesFor(id: string, fallback: number): number {
-  const raw = id === "yearly" ? env("BILLING_PRICE_INR") : env(`PLAN_${id.toUpperCase()}_INR`);
+/** A plan's price in rupees: the first-subscription price, or the price of every payment after it. */
+function rupeesFor(id: string, fallback: number, first: boolean): number {
+  const raw = first ? (id === "yearly" ? env("BILLING_PRICE_INR") : env(`PLAN_${id.toUpperCase()}_INR`)) : env(`PLAN_${id.toUpperCase()}_RENEWAL_INR`);
   const n = Number(raw || fallback);
   return Number.isFinite(n) && n >= 1 ? n : fallback;
 }
@@ -47,11 +53,18 @@ function rupeesFor(id: string, fallback: number): number {
 /** Totalio Business is sold only once BUSINESS_PLAN_ENABLED=1 (its features are released in stages). */
 export const businessOnSale = () => env("BUSINESS_PLAN_ENABLED") === "1";
 
-/** Every plan with its price; `all` includes plans no longer on sale (for old payments and admin grants). */
-export function plans(opts: { all?: boolean } = {}): PlanOffer[] {
+/**
+ * Every plan with its price; `all` includes plans no longer on sale (for old payments and admin grants).
+ * `first` (the default, also for signed-out visitors): the first-subscription price; false for
+ * someone who has paid before.
+ */
+export function plans(opts: { all?: boolean; first?: boolean } = {}): PlanOffer[] {
+  const first = opts.first ?? true;
   return PLAN_DEFS.filter((p) => opts.all || (p.active && (p.tier !== "business" || businessOnSale())))
     .map((p) => {
-      const amount = Math.round(rupeesFor(p.id, p.inr) * 100);
+      const laterAmount = Math.round(rupeesFor(p.id, p.inr, false) * 100);
+      // The first price never goes above the later one (a mistyped override can't make paying again cheaper).
+      const amount = first ? Math.min(laterAmount, Math.round(rupeesFor(p.id, p.firstInr, true) * 100)) : laterAmount;
       const label = priceLabel(amount, "INR");
       const period = periodLabel(p.months);
       return {
@@ -66,6 +79,9 @@ export function plans(opts: { all?: boolean } = {}): PlanOffer[] {
         amount,
         currency: "INR",
         label,
+        first,
+        laterAmount,
+        laterLabel: priceLabel(laterAmount, "INR"),
         period,
         perPeriod: `${label} / ${period}`,
       };
@@ -73,7 +89,7 @@ export function plans(opts: { all?: boolean } = {}): PlanOffer[] {
     .sort((a, b) => Number(b.highlight) - Number(a.highlight) || a.months - b.months || a.amount - b.amount);
 }
 
-export function planById(id: string | null | undefined, opts: { all?: boolean } = {}): PlanOffer | null {
+export function planById(id: string | null | undefined, opts: { all?: boolean; first?: boolean } = {}): PlanOffer | null {
   return plans(opts).find((p) => p.id === (id || DEFAULT_PLAN_ID)) ?? null;
 }
 
@@ -90,18 +106,39 @@ export async function tierAt(userId: string, at = new Date()): Promise<PlanTier 
   return rows.some((r) => planById(r.plan, { all: true })?.tier === "business") ? "business" : "general";
 }
 
-/** Price of the General → Business upgrade: the difference between the two plans. */
-function upgradeOffer(): BillingStatus["upgrade"] {
-  const business = planById(BUSINESS_PLAN_ID);
-  const general = planById(GENERAL_PLAN_ID, { all: true });
+/** Someone's paid plans (paid online or given by the admin), oldest first. */
+async function paidHistory(userId: string) {
+  return prisma.payment.findMany({
+    where: { userId, status: "paid" },
+    orderBy: { createdAt: "asc" },
+    select: { provider: true, amount: true, plan: true, periodStart: true, periodEnd: true },
+  });
+}
+
+/**
+ * The next payment is a first subscription while the person has never paid online.
+ * Plans given free by the admin don't count.
+ */
+export function isFirstSubscription(history: { provider: string; amount: number }[]): boolean {
+  return !history.some((r) => r.provider === "razorpay" && r.amount > 0);
+}
+
+/**
+ * Price of the General → Business upgrade: the difference between the two plans, at the prices of
+ * the General plan running now. If it was the person's first subscription (₹199), the upgrade is
+ * ₹499 − ₹199; after that (₹499), it is ₹999 − ₹499.
+ */
+function upgradeOffer(firstRound: boolean): BillingStatus["upgrade"] {
+  const business = planById(BUSINESS_PLAN_ID, { first: firstRound });
+  const general = planById(GENERAL_PLAN_ID, { all: true, first: firstRound });
   if (!business || !general) return null;
   const amount = Math.max(100, business.amount - general.amount);
   return { planId: business.id, amount, currency: business.currency, label: priceLabel(amount, business.currency), fullLabel: business.label };
 }
 
-/** The default plan's price (the yearly plan). */
-export function price(): BillingStatus["price"] {
-  const p = planById(DEFAULT_PLAN_ID, { all: true })!;
+/** The default plan's price (the yearly plan): its first-subscription price unless `first` is false. */
+export function price(first = true): BillingStatus["price"] {
+  const p = planById(DEFAULT_PLAN_ID, { all: true, first })!;
   return { amount: p.amount, currency: p.currency, label: p.label };
 }
 
@@ -180,10 +217,24 @@ export async function getBilling(user: Pick<SessionUser, "id" | "isDemo" | "viaA
   if (!row) return OFF(p);
   const entries = await entriesOf(user.id, row);
   const status = computeBilling({ createdAt: row.createdAt, entries, paidUntil: row.paidUntil, trialEndedAt: row.trialEndedAt }, p, undefined, plans());
-  if (status.state === "paid" && opts.tier !== false) {
-    status.tier = await tierAt(user.id);
-    // General users can move to Business at any time by paying the difference.
-    if (status.tier === "general") status.upgrade = upgradeOffer();
+  // Someone who has had a plan (or is locked) may have paid before: then the later prices apply,
+  // and the plan running now is worked out. On the free plan: first-subscription prices, no query.
+  if ((row.paidUntil || status.state === "locked") && opts.tier !== false) {
+    const history = await paidHistory(user.id);
+    if (!isFirstSubscription(history)) {
+      status.plans = plans({ first: false });
+      status.price = price(false);
+    }
+    if (status.state === "paid") {
+      const now = Date.now();
+      const running = history.filter((r) => r.periodStart && r.periodEnd && r.periodStart.getTime() <= now && r.periodEnd.getTime() > now);
+      status.tier = running.length ? (running.some((r) => planById(r.plan, { all: true })?.tier === "business") ? "business" : "general") : null;
+      // General users can move to Business at any time by paying the difference.
+      if (status.tier === "general") {
+        const since = Math.min(...running.map((r) => r.periodStart!.getTime()));
+        status.upgrade = upgradeOffer(isFirstSubscription(history.filter((r) => r.periodStart && r.periodStart.getTime() < since)));
+      }
+    }
   }
   await recordFreeEnded(user.id, row, status, entries);
   // The admin looking inside an account is never blocked, but sees the real status.
@@ -280,12 +331,14 @@ export async function createOrder(user: SessionUser, planId?: unknown) {
   if (user.isDemo) throw new HttpError(409, "The demo is free. Exit the demo to upgrade your own account.");
   if (user.viaAdmin) throw new HttpError(409, "Only the account owner can pay. Use the plan buttons in /admin instead.");
   const s = await getBilling(user);
-  const p = planById(typeof planId === "string" ? planId : null);
+  // The plan at this person's price (first subscription, or the later price if they've paid before).
+  const wanted = (typeof planId === "string" && planId) || DEFAULT_PLAN_ID;
+  const p = s.plans.find((x) => x.id === wanted);
   if (!p) throw new HttpError(400, "That plan isn't available. Refresh the page and choose a plan.");
   // General → Business: pay only the difference, at any time.
   const upgrade = !!s.upgrade && s.upgrade.planId === p.id;
   if (!upgrade && !s.canPay) {
-    throw new HttpError(409, s.tier === "business" ? "You're already on Totalio Business. You can renew in the last 3 days of your plan." : "You're already subscribed. You can renew in the last 3 days of your plan.");
+    throw new HttpError(409, s.tier === "business" ? "You're already on Totalio Business. You can renew once your plan ends." : "You're already subscribed. You can renew once your plan ends.");
   }
   const amount = upgrade ? s.upgrade!.amount : p.amount;
   const order = await razorpay<RzpOrder>("/orders", {

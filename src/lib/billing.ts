@@ -3,9 +3,8 @@
  *
  *  Free  – until the account is at least 20 days old AND has 20 expense
  *          entries. Both must be true; then the free plan ends for good.
- *  Paid  – one payment unlocks everything for 1 year from the payment date
- *          (renewing early adds the year after the current one, so no days
- *          are lost). When the year is over, the app locks again.
+ *  Paid  – one payment unlocks everything for 1 year from the payment date. When the year is over, the app locks again until the
+ *          plan is renewed (renewing opens only once the plan has ended).
  *
  * In the last 3 days before either plan ends, the app shows a reminder.
  */
@@ -84,7 +83,8 @@ export function computeBilling(
 
   if (input.paidUntil && paidLeftMs > 0) {
     const endingSoon = paidDaysLeft <= WARN_DAYS;
-    return { ...base, state: "paid", endingSoon, expired: false, canPay: endingSoon };
+    // No plans or prices while a plan runs: renewing opens once it has ended.
+    return { ...base, state: "paid", endingSoon, expired: false, canPay: false };
   }
   if (input.paidUntil) return { ...base, state: "locked", endingSoon: false, expired: true, canPay: true };
   if (input.trialEndedAt || (freeDaysLeft === 0 && freeEntriesLeft === 0)) {
@@ -121,7 +121,7 @@ export function endingMessage(s: BillingStatus, neutral = false): string | null 
   if (!s.endingSoon) return null;
   if (s.state === "paid") {
     const ends = s.paidDaysLeft <= 1 ? "Your Totalio plan ends today." : `Your Totalio plan ends in ${s.paidDaysLeft} days.`;
-    return neutral ? ends : `${ends} Renew to keep using everything.`;
+    return neutral ? ends : `${ends} You can renew once it ends; your data stays.`;
   }
   const days = s.freeDaysLeft;
   const entries = s.freeEntriesLeft;

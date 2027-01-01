@@ -1278,7 +1278,7 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
             ) : current ? (
               "Switch to General"
             ) : (
-              "Give General · ₹199"
+              "Give General"
             )}
           </Button>
           <Button
@@ -1297,7 +1297,7 @@ function PlanCard({ user }: { user: AdminUserDetail }) {
             ) : (
               <>
                 <Briefcase />{" "}
-                {current ? "Switch to Business" : "Give Business · ₹499"}
+                {current ? "Switch to Business" : "Give Business"}
               </>
             )}
           </Button>

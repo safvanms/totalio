@@ -44,9 +44,11 @@ describe("paid plan", () => {
     expect(expired.state).toBe("locked");
     expect(expired.expired).toBe(true);
   });
-  it("reminds and allows renewing in the last 3 days", () => {
+  it("reminds in the last 3 days; renewing opens once the plan has ended", () => {
     const s = run({ days: 380, entries: 50, paidUntil: new Date(now.getTime() + 2 * DAY) });
-    expect(s.endingSoon && s.canPay).toBe(true);
+    expect(s.endingSoon).toBe(true);
+    expect(s.canPay).toBe(false);
+    expect(run({ days: 380, entries: 50, paidUntil: ago(1) }).canPay).toBe(true);
     expect(endingMessage(s)).toMatch(/ends in 2 days/);
   });
 });

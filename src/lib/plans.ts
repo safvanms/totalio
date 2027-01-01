@@ -4,16 +4,21 @@
  * Every paid plan Totalio sells is listed here. Pages (landing, pricing,
  * paywall, settings, policies) and the payment flow all read this list, so
  * adding a plan is one entry here (plus an optional price override in the
- * environment). Prices are in rupees; the environment can override each one:
+ * environment). Prices are in rupees.
  *
- *   yearly    → BILLING_PRICE_INR (kept for existing deployments)
- *   any other → PLAN_<ID>_INR, e.g. PLAN_MONTHLY_INR=29
+ * Each plan has two prices: `firstInr` for a person's first subscription (they
+ * have never paid before), and `inr` for every payment after that (renewals, and
+ * coming back after a plan ended). The environment can override each one:
+ *
+ *   first price → BILLING_PRICE_INR for yearly (kept for existing deployments),
+ *                 PLAN_<ID>_INR for any other, e.g. PLAN_BUSINESS_INR=499
+ *   later price → PLAN_<ID>_RENEWAL_INR, e.g. PLAN_YEARLY_RENEWAL_INR=499
  *
  * A plan with `active: false` is not offered any more, but payments already
  * made for it keep working.
  */
 
-/** "general" = Totalio (₹199), "business" = Totalio Business (₹499, end-to-end encrypted). */
+/** "general" = Totalio (₹199 first year, then ₹499), "business" = Totalio Business (₹499, then ₹999; end-to-end encrypted). */
 export type PlanTier = "general" | "business";
 
 export interface PlanDef {
@@ -25,8 +30,10 @@ export interface PlanDef {
   tagline: string;
   /** Access bought by one payment */
   months: number;
-  /** Default price in rupees */
+  /** Price in rupees for every payment after the first subscription */
   inr: number;
+  /** Price in rupees for a person's first subscription */
+  firstInr: number;
   /** What's included (shown on the pricing page) */
   features: string[];
   /** Shown first and styled as the recommended plan */
@@ -71,7 +78,8 @@ export const PLAN_DEFS: PlanDef[] = [
     name: "General",
     tagline: "Personal finance, everything included",
     months: 12,
-    inr: 199,
+    firstInr: 199,
+    inr: 499,
     features: CORE_FEATURES,
     highlight: true,
     active: true,
@@ -82,14 +90,15 @@ export const PLAN_DEFS: PlanDef[] = [
     name: "Business",
     tagline: "For entrepreneurs and businesses",
     months: 12,
-    inr: 499,
+    firstInr: 499,
+    inr: 999,
     features: BUSINESS_FEATURES,
     badge: "Encrypted",
     // Also needs BUSINESS_PLAN_ENABLED=1 on the server to be on sale (see plans() in server/billing.ts).
     active: true,
   },
   // Future plans go here, for example:
-  // { id: "monthly", name: "Monthly", tagline: "Pay as you go", months: 1, inr: 29, features: CORE_FEATURES, active: true },
+  // { id: "monthly", name: "Monthly", tagline: "Pay as you go", months: 1, firstInr: 29, inr: 29, features: CORE_FEATURES, active: true },
 ];
 
 export const DEFAULT_PLAN_ID = "yearly";
@@ -104,11 +113,16 @@ export interface PlanOffer {
   features: string[];
   highlight: boolean;
   badge: string | null;
-  /** smallest unit (paise) */
+  /** What this person pays now, in the smallest unit (paise) */
   amount: number;
   currency: string;
   /** "₹199" */
   label: string;
+  /** `amount` is the first-subscription price (the person has never paid) */
+  first: boolean;
+  /** The price of every payment after the first subscription (paise), and its label */
+  laterAmount: number;
+  laterLabel: string;
   /** "year", "month", "6 months" */
   period: string;
   /** "₹199 / year" */
@@ -134,7 +148,10 @@ export function perPhrase(months: number): string {
   return /^\d/.test(p) ? `for ${p}` : `a ${p}`;
 }
 
-/** "₹199 a year" for one plan, "from ₹29 a month" for several. */
+/**
+ * "₹199 a year" for one plan, "from ₹29 a month" for several. Shows the price the person
+ * pays now (the first-subscription price, or the later price once they've paid).
+ */
 export function startingPrice(plans: PlanOffer[]): string {
   if (!plans.length) return "";
   const cheapest = [...plans].sort((a, b) => a.amount - b.amount)[0];

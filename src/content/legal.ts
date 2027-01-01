@@ -76,7 +76,7 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
                   ? [`**Free plan:** available for your first ${FREE_DAYS} days and ${FREE_ENTRIES} expense entries. When both are reached, the free plan ends and a paid plan is needed to keep using the app.`]
                   : []),
                 `**Paid plans:** ${paidPlans}, starting on the date of payment. Prices are in Indian Rupees and include all charges. We may offer more plans in future; current plans and prices are always shown on the [pricing page](/pricing) and before you pay.`,
-                `**Validity:** each payment lets you use ${S.name} for the period of the plan you chose, from the date of payment (the yearly plan: one year, ${S.planDays} days). Renewing early adds the new period after the current one ends, so no days are lost. Unused time can’t be transferred, paused or exchanged for money.`,
+                `**Validity:** each payment lets you use ${S.name} for the period of the plan you chose, from the date of payment (the yearly plan: one year, ${S.planDays} days). A plan can be renewed once it has ended. Unused time can’t be transferred, paused or exchanged for money.`,
                 "**Agreement at payment:** before paying you are asked to confirm that you have read and agree to these terms and the [Refund & Cancellation Policy](/refunds).",
                 "Payments are processed by Razorpay Software Pvt. Ltd. We never see or store your card, UPI or bank details.",
                 "Plans do not renew automatically. When a plan ends, the app is locked until you renew; your data is kept (see section {§data}) and you can still download it.",
@@ -305,7 +305,7 @@ export function legalDocuments(offers: PlanOffer[]): Record<LegalSlug, LegalDocu
         {
           title: "Validity of the plan",
           blocks: [
-            `Each payment lets you use ${S.name} for **the period of the plan you chose, from the date of payment** (the yearly plan: one year, ${S.planDays} days). You can use it for the full period; renewing early adds the new period after the current one ends. Unused time can’t be paused, transferred or exchanged for money.`,
+            `Each payment lets you use ${S.name} for **the period of the plan you chose, from the date of payment** (the yearly plan: one year, ${S.planDays} days). You can use it for the full period, and renew once it has ended. Unused time can’t be paused, transferred or exchanged for money.`,
           ],
         },
         {
