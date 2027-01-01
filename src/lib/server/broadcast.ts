@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { badRequest } from "./http";
 import { audit } from "./audit";
 import { EMAIL_LOGO_URL, emailConfigured, senderAddress } from "./email";
@@ -21,7 +22,8 @@ import { PLAN_DEFS } from "@/lib/plans";
  * Suspended accounts and unverified email addresses never receive announcements.
  */
 
-export const AUDIENCES = ["active", "all", "subscribed", "limit", "expired", "free", "frequent", "sleeping", "dormant", "new"] as const;
+/** "chosen": nobody by default; the admin searches for people and adds them one by one. */
+export const AUDIENCES = ["chosen", "active", "all", "subscribed", "limit", "expired", "free", "frequent", "sleeping", "dormant", "new"] as const;
 export type Audience = (typeof AUDIENCES)[number];
 
 const audienceSchema = z.enum(AUDIENCES).default("active");
@@ -94,6 +96,7 @@ const fromAddress = () => senderAddress(env("BROADCAST_FROM"));
 /** Recipients (name + email) for an audience. "active" = signed in or used the app in the last 30 days. */
 export async function audienceRecipients(audience: unknown) {
   const a = audienceSchema.parse(audience);
+  if (a === "chosen") return [];
   const { list } = await filterUsers({ filter: a === "active" ? "all" : a, pageSize: 100 });
   const since30 = Date.now() - 30 * 86_400_000;
   return list
@@ -231,6 +234,31 @@ export async function sendBroadcast(input: unknown) {
     }
   }
   return { sent, failed, test: v.test, dev };
+}
+
+/**
+ * Search for people to add to an email by hand (name or email contains the text).
+ * One small query. Suspended and unconfirmed accounts are listed but marked, so the
+ * admin can see why they can't be picked.
+ */
+export async function searchRecipients(q: string) {
+  const needle = q.trim().slice(0, 100);
+  if (needle.length < 2) return { users: [] };
+  // Postgres needs "insensitive"; SQLite (local development) already ignores case and has no such option.
+  const text = (/^postgres(ql)?:\/\//.test(process.env.DATABASE_URL ?? "") ? { contains: needle, mode: "insensitive" } : { contains: needle }) as Prisma.StringFilter;
+  const users = await prisma.user.findMany({
+    where: { isDemo: false, OR: [{ email: text }, { name: text }] },
+    orderBy: [{ lastLoginAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+    take: 20,
+    select: { name: true, email: true, suspended: true, emailPending: true },
+  });
+  return {
+    users: users.map((u) => ({
+      name: u.name,
+      email: u.email.toLowerCase(),
+      blocked: u.suspended ? ("suspended" as const) : u.emailPending ? ("unverified" as const) : null,
+    })),
+  };
 }
 
 /** For the "copy emails" helper: only what's needed. */

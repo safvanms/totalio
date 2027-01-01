@@ -13,9 +13,11 @@ import { api, errorMessage } from "@/lib/api-client";
 import { SITE } from "@/lib/site";
 import { cleanAnnouncement, firstName } from "@/lib/announcement";
 import { pluralize } from "@/lib/utils";
+import { useDebounced } from "@/components/admin/admin-audit-log";
 import { SAMPLE_DETAILS, SUBSCRIPTION_MESSAGE, SUBSCRIPTION_SUBJECT, subscriptionEmail } from "@/lib/subscription-email";
 
 const AUDIENCES = [
+  { value: "chosen", label: "Only people I choose", hint: "Nobody is added for you: search below and pick the people who should get it" },
   { value: "active", label: "Active users", hint: "Signed in or used the app in the last 30 days" },
   { value: "all", label: "All users" },
   { value: "subscribed", label: "Subscribed" },
@@ -41,6 +43,13 @@ const TEMPLATES: { label: string; subject: string; message: string; audience?: A
     kind: "subscription",
     subject: SUBSCRIPTION_SUBJECT,
     message: SUBSCRIPTION_MESSAGE,
+  },
+  {
+    label: "Subscribe to continue",
+    audience: "limit",
+    subject: "Continue your Totalio journey with a plan that suits you",
+    message:
+      "Thank you for choosing Totalio to keep track of your money. We truly hope it has made managing your expenses a little easier every day.\n\nYour current Totalio plan has come to an end. To keep adding expenses and enjoy everything Totalio offers, please choose a plan that suits you. It only takes a minute:\n\nhttps://www.totalio.in/settings?s=plan\n\nWith a subscription, you can continue to enjoy:\n\n• Unlimited expenses and categories\n• Your dashboard, charts and reports, always up to date\n• Cash in hand, bank balances and your borrowing & lending tracker\n• Access on your phone, tablet and computer\n\nPlease don't worry about your data. Everything you've added is safe in your account and will be right there waiting for you when you continue. You can also export it at any time.\n\nIf you have any questions about the plans, or if there's anything we can do better, simply reply to this email. We read every message and would be glad to help.\n\nThank you for being part of Totalio. We'd love to have you with us for the journey ahead.",
   },
   {
     label: "Get started today",
@@ -93,8 +102,8 @@ export function AdminEmailsView() {
   const [audience, setAudienceRaw] = useState<Audience>("active");
   /** Addresses taken out of the chosen group (reset when the group changes). */
   const [removed, setRemoved] = useState<Set<string>>(new Set());
-  /** Addresses added by hand (kept when the group changes). */
-  const [added, setAdded] = useState<string[]>([]);
+  /** People added by hand, typed or picked from the search (kept when the group changes). */
+  const [added, setAdded] = useState<{ email: string; name: string }[]>([]);
   const [addInput, setAddInput] = useState("");
   const [listQuery, setListQuery] = useState("");
   const setAudience = (a: Audience) => {
@@ -117,7 +126,7 @@ export function AdminEmailsView() {
     mutationFn: (test: boolean) =>
       api<{ sent: number; failed: string[]; test: boolean; dev: boolean }>("/api/admin/broadcast", {
         method: "POST",
-        json: { audience, subject, message, test, exclude: [...removed], extra: added, kind },
+        json: { audience, subject, message, test, exclude: [...removed], extra: added.map((a) => a.email), kind },
       }),
   });
 
@@ -126,7 +135,7 @@ export function AdminEmailsView() {
   const finalList = useMemo(() => {
     const base = (groupList ?? []).filter((r) => !removed.has(r.email.toLowerCase())).map((r) => ({ ...r, manual: false }));
     const have = new Set(base.map((r) => r.email.toLowerCase()));
-    return [...base, ...added.filter((e) => !have.has(e) && !removed.has(e)).map((e) => ({ name: "", email: e, manual: true }))];
+    return [...base, ...added.filter((a) => !have.has(a.email) && !removed.has(a.email)).map((a) => ({ ...a, manual: true }))];
   }, [groupList, removed, added]);
   const removedList = (groupList ?? []).filter((r) => removed.has(r.email.toLowerCase()));
   const addedCount = finalList.filter((r) => r.manual).length;
@@ -138,7 +147,7 @@ export function AdminEmailsView() {
 
   const removeEmail = (email: string, manual: boolean) => {
     const e = email.toLowerCase();
-    if (manual) setAdded((a) => a.filter((x) => x !== e));
+    if (manual) setAdded((a) => a.filter((x) => x.email !== e));
     else setRemoved((r) => new Set(r).add(e));
   };
   const restore = (email?: string) =>
@@ -157,19 +166,27 @@ export function AdminEmailsView() {
     const bad = parts.filter((p) => !EMAIL_RE.test(p));
     const good = parts.filter((p) => EMAIL_RE.test(p));
     if (good.length) {
-      const inGroup = new Set((groupList ?? []).map((r) => r.email.toLowerCase()));
-      // Adding an address that was removed from the group simply brings it back.
-      setRemoved((r) => {
-        const n = new Set(r);
-        good.forEach((g) => n.delete(g));
-        return n;
-      });
-      setAdded((a) => [...new Set([...a, ...good.filter((g) => !inGroup.has(g))])]);
+      addPeople(good.map((email) => ({ email, name: "" })));
       toast.success(`${pluralize(good.length, "address", "addresses")} added to the list`);
     }
     if (bad.length) toast.error(`Not a valid email: ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? "…" : ""}`);
     setAddInput(bad.join(", "));
   };
+  /** Adds people to the list. Someone removed from the group simply comes back. */
+  const addPeople = (people: { email: string; name: string }[]) => {
+    const inGroup = new Set((groupList ?? []).map((r) => r.email.toLowerCase()));
+    setRemoved((r) => {
+      const n = new Set(r);
+      people.forEach((p) => n.delete(p.email));
+      return n;
+    });
+    setAdded((a) => {
+      const have = new Set(a.map((x) => x.email));
+      const fresh = people.filter((p) => !inGroup.has(p.email) && !have.has(p.email));
+      return fresh.length ? [...a, ...fresh] : a;
+    });
+  };
+  const onList = new Set(finalList.map((r) => r.email.toLowerCase()));
   const body = cleanAnnouncement(message);
   const trimmed = body !== message.trim();
   const ready = subject.trim().length >= 3 && body.length >= 10;
@@ -243,6 +260,16 @@ export function AdminEmailsView() {
             </Select>
             {"hint" in (hint ?? {}) && <p className="-mt-2 text-xs text-muted-foreground">{(hint as { hint: string }).hint}</p>}
 
+            <UserPicker
+              onList={onList}
+              autoFocus={audience === "chosen"}
+              onPick={(u) => {
+                addPeople([{ email: u.email, name: u.name }]);
+                toast.success(`${u.name || u.email} added to the list`);
+              }}
+              onRemove={(email) => removeEmail(email, added.some((a) => a.email === email))}
+            />
+
             <div className="rounded-xl bg-muted/50 p-4">
               {data.isLoading ? (
                 <Skeleton className="h-8 w-24" />
@@ -251,7 +278,7 @@ export function AdminEmailsView() {
               )}
               <p className="text-xs text-muted-foreground">
                 {count === 1 ? "person" : "people"} will get the email
-                {edited && (
+                {edited && audience !== "chosen" && (
                   <>
                     {" "}
                     · {(groupList?.length ?? 0).toLocaleString()} in the group
@@ -329,7 +356,7 @@ export function AdminEmailsView() {
                   </ul>
                 ) : (
                   <p className="rounded-md border border-dashed px-3 py-4 text-center text-muted-foreground">
-                    {data.isLoading ? "Loading…" : "Nobody on the list yet. Add an email above."}
+                    {data.isLoading ? "Loading…" : "Nobody on the list yet. Search for people above, or type an email."}
                   </p>
                 )}
                 {removedList.length > 0 && (
@@ -479,12 +506,105 @@ export function AdminEmailsView() {
         open={confirm}
         onOpenChange={(o) => !o && setConfirm(false)}
         title={`Send to ${pluralize(count, "person", "people")}?`}
-        description={`"${subject}" will be emailed from ${SITE.email} to ${edited ? `your edited list of ${pluralize(count, "person", "people")} (based on "${hint?.label ?? audience}")` : `everyone in "${hint?.label ?? audience}"`}. This can't be undone.`}
+        description={`"${subject}" will be emailed from ${SITE.email} to ${audience === "chosen" ? `the ${pluralize(count, "person", "people")} you chose` : edited ?`your edited list of ${pluralize(count, "person", "people")} (based on "${hint?.label ?? audience}")` : `everyone in "${hint?.label ?? audience}"`}. This can't be undone.`}
         destructive={false}
         confirmLabel="Send now"
         loading={send.isPending}
         onConfirm={() => run(false)}
       />
     </>
+  );
+}
+
+interface FoundUser {
+  name: string;
+  email: string;
+  blocked: "suspended" | "unverified" | null;
+}
+
+/**
+ * Search any user by name or email and add them to the list, whatever group is chosen.
+ * One small request per search (after a short pause in typing, 2+ letters).
+ */
+function UserPicker({
+  onList,
+  onPick,
+  onRemove,
+  autoFocus,
+}: {
+  onList: Set<string>;
+  onPick: (u: FoundUser) => void;
+  onRemove: (email: string) => void;
+  autoFocus?: boolean;
+}) {
+  const [q, setQ] = useState("");
+  const term = useDebounced(q.trim(), 300);
+  const search = useQuery({
+    queryKey: ["admin", "broadcast-search", term.toLowerCase()],
+    queryFn: () => api<{ users: FoundUser[] }>(`/api/admin/broadcast/search?q=${encodeURIComponent(term)}`),
+    enabled: term.length >= 2,
+  });
+  const open = q.trim().length >= 2;
+  const users = search.data?.users ?? [];
+  const waiting = term !== q.trim() || search.isFetching;
+
+  return (
+    <div className="space-y-1.5">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setQ("")}
+          placeholder="Search users by name or email to add them"
+          aria-label="Search users to add"
+          autoFocus={autoFocus}
+          className="pl-9 pr-9"
+        />
+        {q && (
+          <button
+            type="button"
+            onClick={() => setQ("")}
+            className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+            aria-label="Clear search"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border text-xs">
+          {users.map((u) => {
+            const picked = onList.has(u.email);
+            return (
+              <li key={u.email} className="flex items-center gap-2 py-1.5 pl-2.5 pr-1.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{u.name || u.email}</span>
+                  {u.name && <span className="block truncate text-muted-foreground">{u.email}</span>}
+                </span>
+                {u.blocked ? (
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground" title="These accounts never get announcements">
+                    {u.blocked === "suspended" ? "Suspended" : "Email not confirmed"}
+                  </span>
+                ) : picked ? (
+                  <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-success hover:text-destructive" onClick={() => onRemove(u.email)} title="Take off the list">
+                    <Check /> On the list
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" className="h-7 shrink-0 px-2" onClick={() => onPick(u)}>
+                    <Plus /> Add
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+          {!users.length && (
+            <li className="px-2.5 py-3 text-center text-muted-foreground">
+              {waiting ? "Searching…" : search.isError ? "Couldn't search. Try again." : "No users match"}
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
   );
 }
