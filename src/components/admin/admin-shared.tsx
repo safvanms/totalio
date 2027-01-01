@@ -51,6 +51,7 @@ export function useRefreshUserCount() {
       qc.setQueriesData<AdminUserList>({ queryKey: ["admin", "users"] }, (old) =>
         old ? { ...old, totals: { ...old.totals, users, newLast30 } } : old,
       );
+      toast.success("Total users updated", { description: `${users.toLocaleString("en-IN")} users · ${newLast30.toLocaleString("en-IN")} new in the last 30 days` });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });

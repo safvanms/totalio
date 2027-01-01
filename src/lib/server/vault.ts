@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "./db";
 import { badRequest, conflict, HttpError } from "./http";
-import { sha256, type SessionUser } from "./auth";
+import { planRowOf, sha256, type SessionUser } from "./auth";
 import { audit } from "./audit";
 import { countEntries, tierAt } from "./billing";
 import { clearAll } from "./backup";
@@ -86,6 +86,17 @@ async function plainRows(userId: string) {
   return counts.reduce((a, b) => a + b, 0);
 }
 
+/**
+ * The plan running now. Every payment and admin grant moves paidUntil to the plan's end, so when
+ * the signed-in user's paidUntil (read with the session, no query) is empty or past, no plan runs
+ * and the payments needn't be read: one query less on every page load for most people.
+ */
+async function runningTier(user: Pick<SessionUser, "id">) {
+  const row = planRowOf(user);
+  if (row && (!row.paidUntil || row.paidUntil.getTime() <= Date.now())) return null;
+  return tierAt(user.id);
+}
+
 export async function vaultStatus(user: Pick<SessionUser, "id" | "isDemo">): Promise<VaultStatus> {
   const vault = await prisma.vault.findUnique({ where: { userId: user.id } });
   if (vault) {
@@ -103,10 +114,10 @@ export async function vaultStatus(user: Pick<SessionUser, "id" | "isDemo">): Pro
       },
       pending: vault.migratedAt ? 0 : await plainRows(user.id),
       // Only an active General plan: an expired plan keeps its encryption until renewed.
-      downgrade: (await tierAt(user.id)) === "general",
+      downgrade: (await runningTier(user)) === "general",
     };
   }
-  const business = !user.isDemo && (await tierAt(user.id)) === "business";
+  const business = !user.isDemo && (await runningTier(user)) === "business";
   return { userId: user.id, state: business ? "setup" : "off", meta: null, pending: 0, downgrade: false };
 }
 

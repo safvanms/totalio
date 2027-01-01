@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { prisma } from "./db";
 import { HttpError } from "./http";
 import { hashPassword } from "./password";
-import { sha256, startSession } from "./auth";
+import { forgetSessionLookups, sha256, startSession } from "./auth";
 import { baseUrl } from "./oauth";
 import { resetPasswordEmail, sendEmail } from "./email";
 import { audit } from "./audit";
@@ -101,6 +101,7 @@ export async function resetPassword(input: unknown): Promise<string | undefined>
     prisma.passwordReset.deleteMany({ where: { userId: row.userId, usedAt: null } }),
     prisma.session.deleteMany({ where: { userId: row.userId } }),
   ]);
+  forgetSessionLookups();
   const sessionToken = await startSession(row.userId, { method: "reset" });
   await audit({ userId: row.userId, actor: "user", action: "auth.reset_done", summary: "Reset the password with the emailed link; signed out everywhere else" });
   return sessionToken;

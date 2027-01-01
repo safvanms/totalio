@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { isTransientDbError } from "./db-errors";
+import { countQuery } from "./db-usage";
 
 export { isTransientDbError };
 
@@ -87,6 +88,7 @@ function createClient(url: string | undefined, onGiveUp: (e: unknown) => void) {
       async $allOperations({ operation, args, query }) {
         const read = READS.has(operation);
         for (let attempt = 0; ; attempt++) {
+          countQuery(); // each try is a database operation (db-usage.ts)
           try {
             return await query(args);
           } catch (e) {

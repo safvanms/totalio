@@ -71,6 +71,7 @@ export async function assertSignInsOpen() {
 /** Ends every session of every account (the admin's own sign-in is separate and stays). */
 export async function signEveryoneOut(): Promise<number> {
   const { count } = await prisma.session.deleteMany({});
+  (await import("./auth")).forgetSessionLookups();
   console.info(`[admin] signed everyone out (${count} sessions)`);
   return count;
 }
@@ -173,17 +174,42 @@ function toAdmin(n: NoticeRow, now = Date.now()): AdminNotice {
   };
 }
 
+/*
+ * Every page load shows the live messages, and they are the same for everyone: the ones not ended
+ * yet (scheduled ones included) are read at most every 30 s per server and filtered by the clock on
+ * each use, so a message still starts and ends on time. Adding, editing, ending or deleting one
+ * clears this at once; other servers see the change within 30 s. A failed read isn't kept.
+ */
+const NOTICES_MS = 30_000;
+let noticeCache: { at: number; rows: NoticeRow[] } | null = null;
+let noticeRead: Promise<NoticeRow[]> | null = null;
+const forgetNotices = () => {
+  noticeCache = null;
+  noticeRead = null;
+};
+
+async function upcomingNotices(): Promise<NoticeRow[]> {
+  if (noticeCache && Date.now() - noticeCache.at < NOTICES_MS) return noticeCache.rows;
+  const read = (noticeRead ??= prisma.notice
+    .findMany({ where: { endsAt: { gt: new Date() } }, orderBy: { startsAt: "desc" }, take: 50 })
+    .then((rows) => {
+      if (noticeRead === read) noticeCache = { at: Date.now(), rows };
+      return rows;
+    })
+    .finally(() => {
+      if (noticeRead === read) noticeRead = null;
+    }));
+  return read;
+}
+
 /** Messages showing right now. Visitors who aren't signed in only get the "everyone" ones. */
 export async function liveNotices(signedIn: boolean): Promise<PublicNotice[]> {
-  const now = new Date();
-  const rows = await prisma.notice
-    .findMany({
-      where: { startsAt: { lte: now }, endsAt: { gt: now }, ...(signedIn ? {} : { audience: "everyone" }) },
-      orderBy: { startsAt: "desc" },
-      take: 3,
-    })
-    .catch(() => []);
-  return rows.map(toPublic);
+  const rows = await upcomingNotices().catch(() => []);
+  const now = Date.now();
+  return rows
+    .filter((r) => r.startsAt.getTime() <= now && r.endsAt.getTime() > now && (signedIn || r.audience === "everyone"))
+    .slice(0, 3)
+    .map(toPublic);
 }
 
 export async function listNotices(): Promise<AdminNotice[]> {
@@ -196,13 +222,16 @@ export async function listNotices(): Promise<AdminNotice[]> {
 export async function createNotice(input: unknown): Promise<AdminNotice> {
   const v = noticeSchema.parse(input);
   const row = await prisma.notice.create({ data: { ...v, title: v.title || null } });
+  forgetNotices();
   return toAdmin(row);
 }
 
 export async function updateNotice(id: string, input: unknown): Promise<AdminNotice> {
   if (!(await prisma.notice.findUnique({ where: { id }, select: { id: true } }))) throw notFound("Message");
   const v = noticeSchema.parse(input);
-  return toAdmin(await prisma.notice.update({ where: { id }, data: { ...v, title: v.title || null } }));
+  const row = await prisma.notice.update({ where: { id }, data: { ...v, title: v.title || null } });
+  forgetNotices();
+  return toAdmin(row);
 }
 
 /** Ends a message now (kept in the list as ended). */
@@ -210,11 +239,14 @@ export async function endNotice(id: string): Promise<AdminNotice> {
   const n = await prisma.notice.findUnique({ where: { id } });
   if (!n) throw notFound("Message");
   const now = new Date();
-  return toAdmin(await prisma.notice.update({ where: { id }, data: { endsAt: now, ...(n.startsAt > now ? { startsAt: now } : {}) } }));
+  const row = await prisma.notice.update({ where: { id }, data: { endsAt: now, ...(n.startsAt > now ? { startsAt: now } : {}) } });
+  forgetNotices();
+  return toAdmin(row);
 }
 
 export async function deleteNotice(id: string) {
   await prisma.notice.delete({ where: { id } });
+  forgetNotices();
 }
 
 /* ------------------------------------------------------------------ */

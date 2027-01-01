@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BookOpen, CalendarClock, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, ScrollText, ShieldCheck, Siren, Smartphone, Trash2, Upload, Users } from "lucide-react";
+import { BookOpen, CalendarClock, Database, Download, ImagePlus, LogOut, PauseCircle, PlayCircle, ScrollText, ShieldCheck, Siren, Smartphone, Trash2, Upload, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Skeleton, Switch, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -18,6 +18,7 @@ import { formatWhen, fromLocalInput, toLocalInput } from "@/lib/local-datetime";
 import { cn, pluralize } from "@/lib/utils";
 import { GUIDE_MAX_BYTES, type UserGuideInfo } from "@/lib/user-guide";
 import type { WaitlistSummary } from "@/lib/server/waitlist";
+import type { UsageDay } from "@/lib/server/db-usage";
 
 interface SiteData {
   emergency: Emergency;
@@ -50,6 +51,7 @@ export function AdminSiteView() {
           <FestivalLogoCard logo={data.logo} />
           <UserGuideCard guide={data.guide} />
           <WaitlistCard />
+          <DbUsageCard />
         </div>
       )}
     </div>
@@ -241,6 +243,79 @@ function WaitlistCard() {
                 <Download /> Download all (CSV)
               </a>
             </Button>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Database use                                                         */
+/* ------------------------------------------------------------------ */
+
+const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Database calls per day and the features using the most today (lib/server/db-usage.ts). */
+function DbUsageCard() {
+  const { data, refetch, isFetching } = useQuery({ queryKey: ["admin", "db-usage"], queryFn: () => api<{ days: UsageDay[] }>("/api/admin/db-usage") });
+  const days = data?.days ?? [];
+  const today = days[0];
+  const max = Math.max(1, ...days.map((d) => d.total));
+  const top = today ? Object.entries(today.byRoute).sort((a, b) => b[1] - a[1]).slice(0, 8) : [];
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2">
+            <Database className="h-5 w-5 text-primary" /> Database use
+          </CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isFetching}
+            onClick={async () => {
+              const r = await refetch();
+              if (r.error) toast.error(errorMessage(r.error));
+              else toast.success("Database use updated", { description: `${(r.data?.days[0]?.total ?? 0).toLocaleString("en-IN")} calls counted today` });
+            }}
+          >
+            Refresh
+          </Button>
+        </div>
+        <CardDescription>
+          Database calls counted by Totalio, by day (India time) and by feature. Saved every 30 minutes, so the latest may not show yet; Prisma&apos;s own count, which is billed, runs a little higher.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!data ? (
+          <Skeleton className="h-40 rounded-xl" />
+        ) : (
+          <>
+            <ul className="space-y-1.5 text-sm">
+              {days.map((d) => (
+                <li key={d.day} className="flex items-center gap-3">
+                  <span className="w-24 shrink-0 text-muted-foreground">{dayLabel(d.day)}</span>
+                  <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                    <span className="block h-full rounded-full bg-primary" style={{ width: `${(d.total / max) * 100}%` }} />
+                  </span>
+                  <span className="w-16 shrink-0 text-right tabular-nums">{d.total.toLocaleString("en-IN")}</span>
+                </li>
+              ))}
+            </ul>
+            {top.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Most used today</p>
+                <ul className="divide-y rounded-xl border text-sm">
+                  {top.map(([name, n]) => (
+                    <li key={name} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <span className="truncate font-mono text-xs">{name}</span>
+                      <span className="shrink-0 tabular-nums">{n.toLocaleString("en-IN")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </>
         )}
       </CardContent>

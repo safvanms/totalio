@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { conflict, HttpError } from "./http";
 import { dummyHash, hashPassword, verifyPassword } from "./password";
-import { endOtherSessions, endSession, startSession, withToken, type SessionUser } from "./auth";
+import { endOtherSessions, endSession, forgetSessionLookups, startSession, withToken, type SessionUser } from "./auth";
 import { audit, quote } from "./audit";
 import { assertSignInsOpen } from "./site-controls";
 import { changePasswordSchema, deleteAccountSchema, loginSchema, nameSchema, signupSchema } from "@/lib/validation";
@@ -212,6 +212,7 @@ export async function purgeUser(userId: string, record?: { deletedBy: "user" | "
     prisma.auditLog.deleteMany({ where: { userId } }),
     prisma.user.delete({ where: { id: userId } }),
   ]);
+  forgetSessionLookups();
 }
 
 async function deletedAccountRecord(userId: string, deletedBy: "user" | "admin"): Promise<Prisma.DeletedAccountCreateInput | null> {

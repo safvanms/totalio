@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "./db";
 import { HttpError, notFound } from "./http";
 import { audit } from "./audit";
+import { coalesce } from "./coalesce";
 import { planRowOf, type PlanRow, type SessionUser } from "./auth";
 import { accessPeriod, computeBilling, priceLabel, TRIAL_TEST_MODE, type BillingStatus, type PaymentRow } from "@/lib/billing";
 import { BUSINESS_PLAN_ID, DEFAULT_PLAN_ID, durationLabel, GENERAL_PLAN_ID, PLAN_DEFS, periodLabel, type PlanOffer, type PlanTier } from "@/lib/plans";
@@ -97,7 +98,15 @@ export function planById(id: string | null | undefined, opts: { all?: boolean; f
  * The plan of the access that covers `at`: Business when a Business payment covers it,
  * otherwise General. Null when no paid access covers it.
  */
-export async function tierAt(userId: string, at = new Date()): Promise<PlanTier | null> {
+export async function tierAt(userId: string, at?: Date): Promise<PlanTier | null> {
+  return at ? readTier(userId, at) : tierNow(userId);
+}
+/** The plan running now: requests asking together share one lookup (coalesce.ts), nothing is kept. */
+const tierNow = coalesce(
+  (userId: string) => userId,
+  (userId: string) => readTier(userId, new Date()),
+);
+async function readTier(userId: string, at: Date): Promise<PlanTier | null> {
   const rows = await prisma.payment.findMany({
     where: { userId, status: "paid", periodStart: { lte: at }, periodEnd: { gt: at } },
     select: { plan: true },
@@ -107,13 +116,21 @@ export async function tierAt(userId: string, at = new Date()): Promise<PlanTier 
 }
 
 /** Someone's paid plans (paid online or given by the admin), oldest first. */
-async function paidHistory(userId: string) {
-  return prisma.payment.findMany({
-    where: { userId, status: "paid" },
-    orderBy: { createdAt: "asc" },
-    select: { provider: true, amount: true, plan: true, periodStart: true, periodEnd: true },
-  });
+/** After a plan changes: lookups still running from before the change aren't shared with later requests. */
+function forgetPlanLookups(userId: string) {
+  paidHistory.forget(userId);
+  tierNow.forget(userId);
 }
+
+const paidHistory = coalesce(
+  (userId: string) => userId,
+  (userId: string) =>
+    prisma.payment.findMany({
+      where: { userId, status: "paid" },
+      orderBy: { createdAt: "asc" },
+      select: { provider: true, amount: true, plan: true, periodStart: true, periodEnd: true },
+    }),
+);
 
 /**
  * The next payment is a first subscription while the person has never paid online.
@@ -397,6 +414,7 @@ async function applyPayment(orderId: string, payment: RzpPayment, source: "check
     await tx.user.update({ where: { id: userId }, data: { paidUntil } });
     return paidUntil;
   }).then(async (end) => {
+    forgetPlanLookups(userId);
     // Mobile app: confirm on the person's phones (after the response; never fails the payment).
     try {
       const { after } = await import("next/server");
@@ -528,6 +546,7 @@ export async function adminGrantYear(userId: string, planId: string = GENERAL_PL
     prisma.payment.create({ data: { userId, provider: "admin", amount: 0, status: "paid", plan: plan.id, upgrade, paidAt: now, periodStart: now, periodEnd: end } }),
     prisma.user.update({ where: { id: userId }, data: { paidUntil: end } }),
   ]);
+  forgetPlanLookups(userId);
   await audit({
     userId,
     actor: "admin",
@@ -543,5 +562,6 @@ export async function adminEndPlan(userId: string) {
   const now = new Date();
   if (!u.paidUntil || u.paidUntil <= now) throw new HttpError(409, "This account has no active paid plan.");
   await prisma.$transaction([...endRunningPeriods(userId, now), prisma.user.update({ where: { id: userId }, data: { paidUntil: now } })]);
+  forgetPlanLookups(userId);
   await audit({ userId, actor: "admin", action: "admin.plan_end", summary: "Admin ended the paid plan" });
 }

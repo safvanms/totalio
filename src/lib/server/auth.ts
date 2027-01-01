@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { prisma } from "./db";
+import { coalesce } from "./coalesce";
 import { storedUserAgent } from "@/lib/client-device";
 import { HttpError, route } from "./http";
 
@@ -149,7 +150,10 @@ export async function startSession(userId: string, opts: { viaAdmin?: boolean; m
 /** Ends the current session (if any) and clears the cookie. */
 export async function endSession() {
   const current = await requestToken();
-  if (current) await prisma.session.deleteMany({ where: { tokenHash: sha256(current.token) } });
+  if (current) {
+    await prisma.session.deleteMany({ where: { tokenHash: sha256(current.token) } });
+    findSession.forget(sha256(current.token));
+  }
   if (!current?.bearer) (await cookies()).delete(SESSION_COOKIE);
   await forgetCurrentUser();
 }
@@ -158,15 +162,35 @@ export async function endSession() {
  * The signed-in user for this request, or null (not cached: see getCurrentUser).
  * Expired sessions are removed; active ones are renewed (sliding expiry).
  */
+/*
+ * Requests sent together (opening the app sends several at once) share one session lookup and
+ * one renewal while it runs (coalesce.ts). Nothing is kept afterwards, so a logout or suspension
+ * counts from the very next request, as before.
+ */
+const findSession = coalesce(
+  (tokenHash: string) => tokenHash,
+  (tokenHash: string) =>
+    prisma.session.findUnique({
+      where: { tokenHash },
+      // The plan fields come along (same query), so the plan check on every request needs no query of its own.
+      include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true, createdAt: true, emailPending: true, demoPromptSeenAt: true, paidUntil: true, trialEndedAt: true, expensesAdded: true } } },
+    }),
+);
+/** After sessions were ended by account (admin sign-out, suspension): nothing from before is shared. */
+export const forgetSessionLookups = () => findSession.forgetAll();
+
+const renewSession = coalesce(
+  (id: string, _expiresAt: Date) => id,
+  async (id: string, expiresAt: Date) => {
+    await prisma.session.update({ where: { id }, data: { expiresAt } }).catch(() => {});
+  },
+);
+
 export async function loadCurrentUser(): Promise<SessionUser | null> {
   const current = await requestToken();
   const token = current?.token;
   if (!current || !token || token.length > 100) return null;
-  const session = await prisma.session.findUnique({
-    where: { tokenHash: sha256(token) },
-    // The plan fields come along (same query), so the plan check on every request needs no query of its own.
-    include: { user: { select: { id: true, email: true, name: true, suspended: true, isDemo: true, createdAt: true, emailPending: true, demoPromptSeenAt: true, paidUntil: true, trialEndedAt: true, expensesAdded: true } } },
-  });
+  const session = await findSession(sha256(token));
   if (!session || session.user.suspended) return null;
   if (session.expiresAt.getTime() < Date.now()) {
     await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
@@ -174,7 +198,7 @@ export async function loadCurrentUser(): Promise<SessionUser | null> {
   }
   if (!session.viaAdmin && session.expiresAt.getTime() - Date.now() < RENEW_WITHIN_DAYS * 86_400_000) {
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-    await prisma.session.update({ where: { id: session.id }, data: { expiresAt } }).catch(() => {});
+    await renewSession(session.id, expiresAt);
     // The mobile app keeps its token as it is; only the website's cookie needs the new expiry.
     if (!current.bearer) {
       try {
@@ -286,6 +310,7 @@ export async function endOtherSessions(userId: string) {
   await prisma.session.deleteMany({
     where: { userId, ...(token ? { NOT: { tokenHash: sha256(token) } } : {}) },
   });
+  forgetSessionLookups();
 }
 
 export async function purgeExpiredSessions() {

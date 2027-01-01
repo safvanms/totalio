@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 import { isTransientDbError } from "./db-errors";
 import { SERVER_BUSY, SERVER_ERROR } from "@/lib/server-status";
+import { routeLabel, usageSaveDue, usageSaveSkipped, withUsageLabel } from "./db-usage";
 
 export class HttpError extends Error {
   status: number;
@@ -53,16 +54,31 @@ function sendDuePushesSoon() {
   if (now - lastDueCheck < 60_000 || process.env.NODE_ENV === "test") return;
   lastDueCheck = now;
   try {
-    after(async () => (await import("./push-broadcast")).runDuePushes());
+    // Counted on its own line in the database-use numbers, not under the request it followed.
+    after(() => withUsageLabel("Scheduled notifications check", async () => (await import("./push-broadcast")).runDuePushes()));
   } catch {
     /* outside a request */
   }
 }
 
+/** Saves this server's database-call counts now and then, after the response (db-usage.ts). */
+function saveUsageSoon() {
+  const job = usageSaveDue();
+  if (!job) return;
+  try {
+    after(job);
+  } catch {
+    usageSaveSkipped(); // outside a request
+  }
+}
+
 /** Wraps a route handler with uniform error -> JSON translation. */
 export function route<C = unknown>(fn: Handler<C>): Handler<C> {
-  return async (req, ctx) => {
+  // The database calls this request makes are counted under its feature (db-usage.ts).
+  return (req, ctx) => withUsageLabel(routeLabel(req), () => handle(req, ctx));
+  async function handle(req: Request, ctx: C): Promise<Response> {
     sendDuePushesSoon();
+    saveUsageSoon();
     try {
       assertSameOrigin(req);
       // Emergency mode (admin › Site) closes the API; loaded only here so http.ts stays light.
@@ -100,7 +116,7 @@ export function route<C = unknown>(fn: Handler<C>): Handler<C> {
       console.error(e);
       return NextResponse.json({ error: SERVER_ERROR }, { status: 500 });
     }
-  };
+  }
 }
 
 export async function readJson(req: Request): Promise<unknown> {

@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 import { prisma } from "./db";
 import { conflict, HttpError, notFound } from "./http";
 import { hashPassword } from "./password";
-import { startSession } from "./auth";
+import { forgetSessionLookups, startSession } from "./auth";
 import { purgeUser } from "./accounts";
 import { createBackup } from "./backup";
 import { audit, quote } from "./audit";
@@ -444,6 +444,7 @@ export async function setPassword(id: string, input: { newPassword?: unknown; ge
     data: { passwordHash: await hashPassword(newPassword), failedLogins: 0, lockedUntil: null },
   });
   await prisma.session.deleteMany({ where: { userId: id } });
+  forgetSessionLookups();
   await audit({
     userId: id,
     actor: "admin",
@@ -463,6 +464,7 @@ export async function unlockUser(id: string) {
 export async function signOutUser(id: string) {
   await assertUser(id);
   await prisma.session.deleteMany({ where: { userId: id } });
+  forgetSessionLookups();
   await audit({ userId: id, actor: "admin", action: "admin.signout", summary: "Admin signed the user out everywhere" });
   return getUser(id);
 }
@@ -470,6 +472,7 @@ export async function signOutUser(id: string) {
 export async function endUserSession(id: string, sessionId: string) {
   await assertUser(id);
   const { count } = await prisma.session.deleteMany({ where: { id: sessionId, userId: id } });
+  forgetSessionLookups();
   if (!count) throw notFound("Session");
   await audit({ userId: id, actor: "admin", action: "admin.signout", summary: "Admin signed out one device" });
   return getUser(id);
@@ -478,7 +481,10 @@ export async function endUserSession(id: string, sessionId: string) {
 export async function setSuspended(id: string, suspended: boolean) {
   await assertUser(id);
   await prisma.user.update({ where: { id }, data: { suspended } });
-  if (suspended) await prisma.session.deleteMany({ where: { userId: id } });
+  if (suspended) {
+    await prisma.session.deleteMany({ where: { userId: id } });
+    forgetSessionLookups();
+  }
   await audit({ userId: id, actor: "admin", action: suspended ? "admin.suspend" : "admin.reactivate", summary: suspended ? "Admin suspended the account" : "Admin reactivated the account" });
   return getUser(id);
 }

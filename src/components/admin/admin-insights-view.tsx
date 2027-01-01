@@ -86,6 +86,7 @@ export function AdminInsightsView() {
     mutationFn: () => api<{ totalUsers: number; newUsers: number }>(`/api/admin/insights/users?${query}`),
     onSuccess: ({ totalUsers, newUsers }) => {
       qc.setQueryData<Insights>(["admin", "insights", query], (old) => (old ? { ...old, kpis: { ...old.kpis, totalUsers, newUsers } } : old));
+      toast.success("User counts updated", { description: `${totalUsers.toLocaleString("en-IN")} users · ${newUsers.toLocaleString("en-IN")} new in this time range` });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
