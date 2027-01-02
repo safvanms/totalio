@@ -3,7 +3,7 @@ import { StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import * as SplashScreen from "expo-splash-screen";
 import { useIsRestoring } from "@tanstack/react-query";
-import Animated, { Easing, FadeIn, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, interpolate, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { Fingerprint } from "lucide-react-native";
 import { Button, Text } from "~/components/ui";
 import { systemDarkAtLaunch } from "~/lib/theme-preference";
@@ -15,8 +15,10 @@ const SPLASH_BG = { light: "#f8f9fc", dark: "#0b0d14" };
 const LOGO = 120;
 /** How far the logo rises to make room for the name under it. */
 const LIFT = 26;
+/** The logo rising and the name fading in. */
+const RISE_MS = 720;
 /** The intro plays for at least this long before the app is revealed. */
-const INTRO_MS = 650;
+const INTRO_MS = 900;
 const EXIT_MS = 320;
 /** After the app has mounted behind the overlay, a beat for its first layout (and its cards' fade-in) before the exit. */
 const SETTLE_MS = 180;
@@ -25,6 +27,14 @@ const LOGO_WAIT_MS = 600;
 
 /** The standard iOS ease. */
 const ease = Easing.bezier(0.25, 0.1, 0.25, 1);
+/** A soft ease-out for the rise: starts gently, settles with no bounce. */
+const rise = Easing.bezier(0.33, 0, 0.15, 1);
+
+/*
+ * The native splash fades into this overlay (instead of vanishing in one frame), so a slight
+ * difference in the logo's size or place between the two is never seen as a jump.
+ */
+SplashScreen.setOptions({ fade: true, duration: 300 });
 
 /**
  * Opening animation, played once per launch over the first screen.
@@ -47,7 +57,22 @@ const ease = Easing.bezier(0.25, 0.1, 0.25, 1);
  * INTRO_MS, only then is the app mounted behind the overlay (`onIntroDone`) while the logo holds still,
  * and the exit starts a few frames later, once those screens are on screen and the threads are free again.
  */
-export function LaunchAnimation({ ready: appReady, dark, hold = false, onIntroDone, onDone }: { ready: boolean; dark: boolean; hold?: boolean; onIntroDone?: () => void; onDone: () => void }) {
+export function LaunchAnimation({
+  ready: appReady,
+  fontsReady,
+  dark,
+  hold = false,
+  onIntroDone,
+  onDone,
+}: {
+  ready: boolean;
+  /** The name is drawn in Geist: the intro waits for it, or the name appears in the phone's font and then switches (a blink). */
+  fontsReady: boolean;
+  dark: boolean;
+  hold?: boolean;
+  onIntroDone?: () => void;
+  onDone: () => void;
+}) {
   const [introDone, setIntroDone] = React.useState(false);
   // Saved data still being read back: keep the overlay up, so the first screen shows filled in.
   const restoring = useIsRestoring();
@@ -78,17 +103,17 @@ export function LaunchAnimation({ ready: appReady, dark, hold = false, onIntroDo
 
   // The intro itself: as soon as nothing holds it (after unlocking, when the app lock is on).
   React.useEffect(() => {
-    if (hold || !logoShown) return;
+    if (hold || !logoShown || !fontsReady) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const id = requestAnimationFrame(() => {
-      intro.set(withDelay(reduceMotion ? 0 : 120, withTiming(1, { duration: reduceMotion ? 200 : 480, easing: ease })));
+      intro.set(withDelay(reduceMotion ? 0 : 160, withTiming(1, { duration: reduceMotion ? 200 : RISE_MS, easing: rise })));
       timer = setTimeout(() => setIntroDone(true), reduceMotion ? 300 : INTRO_MS);
     });
     return () => {
       cancelAnimationFrame(id);
       if (timer) clearTimeout(timer);
     };
-  }, [hold, logoShown, intro, reduceMotion]);
+  }, [hold, logoShown, fontsReady, intro, reduceMotion]);
 
   React.useEffect(() => {
     if (introDone) onIntroDone?.();
@@ -128,9 +153,10 @@ export function LaunchAnimation({ ready: appReady, dark, hold = false, onIntroDo
   const bgStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(tone.value, [0, 1], [from, to]) }));
   const contentStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + exit.value * 0.12 }] }));
   const logoStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -LIFT * intro.value }] }));
+  // The name fades in once the logo has started making room for it, so the two never overlap.
   const nameStyle = useAnimatedStyle(() => ({
-    opacity: intro.value,
-    transform: [{ translateY: LOGO / 2 - LIFT * intro.value + 34 + (1 - intro.value) * 8 }],
+    opacity: interpolate(intro.value, [0.2, 0.9], [0, 1], "clamp"),
+    transform: [{ translateY: LOGO / 2 - LIFT * intro.value + 34 + (1 - intro.value) * 10 }],
   }));
 
   return (
@@ -140,11 +166,12 @@ export function LaunchAnimation({ ready: appReady, dark, hold = false, onIntroDo
         <Animated.View style={[styles.layer, logoStyle]}>
           <Image source={require("../../../assets/splash-icon.png")} style={{ width: LOGO, height: LOGO }} contentFit="contain" priority="high" transition={0} onDisplay={() => setLogoShown(true)} />
         </Animated.View>
-        <Animated.View style={[styles.layer, nameStyle]}>
+        {/* Not drawn until its font is in, so no frame ever shows it in the wrong font */}
+        {fontsReady ? <Animated.View style={[styles.layer, nameStyle]}>
           <Text className="text-[30px] font-bold tracking-tight text-foreground">
             Total<Text className="text-[30px] font-bold tracking-tight text-primary">io</Text>
           </Text>
-        </Animated.View>
+        </Animated.View> : null}
       </Animated.View>
       {hold ? <LaunchUnlock /> : null}
     </Animated.View>

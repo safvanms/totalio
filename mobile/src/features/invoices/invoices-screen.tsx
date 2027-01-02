@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Image, Pressable, View } from "react-native";
+import { Image, Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
@@ -329,7 +329,11 @@ function pickSignature(): Promise<string | null> {
 async function pickImage(o: { maxW: number; maxH: number; what: string; crop: boolean; png: boolean }): Promise<string | null> {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
-    toast.error(`Allow photo access to add your ${o.what}.`);
+    toast.error(`Allow photo access to add your ${o.what}.`, {
+      description: "Turn on Photos for Totalio in your phone settings.",
+      action: { label: "Open Settings", onPress: () => void Linking.openSettings() },
+      duration: 8000,
+    });
     return null;
   }
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, allowsEditing: o.crop, exif: false });

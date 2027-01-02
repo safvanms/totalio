@@ -35,7 +35,7 @@ export default function TabsLayout() {
 
   return (
     <View className="flex-1 bg-background">
-      {/* Soft colour in the two top corners, behind every tab page */}
+      {/* Soft colour in the two top corners, behind every tab page (dark theme only) */}
       <CornerGlow />
       <Tabs tabBar={(props) => <GlassTabBar {...props} />} screenOptions={{ header: () => <AppTopInset />, headerTransparent: true, sceneStyle: { backgroundColor: "transparent" } }}>
         <Tabs.Screen name="dashboard" />

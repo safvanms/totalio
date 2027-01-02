@@ -77,7 +77,7 @@ export function GlassTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
   const pillBox = useAnimatedStyle(() => ({ width: withTiming(pill, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [pill, round]);
   const roundBox = useAnimatedStyle(() => ({ width: withTiming(round, { duration: 300 }), height: withTiming(round, { duration: 300 }) }), [round]);
   // Light mode: a soft brand tint with a faint edge (white on the light glass barely showed which tab is open).
-  const lensClass = dark ? "bg-white/10" : "border border-primary/15 bg-primary/10";
+  const lensClass = dark ? "bg-white/10" : "bg-primary/10";
 
   const go = (name: string, haptic = true) => {
     const route = state.routes.find((r) => r.name === name);

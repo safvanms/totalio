@@ -83,7 +83,7 @@ function UpgradeNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
       title={
         <View className="flex-row items-center gap-2">
           <Icon as={Crown} size={20} className="text-amber-500" />
-          <Text className="flex-1 text-lg font-semibold tracking-tight">{PAYMENTS ? "Upgrade to upload statements" : "Bank statement upload"}</Text>
+          <Text className="shrink text-lg font-semibold tracking-tight">{PAYMENTS ? "Upgrade to upload statements" : "Bank statement upload"}</Text>
         </View>
       }
       description={

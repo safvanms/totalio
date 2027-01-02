@@ -60,6 +60,7 @@ export function Dialog({
   bodyClassName,
   popup = false,
   tapToClose = true,
+  titleAlign,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -80,6 +81,8 @@ export function Dialog({
   /** Tapping the dim outside or the grab bar closes it. Off for forms people fill in (a stray tap would lose
    * what they typed): then only swiping the sheet down (or Android's back) closes it. */
   tapToClose?: boolean;
+  /** Sheets centre their title and description; "start" keeps them on the left (a header with a photo and name). Pop-ups stay on the left. */
+  titleAlign?: "center" | "start";
 }) {
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
@@ -91,6 +94,7 @@ export function Dialog({
   };
   // Sheets close by swiping down (or tapping outside), so only pop-ups and sheets that can't be swiped away keep the X.
   const showClose = !hideClose && (popup || !dismissable);
+  const centred = (titleAlign ?? (popup ? "start" : "center")) === "center";
 
   /*
    * A sheet moves itself (the modal only appears and disappears), so the dim behind it covers the
@@ -199,10 +203,12 @@ export function Dialog({
             </Pressable>
           )}
           {title || showClose ? (
-            <View className="flex-row items-start gap-3 px-5 pb-3 pt-3">
-              <View className="min-w-0 flex-1 gap-1">
-                {typeof title === "string" ? <Text className="text-lg font-semibold tracking-tight">{title}</Text> : title}
-                {typeof description === "string" ? <Text className="text-sm text-muted-foreground">{description}</Text> : description}
+            <View className={cn("flex-row items-start gap-3 px-5 pt-3", centred ? "pb-5" : "pb-3")}>
+              {/* Balances the X on the right, so a centred title sits in the middle of the sheet */}
+              {centred && showClose && <View className="h-9 w-9" />}
+              <View className={cn("min-w-0 flex-1 gap-1", centred && "items-center")}>
+                {typeof title === "string" ? <Text className={cn("text-lg font-semibold tracking-tight", centred && "text-center")}>{title}</Text> : title}
+                {typeof description === "string" ? <Text className={cn("text-sm text-muted-foreground", centred && "text-center")}>{description}</Text> : description}
               </View>
               {showClose && (
                 <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => onOpenChange(false)} className="h-9 w-9 items-center justify-center rounded-lg active:bg-accent">

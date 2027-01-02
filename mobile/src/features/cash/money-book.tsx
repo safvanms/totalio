@@ -491,6 +491,7 @@ function PartySheetBody({ open, p, onClose }: { open: boolean; p: Party; onClose
       open={open}
       onOpenChange={(o) => !o && onClose()}
       size="full"
+      titleAlign="start"
       title={
         <View className="flex-row items-center gap-3">
           <Avatar name={p.name} size={56} />

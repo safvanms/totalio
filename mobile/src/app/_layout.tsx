@@ -183,7 +183,7 @@ export default function RootLayout() {
               <LockOverlay />
             </EmergencyGate>
             <Toaster />
-            {launching ? <LaunchAnimation ready={ready} dark={dark} hold={hold} onIntroDone={endIntro} onDone={endLaunch} /> : null}
+            {launching ? <LaunchAnimation ready={ready} fontsReady={fontsLoaded} dark={dark} hold={hold} onIntroDone={endIntro} onDone={endLaunch} /> : null}
           </View>
         </ThemeProvider>
       </PersistQueryClientProvider>
